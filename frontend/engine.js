@@ -317,12 +317,14 @@ const Engine = (() => {
      opt.hist: Uint32Array(256) para o histograma do editor de curvas.
      opt.inPlace: usa o próprio `src` como rascunho (poupa memória na exportação).
      opt.bufA / opt.bufB: rascunhos reaproveitados entre quadros da pré-visualização.
+     opt.color: recebe uma cópia da etapa de cor, antes da destruição (para a máscara).
      Devolve o array com o resultado, que pode ser `src`, bufA ou bufB. */
   function run(src, w, h, s, P, L, opt = {}) {
     const n = w * h * 4, fit = b => (b && b.length === n ? b : null);
     let cur = opt.inPlace ? src : fit(opt.bufA) || new Uint8ClampedArray(n);
     let alt = opt.inPlace ? fit(opt.bufA) : fit(opt.bufB);
     colorStage(src, cur, w, h, s, P, L, opt.hist || null);
+    if (opt.color) opt.color.set(cur);
     const through = stage => {
       if (!alt) alt = new Uint8ClampedArray(n);
       stage(cur, alt, w, h, s, P);

@@ -12,7 +12,7 @@ O arquivo não tem assinatura digital, então o SmartScreen pode avisar na prime
 
 Para atualizar, clique em **Procurar atualização**: o app baixa a versão nova, confere o SHA-256 e troca o próprio `.exe`, na mesma pasta. O arquivo baixado com a versão no nome vira `glitchyPixel.exe` na primeira vez. Ao abrir, ele também olha se há versão nova, mas nada é baixado sem confirmar.
 
-Atalhos: **Ctrl+O** abre, **Ctrl+E** exporta, **Ctrl+Z** desfaz, **Ctrl+Y** refaz, **F11** tela cheia.
+Atalhos: **Ctrl+O** abre, **Ctrl+E** exporta, **Ctrl+Z** desfaz, **Ctrl+Y** refaz, **F11** tela cheia. Com o pincel da máscara na mão: **Shift** troca entre proteger e pôr glitch, **[** e **]** mudam o tamanho, **Esc** guarda o pincel.
 
 ## Compilar
 
@@ -31,6 +31,14 @@ Escreva as novidades no `CHANGELOG.md`, mude o número em `version.go` e mande p
 Ao abrir um CR3, aparece a seção **Revelação do RAW**, que age antes de todos os efeitos: exposição, temperatura, matiz, contraste, altas luzes, sombras e redução de ruído. Ela parte do brilho do JPEG que a câmera guarda dentro do arquivo e do balanço de branco da câmera. Os ajustes são da foto: não entram nas predefinições e voltam a zero na próxima.
 
 Correção de lente, perfis de cor e ajustes locais não existem aqui.
+
+## Máscara
+
+Na seção **Máscara**, escolha **Proteger** e pinte na foto o que deve ficar intacto; **Pôr glitch** devolve o efeito. Para o caminho contrário, clique em **Proteger tudo** e pinte só onde o glitch entra.
+
+Com **Não passar das bordas**, o pincel só pega cores parecidas com a que está no centro dele: passe o centro por cima do poste e o céu em volta fica de fora. Se escapar, diminua a tolerância.
+
+A máscara é da foto: não entra nas predefinições e some ao abrir outra. Ela é aplicada no fim, então o glitch ainda pode arrastar pixels da área protegida para fora dela.
 
 ## Efeitos
 
@@ -63,6 +71,7 @@ As de fábrica ficam em `frontend/presets.js`. As que você salva pelo app ficam
 | `frontend/raw/` | Leitor de RAW (LibRaw em WebAssembly) e o worker que o roda fora da tela |
 | `raw/` | A ponte em C++ com o LibRaw e o script que a compila |
 | `frontend/engine.js` | Os efeitos: funções puras sobre os pixels, sem interface |
+| `frontend/mask.js` | A máscara: pincel, junção com a foto e ampliação para a exportação, também funções puras |
 | `frontend/app.js` | Interface: controles, editor de curva, pré-visualização, exportação |
 | `frontend/presets.js` | Predefinições de fábrica |
 | `frontend/demo.js` | A cena de exemplo que aparece ao abrir |

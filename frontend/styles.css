@@ -86,6 +86,15 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 392px; min-height: 0
 .chip[data-on="true"] button { color: var(--bg); }
 .saverow { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 12px; }
 
+/* ---------- máscara ---------- */
+.tools { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 10px; }
+.tools .btn[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--bg); }
+#maskSec .btnrow { margin-top: 12px; }
+#maskSec .check { margin: 0 0 9px; }
+.stage.painting canvas { cursor: none; touch-action: none; }
+.brush { position: absolute; left: 0; top: 0; border: 1.5px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #000; pointer-events: none; }
+.brush[hidden] { display: none; }
+
 /* ---------- curvas ---------- */
 .tabs { display: flex; gap: 6px; }
 .tab { width: 30px; height: 24px; border-radius: 3px; border: 1px solid var(--line); background: transparent; cursor: pointer; font-weight: 600; }

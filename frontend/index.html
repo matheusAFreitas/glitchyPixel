@@ -32,6 +32,7 @@
 <main>
   <section class="stage" id="stage" aria-label="Pré-visualização">
     <canvas id="view" width="1200" height="800"></canvas>
+    <div class="brush" id="brush" aria-hidden="true" hidden></div>
     <div class="busy" id="busy" role="status"></div>
   </section>
 
@@ -50,6 +51,24 @@
       <div class="saverow">
         <input type="text" id="presetName" maxlength="40" placeholder="Nome da sua predefinição" aria-label="Nome da sua predefinição">
         <button class="btn" id="btnSavePreset" type="button">Salvar atual</button>
+      </div>
+    </div>
+
+    <div class="sec" id="maskSec">
+      <h2>Máscara</h2>
+      <div class="tools" role="group" aria-label="Pincel da máscara">
+        <button class="btn" id="btnProtect" type="button" aria-pressed="false">Proteger</button>
+        <button class="btn" id="btnReveal" type="button" aria-pressed="false">Pôr glitch</button>
+      </div>
+      <p class="hint" id="maskHint"></p>
+      <div id="maskControls"></div>
+      <div class="field"><label for="maskKeep">Na área protegida fica</label>
+        <select id="maskKeep"><option value="photo">A foto original</option><option value="color">A cor das curvas, sem destruição</option></select></div>
+      <label class="check" for="maskShow"><input type="checkbox" id="maskShow"><span>Mostrar listras na área protegida (só na tela)</span></label>
+      <div class="btnrow">
+        <button class="btn" id="btnMaskAll" type="button">Proteger tudo</button>
+        <button class="btn" id="btnMaskInvert" type="button">Inverter</button>
+        <button class="btn" id="btnMaskClear" type="button">Limpar máscara</button>
       </div>
     </div>
 
@@ -102,6 +121,7 @@
 
 <script src="develop.js"></script>
 <script src="engine.js"></script>
+<script src="mask.js"></script>
 <script src="presets.js"></script>
 <script src="demo.js"></script>
 <script src="app.js"></script>

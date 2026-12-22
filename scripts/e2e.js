@@ -89,6 +89,25 @@ async function info(page, re) {
   await page.waitForTimeout(200);
   assert.equal((await undoState())[2], "Derretido", "o botão não voltou à predefinição");
 
+  // máscara: protege um trecho no meio da foto, desfaz, refaz e confere no arquivo exportado
+  const canvas = () => page.evaluate(() => document.getElementById("view").toDataURL());
+  const before = await canvas();
+  await page.click("#btnProtect");
+  await page.uncheck("#brushEdges");
+  const box = await page.locator("#view").boundingBox();
+  const mx = box.x + box.width / 2, my = box.y + box.height / 2;
+  await page.mouse.move(mx - 40, my); await page.mouse.down();
+  await page.mouse.move(mx + 40, my, { steps: 10 }); await page.mouse.up();
+  await page.waitForTimeout(300);
+  const masked = await canvas();
+  assert.notEqual(masked, before, "o pincel não mudou a imagem");
+  await page.screenshot({ path: path.join(out, "4-mascara.png") });
+  await page.keyboard.press("Control+z"); await page.waitForTimeout(300);
+  assert.equal(await canvas(), before, "Ctrl+Z não desfez o traço");
+  await page.keyboard.press("Control+y"); await page.waitForTimeout(300);
+  assert.equal(await canvas(), masked, "Ctrl+Y não refez o traço");
+  await page.keyboard.press("Escape");
+
   const png = path.join(out, "saida.png");
   await page.click("#btnExport");
   answerDialog("Exportar", png);
@@ -103,6 +122,18 @@ async function info(page, re) {
   answerDialog("Exportar", jpg);
   await info(page, "Salvo: saida.jpg$");
   assert.equal(fs.readFileSync(jpg).readUInt16BE(0), 0xffd8, "o .jpg não é JPEG");
+  // cor média de um quadrado no centro da foto, onde a máscara protege
+  const center = file => page.evaluate(async b64 => {
+    const bytes = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+    const bmp = await createImageBitmap(new Blob([bytes], { type: "image/jpeg" }));
+    const c = document.createElement("canvas"); c.width = c.height = 64;
+    const x = c.getContext("2d"); x.drawImage(bmp, bmp.width / 2 - 32, bmp.height / 2 - 32, 64, 64, 0, 0, 64, 64);
+    const d = x.getImageData(0, 0, 64, 64).data, sum = [0, 0, 0];
+    for (let i = 0; i < d.length; i++) if (i % 4 < 3) sum[i % 4] += d[i] / 4096;
+    return sum;
+  }, fs.readFileSync(file).toString("base64"));
+  const [orig, kept] = [await center(photo), await center(jpg)];
+  assert.ok(orig.every((v, i) => Math.abs(v - kept[i]) < 4), `a máscara não protegeu a foto: ${orig} virou ${kept}`);
 
   // RAW: abrir, revelar, desfazer e exportar na resolução total
   await page.keyboard.press("Control+o");

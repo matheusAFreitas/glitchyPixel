@@ -3,7 +3,7 @@
    window.go só existe dentro do app (funções de app.go); aberto direto
    no navegador, o app guarda predefinições no localStorage e baixa o PNG. */
 (() => {
-  const E = Engine, R = Develop, $ = id => document.getElementById(id);
+  const E = Engine, R = Develop, M = Mask, $ = id => document.getElementById(id);
   const PREVIEW_LONG = 1200;   // lado maior da pré-visualização; os px dos controles valem nesta escala
   const native = window.go ? window.go.main.App : null;
   const clone = o => JSON.parse(JSON.stringify(o));
@@ -13,13 +13,19 @@
   let D = clone(R.NEUTRAL);      // revelação do RAW: é da foto, não entra nas predefinições
   let active = "b:Térmico";      // predefinição marcada: "b:" de fábrica, "u:" do usuário, "" nenhuma
   let userPresets = [];          // [{name, state}]
+  const MASK0 = { keep: "photo" };
+  let mask = null;               // Uint8ClampedArray do tamanho da pré-visualização; null = glitch na foto toda.
+                                 // Nunca muda depois de pronta: cada traço cria outra, e o desfazer guarda as antigas.
+  let V = clone(MASK0);          // opções da máscara: também são da foto
   let ch = "r";
   let L = E.lutsFor(S);
 
   /* ---------- fonte e pré-visualização ---------- */
   const view = $("view"), vctx = view.getContext("2d");
   const hist = new Uint32Array(256);
-  let source = null, prev = null, bufA = null, bufB = null, showOriginal = false, dirty = true, devDirty = false;
+  let source = null, prev = null, bufA = null, bufB = null, bufColor = null, shown = null;
+  let showOriginal = false, dirty = true, stale = true, devDirty = false;   // stale: o glitch precisa ser refeito
+  let glitch = null;             // último resultado do Engine; pintar a máscara não o refaz
 
   function setSource(elm, w, h, name) {
     source = { el: elm, w, h, name };
@@ -27,13 +33,13 @@
     const t = el("canvas"); t.width = pw; t.height = ph;
     const x = t.getContext("2d", { willReadFrequently: true }); x.drawImage(elm, 0, 0, pw, ph);
     usePreview(x.getImageData(0, 0, pw, ph));
-    $("develop").hidden = true; D = clone(R.NEUTRAL); History.forget();
+    $("develop").hidden = true; D = clone(R.NEUTRAL); dropMask(); History.forget();
   }
   /* RAW: `raw` guarda o arquivo e a versão reduzida, em 16 bits, de onde a
      pré-visualização é revelada de novo a cada ajuste. */
   function setRawSource(raw, name) {
     source = { raw, w: raw.fullW, h: raw.fullH, name };
-    D = clone(R.NEUTRAL); History.forget();
+    D = clone(R.NEUTRAL); dropMask(); History.forget();
     usePreview(new ImageData(raw.w, raw.h));
     devDirty = true; $("develop").hidden = false; syncControls();
   }
@@ -41,35 +47,39 @@
     const pw = img.width, ph = img.height;
     prev = img;
     bufA = new Uint8ClampedArray(pw * ph * 4); bufB = new Uint8ClampedArray(pw * ph * 4);
-    view.width = pw; view.height = ph; dirty = true;
+    bufColor = new Uint8ClampedArray(pw * ph * 4); shown = new ImageData(pw, ph);
+    view.width = pw; view.height = ph; dirty = stale = true;
   }
   function render() {
     if (!prev) return;
     const w = prev.width, h = prev.height;
     if (devDirty) { devDirty = false; if (source.raw) R.preview(source.raw, D, prev.data); }
-    hist.fill(0);
-    const out = E.run(prev.data, w, h, 1, S, L.u, { hist, bufA, bufB });
-    vctx.putImageData(showOriginal ? prev : new ImageData(out, w, h), 0, 0);
+    if (stale) {
+      stale = false; hist.fill(0);
+      glitch = E.run(prev.data, w, h, 1, S, L.u, { hist, bufA, bufB, color: bufColor });
+    }
+    if (mask) M.blend(shown.data, V.keep === "color" ? bufColor : prev.data, glitch, mask); else shown.data.set(glitch);
+    if (mask && $("maskShow").checked) stripeProtected(shown.data, w);
+    vctx.putImageData(showOriginal ? prev : shown, 0, 0);
     drawCurve();
   }
   function loop() { if (dirty) { dirty = false; render(); } requestAnimationFrame(loop); }
-  function touch(curvesChanged) { if (curvesChanged) L = E.lutsFor(S); dirty = true; History.later(); }
+  function touch(curvesChanged) { if (curvesChanged) L = E.lutsFor(S); dirty = stale = true; History.later(); }
   function touchDevelop() { devDirty = true; touch(false); }
 
   /* ---------- desfazer e refazer ----------
-     Toda mudança em S ou D passa por touch(), que agenda um passo. Um arrasto vira
+     Toda mudança em S, D ou na máscara passa por touch() ou touchMask(), que agenda um passo. Um arrasto vira
      um passo só (nada é gravado com o botão do mouse apertado) e cada clique
      fecha o passo anterior antes de começar o dele. */
   const History = (() => {
-    const steps = [], MAX = 300;   // [{s: S e D em JSON, active}]
-    const now = () => JSON.stringify([S, D]);
+    const steps = [], MAX = 300, MAX_MASKS = 120;   // [{s: S, D e V em JSON, m: máscara, active}]; cada máscara ocupa até 1,4 MB
+    const now = () => JSON.stringify([S, D, V]), same = p => p.m === mask && p.s === now();
     let pos = -1, timer = 0, down = false;
     function commit() {
       clearTimeout(timer); timer = 0;
-      const s = now();
-      if (pos >= 0 && steps[pos].s === s) return;
-      steps.length = pos + 1; steps.push({ s, active });
-      if (steps.length > MAX) steps.shift();
+      if (pos >= 0 && same(steps[pos])) return;
+      steps.length = pos + 1; steps.push({ s: now(), m: mask, active });
+      while (steps.length > MAX || new Set(steps.map(p => p.m)).size > MAX_MASKS) steps.shift();
       pos = steps.length - 1; buttons();
     }
     function later() {
@@ -77,20 +87,20 @@
       buttons();
     }
     function buttons() {
-      $("btnUndo").disabled = pos <= 0 && (pos < 0 || steps[pos].s === now());
+      $("btnUndo").disabled = pos <= 0 && (pos < 0 || same(steps[pos]));
       $("btnRedo").disabled = pos >= steps.length - 1;
     }
     function go(d) {
       if (down) return;
       commit();
       if (!steps[pos + d]) return;
-      pos += d; [S, D] = JSON.parse(steps[pos].s); devDirty = true; active = steps[pos].active;
-      syncControls(); L = E.lutsFor(S); dirty = true; buttons();
+      pos += d; [S, D, V] = JSON.parse(steps[pos].s); mask = steps[pos].m; devDirty = true; active = steps[pos].active;
+      syncControls(); L = E.lutsFor(S); dirty = stale = true; buttons();
     }
-    // foto nova: a revelação da anterior não vale para ela, só o glitch continua desfazível
+    // foto nova: a revelação e a máscara da anterior não valem para ela, só o glitch continua desfazível
     function forget() {
       if (pos < 0) return;
-      const seen = steps.splice(0).map(p => ({ s: JSON.stringify([JSON.parse(p.s)[0], D]), active: p.active }));
+      const seen = steps.splice(0).map(p => ({ s: JSON.stringify([JSON.parse(p.s)[0], D, V]), m: null, active: p.active }));
       let at = 0;
       seen.forEach((p, i) => {
         if (!steps.length || steps[steps.length - 1].s !== p.s) steps.push(p);
@@ -105,6 +115,66 @@
   })();
   $("btnUndo").addEventListener("click", History.undo);
   $("btnRedo").addEventListener("click", History.redo);
+
+  /* ---------- máscara ---------- */
+  const stage = $("stage"), ring = $("brush");
+  const brush = { size: 60, soft: 20, edges: true, tol: 20 };
+  let tool = "", stroke = null, pointer = null;   // tool: "protect", "reveal" ou "" (pincel guardado)
+
+  function touchMask() { dirty = true; History.later(); }
+  function setMask(m) { mask = m; touchMask(); }
+  function dropMask() { mask = null; stroke = null; V = clone(MASK0); syncMask(); }
+  function syncMask() { $("maskKeep").value = V.keep; }
+  // listras claras e escuras: aparecem em cima de qualquer cor de glitch
+  function stripeProtected(d, w) {
+    for (let p = 0, o = 0; p < mask.length; p++, o += 4) {
+      const a = (255 - mask[p]) / 255 * 0.55;
+      if (!a) continue;
+      const v = ((p % w) + Math.floor(p / w)) % 16 < 8 ? 255 : 0;
+      d[o] += (v - d[o]) * a; d[o + 1] += (v - d[o + 1]) * a; d[o + 2] += (v - d[o + 2]) * a;
+    }
+  }
+  function setTool(t) {
+    tool = tool === t ? "" : t;
+    $("btnProtect").setAttribute("aria-pressed", tool === "protect"); $("btnReveal").setAttribute("aria-pressed", tool === "reveal");
+    $("maskHint").textContent = tool
+      ? "Pinte na foto. Shift troca entre proteger e pôr glitch; [ e ] mudam o tamanho; Esc guarda o pincel."
+      : "Escolha um pincel e pinte na foto: proteger deixa a parte intacta, pôr glitch devolve o efeito.";
+    stage.classList.toggle("painting", !!tool); moveRing();
+  }
+  // onde a foto está dentro do canvas, que ocupa o palco inteiro (object-fit: contain)
+  function photoRect() {
+    const r = view.getBoundingClientRect(), k = Math.min(r.width / view.width, r.height / view.height);
+    return { k, x: r.left + (r.width - view.width * k) / 2, y: r.top + (r.height - view.height * k) / 2 };
+  }
+  function moveRing() {
+    ring.hidden = !tool || !pointer;
+    if (ring.hidden) return;
+    const s = stage.getBoundingClientRect(), d = Math.max(4, brush.size * photoRect().k);
+    ring.style.width = ring.style.height = d + "px";
+    ring.style.transform = `translate(${pointer[0] - s.left - d / 2}px, ${pointer[1] - s.top - d / 2}px)`;
+  }
+  function paintTo(e) { const r = photoRect(); stroke.to((e.clientX - r.x) / r.k, (e.clientY - r.y) / r.k); dirty = true; }
+  view.addEventListener("pointerdown", e => {
+    if (!tool || e.button !== 0 || !prev) return;
+    view.setPointerCapture(e.pointerId);
+    stroke = M.stroke(mask, prev.data, prev.width, prev.height,
+      { value: (tool === "protect") !== e.shiftKey ? 0 : 255, size: brush.size, soft: brush.soft, tol: brush.edges ? brush.tol : null });
+    mask = stroke.mask; paintTo(e); touchMask();
+  });
+  view.addEventListener("pointermove", e => {
+    pointer = [e.clientX, e.clientY]; moveRing();
+    if (stroke) for (const p of e.getCoalescedEvents?.() || [e]) paintTo(p);
+  });
+  for (const ev of ["pointerup", "pointercancel"]) view.addEventListener(ev, () => { stroke = null; });
+  view.addEventListener("pointerleave", () => { pointer = null; moveRing(); });
+  $("btnProtect").addEventListener("click", () => setTool("protect"));
+  $("btnReveal").addEventListener("click", () => setTool("reveal"));
+  $("btnMaskAll").addEventListener("click", () => setMask(new Uint8ClampedArray(prev.width * prev.height)));
+  $("btnMaskInvert").addEventListener("click", () => setMask(mask ? M.invert(mask) : new Uint8ClampedArray(prev.width * prev.height)));
+  $("btnMaskClear").addEventListener("click", () => setMask(null));
+  $("maskKeep").addEventListener("change", e => { V.keep = e.target.value; touchMask(); });
+  $("maskShow").addEventListener("change", () => { dirty = true; });
 
   /* ---------- editor de curva ---------- */
   const cv = $("curve"), cctx = cv.getContext("2d"), strip = $("strip"), sctx = strip.getContext("2d");
@@ -248,6 +318,13 @@
     { k: "nrLuma", label: "Reduzir ruído", min: 0, max: 100, fmt: pct },
     { k: "nrColor", label: "Reduzir ruído de cor", min: 0, max: 100, fmt: pct }
   ];
+  // o pincel é ferramenta, não edição: fica fora do desfazer e das predefinições
+  const BRUSH = [
+    { k: "size", id: "brushSize", label: "Tamanho do pincel", min: 4, max: 400, fmt: px },
+    { k: "soft", id: "brushSoft", label: "Borda macia", min: 0, max: 100, fmt: pct },
+    { k: "edges", id: "brushEdges", t: "check", label: "Não passar das bordas (segue a cor no centro do pincel)" },
+    { k: "tol", id: "brushTol", label: "Tolerância de cor", min: 1, max: 100, fmt: plain }
+  ];
   const SYNC = [];   // funções que copiam S e D para cada controle
 
   function buildControl(c, host, dev) {
@@ -276,6 +353,20 @@
       SYNC.push(() => { inp.value = state()[c.k]; out.textContent = c.fmt(state()[c.k]); });
     }
   }
+  for (const c of BRUSH) {
+    const check = c.t === "check", d = el(check ? "label" : "div", check ? "check" : "sl"), inp = el("input"), text = el(check ? "span" : "label");
+    inp.id = c.id; text.textContent = c.label;
+    if (check) { inp.type = "checkbox"; inp.checked = brush[c.k]; d.append(inp, text); }
+    else {
+      const out = el("output"); text.htmlFor = out.htmlFor = c.id;
+      inp.type = "range"; inp.min = c.min; inp.max = c.max; inp.value = brush[c.k]; out.textContent = c.fmt(brush[c.k]);
+      inp.addEventListener("input", () => { out.textContent = c.fmt(+inp.value); });
+      d.append(text, out, inp);
+    }
+    inp.addEventListener("input", () => { brush[c.k] = check ? inp.checked : +inp.value; $("brushTol").disabled = !brush.edges; moveRing(); });
+    $("maskControls").append(d);
+  }
+  setTool("");
   DEVELOP.forEach(c => buildControl(c, $("developControls"), true));
   $("btnDevReset").addEventListener("click", () => { D = clone(R.NEUTRAL); syncControls(); touchDevelop(); });
   const secHost = $("sections");
@@ -296,7 +387,7 @@
   $("btnSeed").addEventListener("click", () => { S.seed = Math.floor(Math.random() * 1e6); $("seed").value = S.seed; edited(); touch(false); });
 
   function syncControls() {
-    SYNC.forEach(f => f());
+    SYNC.forEach(f => f()); syncMask();
     $("src").value = S.src; $("interp").value = S.interp; $("seed").value = S.seed;
     renderPresets();
   }
@@ -355,7 +446,6 @@
   $("presetName").addEventListener("keydown", e => { if (e.key === "Enter") savePreset(); });
 
   /* ---------- abrir foto ---------- */
-  const stage = $("stage");
   let opening = 0;   // só a última foto pedida entra na tela
   /* Cada pedido usa um worker novo, para a memória do leitor de RAW voltar inteira. */
   function rawWorker(msg) {
@@ -446,7 +536,8 @@
     }
     exporting = true; $("btnExport").disabled = true;
     // a edição pode mudar enquanto o RAW é revelado: vale a do momento do clique
-    const src = source, state = clone(S), dev = clone(D), luts = L, pw = prev.width;
+    const src = source, state = clone(S), dev = clone(D), luts = L, pw = prev.width, ph = prev.height;
+    const m = mask && { data: mask.slice(), small: prev.data.slice(), keep: V.keep };
     setBusy(`${src.raw ? "Revelando" : "Processando"} ${src.w} × ${src.h} px…`);
     await new Promise(r => setTimeout(r, 60));
     try {
@@ -459,7 +550,13 @@
       const w = id ? id.width : src.w, h = id ? id.height : src.h, c = el("canvas"); c.width = w; c.height = h;
       const x = c.getContext("2d", { willReadFrequently: true });
       if (!id) { x.drawImage(src.el, 0, 0, w, h); id = x.getImageData(0, 0, w, h); }
-      const out = E.run(id.data, w, h, w / pw, state, luts.u, { inPlace: true });
+      let out;
+      if (m) {
+        // a parte protegida precisa de uma cópia a mais da foto na memória
+        const full = M.upscale(m.data, m.small, pw, ph, id.data, w, h), color = m.keep === "color" ? new Uint8ClampedArray(id.data.length) : null;
+        out = E.run(id.data, w, h, w / pw, state, luts.u, { inPlace: !!color, color });
+        M.blend(out, color || id.data, out, full);
+      } else out = E.run(id.data, w, h, w / pw, state, luts.u, { inPlace: true });
       if (out !== id.data) id.data.set(out);
       x.putImageData(id, 0, 0);
       const jpeg = !!target && target.type === "image/jpeg";
@@ -527,6 +624,13 @@
       e.preventDefault();
       if (k === "y" || e.shiftKey) History.redo(); else History.undo();
       return;
+    }
+    if (tool && !mod && !$("updDialog").open && !/^(text|number)$/.test(e.target.type)) {
+      if (k === "escape") { setTool(""); return; }
+      if (k === "[" || k === "]") {
+        const s = $("brushSize"); s.value = k === "]" ? Math.ceil(brush.size * 1.15) : Math.floor(brush.size / 1.15);
+        s.dispatchEvent(new Event("input")); return;
+      }
     }
     if (mod && k === "o") { e.preventDefault(); pickPhoto(); }
     else if (mod && k === "e") { e.preventDefault(); exportImage(); }

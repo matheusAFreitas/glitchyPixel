@@ -1,5 +1,14 @@
 # Versões
 
+## 0.5.0
+
+- Máscara: pinte na foto onde o glitch entra e o que fica protegido, como destruir o céu e deixar os postes intactos.
+- O pincel não passa das bordas: ele segue a cor que está no centro. Dá para mudar a tolerância ou desligar.
+- A área protegida pode ficar com a foto original ou só com a cor das curvas, sem a destruição.
+- Proteger tudo, inverter e limpar. Desfazer e refazer valem para cada traço.
+- Na exportação, a máscara acompanha as bordas da foto na resolução total.
+- A máscara é de cada foto: não entra nas predefinições e some ao abrir outra.
+
 ## 0.4.0
 
 - Abre CR3 direto da câmera, sem passar por outro programa antes.
