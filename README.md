@@ -10,6 +10,8 @@ Na página de **[Releases](../../releases)**: `glitchyPixel-vX.Y.Z.exe`. É um a
 
 O arquivo não tem assinatura digital, então o SmartScreen pode avisar na primeira vez: "Mais informações" e depois "Executar assim mesmo".
 
+Para atualizar, clique em **Procurar atualização**: o app baixa a versão nova, confere o SHA-256 e troca o próprio `.exe`, na mesma pasta. O arquivo baixado com a versão no nome vira `glitchyPixel.exe` na primeira vez. Ao abrir, ele também olha se há versão nova, mas nada é baixado sem confirmar.
+
 Atalhos: **Ctrl+O** abre, **Ctrl+E** exporta, **F11** tela cheia.
 
 ## Compilar
@@ -20,7 +22,7 @@ Para mexer só na interface ou nos efeitos, abra `frontend/index.html` no navega
 
 ## Publicar uma versão
 
-Mude o número em `version.go` e mande para o `main`. O GitHub Actions testa, compila e publica o `.exe` em Releases.
+Escreva as novidades no `CHANGELOG.md`, mude o número em `version.go` e mande para o `main`. O GitHub Actions testa, compila e publica o `.exe` em Releases.
 
 ## Efeitos
 
@@ -47,6 +49,7 @@ As de fábrica ficam em `frontend/presets.js`. As que você salva pelo app ficam
 | --- | --- |
 | `main.go` | Cria a janela e embute a interface no executável |
 | `app.go` | Diálogos de abrir e salvar, leitura e gravação das fotos, arquivo de predefinições |
+| `update.go` | Procurar e instalar a versão nova |
 | `version.go` | Número da versão |
 | `frontend/engine.js` | Os efeitos: funções puras sobre os pixels, sem interface |
 | `frontend/app.js` | Interface: controles, editor de curva, pré-visualização, exportação |

@@ -24,6 +24,11 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	if self, err := os.Executable(); err == nil {
+		if old := finishUpdate(self, os.Args[1:]); old != "" {
+			go removeOld(old)
+		}
+	}
 	config, err := os.UserConfigDir()
 	if err != nil {
 		log.Fatal(err)

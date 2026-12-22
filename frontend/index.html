@@ -16,6 +16,7 @@
     <h1>Glitchy<b>Pixel</b></h1>
     <div class="info" id="info" aria-live="polite">Cena de exemplo. Abra uma foto sua para começar.</div>
     <div class="actions">
+      <button class="btn" id="btnUpdate" type="button" hidden>Procurar atualização</button>
       <button class="btn" id="btnOriginal" type="button" title="Segure para comparar">Segurar: ver original</button>
       <button class="btn" id="btnOpen" type="button" title="Ctrl+O">Abrir foto</button>
       <button class="btn primary" id="btnExport" type="button" title="Ctrl+E">Exportar</button>
@@ -75,6 +76,17 @@
     </div>
   </aside>
 </main>
+
+<dialog id="updDialog" aria-labelledby="updTitle">
+  <h2 id="updTitle"></h2>
+  <p id="updNotes"></p>
+  <p class="hint" id="updStatus" role="status"></p>
+  <div class="actions">
+    <button class="btn" id="btnUpdPage" type="button">Ver no GitHub</button>
+    <button class="btn" id="btnUpdLater" type="button">Agora não</button>
+    <button class="btn primary" id="btnUpdGo" type="button">Atualizar</button>
+  </div>
+</dialog>
 
 <script src="engine.js"></script>
 <script src="presets.js"></script>

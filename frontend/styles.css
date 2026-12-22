@@ -108,3 +108,11 @@ input::placeholder { color: var(--dim); }
 .sl output { color: var(--dim); font-variant-numeric: tabular-nums; }
 .sl input { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); margin: 2px 0 0; }
 .seed { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: end; }
+
+/* ---------- atualização ---------- */
+.btn.news { border-color: var(--accent); color: var(--accent); }
+dialog { width: min(520px, calc(100vw - 32px)); max-height: 80vh; padding: 20px; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 3px; }
+dialog::backdrop { background: rgba(10, 10, 12, .72); }
+dialog h2 { font: 400 14px/1.2 var(--display); letter-spacing: .1em; margin: 0 0 12px; }
+dialog p { margin: 0 0 14px; white-space: pre-line; overflow-wrap: anywhere; }
+dialog .actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }

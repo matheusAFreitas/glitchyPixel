@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -22,8 +23,9 @@ var mimeTypes = map[string]string{
 // rotas /api, por onde as fotos passam em binário. Pela ponte normal elas
 // virariam base64, pesado demais para uma foto de 32 MP.
 type App struct {
-	ctx     context.Context
-	dataDir string
+	ctx      context.Context
+	dataDir  string
+	updating atomic.Bool
 
 	mu         sync.Mutex
 	photo      string // foto escolhida no diálogo de abrir; só ela é lida

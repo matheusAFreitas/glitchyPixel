@@ -1,7 +1,7 @@
 @echo off
 rem Gera o glitchyPixel.exe na pasta do projeto.
 cd /d "%~dp0.."
-for /f "tokens=2 delims==" %%v in ('findstr /b "const Version" version.go') do set VER=%%~v
+for /f "tokens=2 delims==" %%v in ('findstr /b "var Version" version.go') do set VER=%%~v
 set VER=%VER: =%
 set VER=%VER:"=%
 go run github.com/tc-hib/go-winres@v0.3.3 make --in build/windows/winres.json --file-version %VER% --product-version %VER% || exit /b 1

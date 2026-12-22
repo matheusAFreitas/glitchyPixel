@@ -29,7 +29,7 @@ jobs:
         with:
           go-version: "1.27.5"
       - id: v
-        run: echo "ver=$(sed -n 's/^const Version = "\(.*\)"/\1/p' version.go)" >> "$GITHUB_OUTPUT"
+        run: echo "ver=$(sed -n 's/^var Version = "\(.*\)"/\1/p' version.go)" >> "$GITHUB_OUTPUT"
       - run: go mod tidy -diff
       - run: go test ./...
       - name: Compilar
@@ -39,6 +39,14 @@ jobs:
         run: |
           npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" playwright-core@1.63.0
           NODE_PATH="$RUNNER_TEMP/pw/node_modules" node scripts/e2e.js glitchyPixel.exe "$RUNNER_TEMP/e2e"
+      - name: Atualizar de uma versão antiga para esta
+        run: |
+          mkdir -p "$RUNNER_TEMP/antiga"
+          CGO_ENABLED=0 go build -trimpath -tags desktop,production \
+            -ldflags "-w -s -H windowsgui -X main.Version=0.0.1 -X main.updateAPI=http://127.0.0.1:9444/latest" \
+            -o "$RUNNER_TEMP/antiga/glitchyPixel-v0.0.1.exe" .
+          NODE_PATH="$RUNNER_TEMP/pw/node_modules" node scripts/e2e_update.js glitchyPixel.exe \
+            "$RUNNER_TEMP/antiga/glitchyPixel-v0.0.1.exe" "${{ steps.v.outputs.ver }}" "$RUNNER_TEMP/e2e"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -62,6 +70,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       VER: ${{ needs.windows.outputs.ver }}
     steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
       - uses: actions/download-artifact@v7
         with:
           name: glitchyPixel
@@ -70,4 +79,6 @@ jobs:
           if gh release view "v$VER" >/dev/null 2>&1; then echo "v$VER já publicada"; exit 0; fi
           mv glitchyPixel.exe "glitchyPixel-v$VER.exe"
           sha256sum "glitchyPixel-v$VER.exe" | tee SHA256SUMS.txt
-          gh release create "v$VER" "glitchyPixel-v$VER.exe" SHA256SUMS.txt --target "$GITHUB_SHA" --title "v$VER" --generate-notes
+          awk -v v="## $VER" '$0==v{f=1;next} /^## /{if(f)exit} f' CHANGELOG.md > notas.md
+          [ -s notas.md ] || { echo "falta a versão $VER no CHANGELOG.md"; exit 1; }
+          gh release create "v$VER" "glitchyPixel-v$VER.exe" SHA256SUMS.txt --target "$GITHUB_SHA" --title "v$VER" --notes-file notas.md

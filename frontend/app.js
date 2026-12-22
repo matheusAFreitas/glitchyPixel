@@ -344,6 +344,47 @@
   }
   $("btnExport").addEventListener("click", exportImage);
 
+  /* ---------- atualização ---------- */
+  if (native) {
+    const btn = $("btnUpdate"), dlg = $("updDialog"), status = $("updStatus"), go = $("btnUpdGo"), later = $("btnUpdLater");
+    const WARN = "O app fecha e abre de novo na versão nova. Exporte antes a foto em que está mexendo.";
+    let upd = null, updating = false;
+    btn.hidden = false;
+    function showUpdate() {
+      $("updTitle").textContent = "Versão " + upd.latest;
+      $("updNotes").textContent = upd.notes.replace(/^[-*] /gm, "• ").replace(/[`*]/g, "");
+      status.textContent = `Você está na ${upd.current}. ${WARN}`;
+      dlg.showModal();
+    }
+    async function check(quiet) {
+      btn.disabled = true;
+      if (!quiet) info.textContent = "Procurando atualização…";
+      try {
+        const u = await native.CheckUpdate();
+        btn.title = "Versão " + u.current;
+        upd = u.available ? u : null;
+        if (upd) { btn.textContent = "Atualizar para " + upd.latest; btn.classList.add("news"); }
+        if (!quiet) { info.textContent = upd ? "Há uma versão nova: " + upd.latest : `Você já está na versão mais nova (${u.current}).`; if (upd) showUpdate(); }
+      } catch (err) { if (!quiet) info.textContent = "Não consegui procurar atualização: " + err; }
+      btn.disabled = false;
+    }
+    btn.addEventListener("click", () => (upd ? showUpdate() : check(false)));
+    later.addEventListener("click", () => dlg.close());
+    dlg.addEventListener("cancel", e => { if (updating) e.preventDefault(); });
+    $("btnUpdPage").addEventListener("click", () => window.runtime.BrowserOpenURL(upd.url));
+    window.runtime.EventsOn("update-progress", p => { status.textContent = p < 100 ? `Baixando… ${p}%` : "Abrindo a versão nova…"; });
+    go.addEventListener("click", async () => {
+      if (exporting) { status.textContent = "Espere a exportação terminar."; return; }
+      updating = go.disabled = later.disabled = true; status.textContent = "Baixando…";
+      try { await native.StartUpdate(); }
+      catch (err) {
+        status.textContent = `Não deu para atualizar: ${err}. Você também pode baixar pelo GitHub.`;
+        updating = go.disabled = later.disabled = false;
+      }
+    });
+    check(true);
+  }
+
   /* ---------- atalhos ---------- */
   window.addEventListener("keydown", e => {
     const k = e.key.toLowerCase();
