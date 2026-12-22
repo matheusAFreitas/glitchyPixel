@@ -13,7 +13,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 let proc = null;
 
 async function open() {
-  proc = spawn(exe, [], { env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` } });
+  proc = spawn(exe);
   for (let i = 0; i < 60; i++) {
     await wait(1000);
     try {
@@ -43,6 +43,10 @@ const info = (page, re) => page.waitForFunction(r => new RegExp(r).test(document
 
 (async () => {
   fs.mkdirSync(out, { recursive: true });
+  // Abre a porta de depuração pela política do WebView2: o Wails apaga a
+  // variável de ambiente que faria isso, e assim o .exe testado é o publicado.
+  execFileSync("reg", ["add", "HKLM\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments",
+    "/v", path.basename(exe), "/d", `--remote-debugging-port=${PORT}`, "/f"]);
   let { b, page, errors } = await open();
   await page.waitForTimeout(1500);
   await page.screenshot({ path: path.join(out, "1-inicio.png") });
