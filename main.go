@@ -14,6 +14,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 //go:embed all:frontend
@@ -39,19 +40,31 @@ func main() {
 	if err != nil {
 		cache = config
 	}
-	app := NewApp(filepath.Join(config, "glitchyPixel"))
+	app := NewApp(filepath.Join(config, "glitchyPixel"), filepath.Join(cache, "glitchyPixel"))
 	err = wails.Run(&options.App{
 		Title:            "glitchyPixel " + Version,
-		Width:            1480,
-		Height:           940,
+		WindowStartState: options.Maximised,
+		Width:            1360, // quando sai do maximizado; cabe em 1080p com escala de 125%
+		Height:           780,
 		MinWidth:         900,
 		MinHeight:        600,
-		BackgroundColour: &options.RGBA{R: 0x11, G: 0x11, B: 0x14, A: 255},
+		BackgroundColour: &options.RGBA{R: 0x13, G: 0x13, B: 0x13, A: 255},
 		AssetServer:      &assetserver.Options{Assets: assets, Handler: app},
+		DragAndDrop:      &options.DragAndDrop{EnableFileDrop: true}, // dá o caminho do que for solto na janela
 		OnStartup:        app.startup,
-		Bind:             []interface{}{app},
+		// duas janelas gravariam a edição da mesma foto uma por cima da outra
+		SingleInstanceLock: &options.SingleInstanceLock{
+			UniqueId: "glitchyPixel",
+			OnSecondInstanceLaunch: func(options.SecondInstanceData) {
+				if app.ctx != nil { // nil: a primeira ainda está abrindo
+					runtime.WindowShow(app.ctx)
+				}
+			},
+		},
+		Bind: []interface{}{app},
 		Windows: &windows.Options{
 			Theme:               windows.Dark,
+			DisablePinchZoom:    true, // o gesto amplia a foto, não a janela
 			WebviewUserDataPath: filepath.Join(cache, "glitchyPixel", "webview"),
 		},
 	})

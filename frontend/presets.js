@@ -56,7 +56,8 @@ const BUILTIN_PRESETS = {
       b: [[0, 0.1], [0.5, 0.52], [1, 0.84]]
     }
   },
-  "Limpo": {}
+  "Preto e branco": {},
+  "Limpo": { src: "chan" }
 };
 
 if (typeof module !== "undefined") module.exports = BUILTIN_PRESETS;

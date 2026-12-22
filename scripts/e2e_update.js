@@ -1,5 +1,6 @@
 // Atualiza de verdade, no Windows, de uma versão antiga para o .exe novo, com
-// um GitHub de mentira em 127.0.0.1:9444. Roda no CI:
+// um GitHub de mentira em 127.0.0.1:9444. Roda no CI, depois do e2e.js e com a
+// mesma pasta de saída:
 //   node scripts/e2e_update.js novo.exe antiga/glitchyPixel-v0.0.1.exe 0.2.0 pasta-de-saida
 const { chromium } = require("playwright-core");
 const { spawn, execFileSync } = require("node:child_process");
@@ -28,9 +29,9 @@ async function connect() {
   for (let i = 0; ; i++) {
     await wait(1000);
     try {
-      const b = await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`), page = b.contexts()[0].pages()[0];
-      await page.waitForSelector("#presets .chip", { timeout: 5000 });
-      return { b, page };
+      const page = (await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`)).contexts()[0].pages()[0];
+      await page.waitForSelector(".tile", { state: "attached", timeout: 5000 });
+      return page;
     } catch (e) { if (i === 45) throw e; }
   }
 }
@@ -40,11 +41,13 @@ async function connect() {
   kill(); await wait(2000);
   for (const f of [antiga, instalada]) execFileSync("reg", ["add", "HKLM\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments",
     "/v", path.basename(f), "/d", `--remote-debugging-port=${PORT}`, "/f"]);
+  // a foto que está no editor continua nele depois de atualizar
+  fs.writeFileSync(path.join(process.env.APPDATA, "glitchyPixel", "settings.json"), JSON.stringify({ last: path.join(out, "fotos", "foto.jpg") }));
   spawn(antiga, { detached: true, stdio: "ignore" }).unref();
-  const { page } = await connect();
+  const page = await connect();
   await page.waitForFunction(v => document.getElementById("btnUpdate").textContent === "Atualizar para " + v, ver);
   await page.click("#btnUpdate");
-  await page.screenshot({ path: path.join(out, "3-atualizar.png") });
+  await page.screenshot({ path: path.join(out, "7-atualizar.png") });
   await page.click("#btnUpdGo");
 
   // a antiga some da pasta só depois de fechar; a nova abre no lugar
@@ -52,8 +55,9 @@ async function connect() {
   assert.deepEqual(fs.readdirSync(dir), ["glitchyPixel.exe"]);
   assert(fs.readFileSync(instalada).equals(exe), "o .exe instalado não é o novo");
   const nova = await connect();
-  assert.equal(await nova.page.evaluate(async () => (await window.go.main.App.CheckUpdate()).current), ver);
-  await nova.page.screenshot({ path: path.join(out, "4-nova.png") });
+  assert.equal(await nova.evaluate(async () => (await window.go.main.App.CheckUpdate()).current), ver);
+  await nova.waitForFunction(() => /^foto\.jpg/.test(document.getElementById("photoInfo").textContent) && !document.body.classList.contains("loading"));
+  await nova.screenshot({ path: path.join(out, "8-nova.png") });
   kill();
   console.log("atualizou da 0.0.1 para a", ver);
   process.exit(0);

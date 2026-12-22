@@ -1,0 +1,131 @@
+"use strict";
+/* glitchyPixel: peças da interface. Cada controle ocupa uma linha inteira do
+   painel e é ligado ao estado por get() e set(v); sync() traz o estado de volta
+   para ele. As listas de controles ficam em controls.js. */
+const UI = (() => {
+  const $ = id => document.getElementById(id);
+  const clone = o => JSON.parse(JSON.stringify(o));
+  function el(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+  // os desenhos estão no começo de index.html
+  function icon(name) {
+    const NS = "http://www.w3.org/2000/svg", s = document.createElementNS(NS, "svg"), u = document.createElementNS(NS, "use");
+    s.setAttribute("aria-hidden", "true"); u.setAttribute("href", "#i-" + name); s.append(u);
+    return s;
+  }
+  function button(cls, label, run, picture) {
+    const b = el("button", cls, picture ? undefined : label);
+    b.type = "button"; b.addEventListener("click", run);
+    if (picture) { b.append(icon(picture)); b.title = label; b.setAttribute("aria-label", label); }
+    return b;
+  }
+  const press = (buttons, on) => { for (const b of buttons) b.setAttribute("aria-pressed", String(on(b))); };
+
+  /* ---------- controles ----------
+     fader: a linha é o próprio controle. Arrastar muda, dois cliques voltam ao
+     padrão (c.base) e o número à direita aceita digitação. */
+  function fader(c, get, set) {
+    const row = el("div", "row fader"), inp = el("input"), lab = el("label", "", c.label), num = el("input", "num");
+    const step = c.step || 1, places = (String(step).split(".")[1] || "").length, zero = Math.max(0, c.min);
+    const at = v => ((v - c.min) / (c.max - c.min)) * 100, fit = v => Math.min(c.max, Math.max(c.min, +(Math.round(v / step) * step).toFixed(places)));
+    const plain = v => (+v).toFixed(places).replace(".", ",");
+    const text = v => (c.text && c.text(v)) || (c.min < 0 && v > 0 ? "+" : "") + plain(v) + (c.unit || "");
+    inp.type = "range"; inp.id = c.k; inp.min = c.min; inp.max = c.max; inp.step = step; lab.htmlFor = c.k;
+    num.type = "text"; num.id = c.k + "-num"; num.inputMode = "decimal"; num.autocomplete = "off"; num.setAttribute("aria-label", c.label + ", valor");
+    if (c.title) row.title = c.title;
+    row.append(inp, lab, num);
+    function sync() {
+      const v = get();
+      inp.value = v; inp.setAttribute("aria-valuetext", text(v));
+      if (document.activeElement !== num) num.value = text(v);
+      row.style.setProperty("--a", Math.min(at(zero), at(v)) + "%"); row.style.setProperty("--b", Math.max(at(zero), at(v)) + "%");
+      row.classList.toggle("changed", v !== c.base);
+    }
+    const put = v => { set(v); sync(); };
+    let typed = "";                          // o texto que o campo tinha antes de alguém digitar
+    const fill = () => { num.value = typed = plain(get()); };
+    function read() {
+      const v = parseFloat(num.value.replace(",", ".").replace(/[^\d.-]/g, ""));
+      return num.value === typed || Number.isNaN(v) ? get() : fit(v);
+    }
+    inp.addEventListener("input", () => put(+inp.value));
+    inp.addEventListener("dblclick", () => put(c.base));
+    num.addEventListener("focus", () => { fill(); num.select(); });
+    num.addEventListener("click", () => num.select());
+    num.addEventListener("keydown", e => {
+      if (e.key === "Enter" || e.key === "Escape") { if (e.key === "Escape") num.value = typed; e.stopPropagation(); num.blur(); }
+      if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); put(fit(read() + (e.key === "ArrowUp" ? step : -step))); fill(); }
+    });
+    num.addEventListener("blur", () => {
+      const v = read();
+      if (v !== get()) put(v); else sync();
+    });
+    return { node: row, sync };
+  }
+
+  function toggle(c, get, set) {
+    const row = el("label", "row switch"), inp = el("input");
+    inp.type = "checkbox"; inp.id = c.k; row.append(el("span", "", c.label), inp);
+    if (c.title) row.title = c.title;
+    inp.addEventListener("change", () => set(inp.checked));
+    return { node: row, sync: () => { inp.checked = !!get(); } };
+  }
+
+  // options: [valor, texto] ou [valor, texto, desenho]
+  function choice(c, get, set) {
+    const row = el("div", "row choice"), box = el("div", "group"), sync = () => press(box.children, b => b.dataset.v === get());
+    box.id = c.k; box.setAttribute("role", "group"); box.setAttribute("aria-label", c.label);
+    if (c.title) row.title = c.title;
+    for (const [v, text, picture] of c.options) {
+      const b = button("", text, () => { set(v); sync(); }, picture);
+      b.dataset.v = v; box.append(b);
+    }
+    row.append(el("span", "", c.label), box);
+    return { node: row, sync };
+  }
+
+  function select(c, get, set) {
+    const row = el("label", "row pick"), s = el("select");
+    s.id = c.k; row.append(el("span", "", c.label), s);
+    if (c.title) row.title = c.title;
+    for (const [v, text] of c.options) { const o = el("option", "", text); o.value = v; s.append(o); }
+    s.addEventListener("change", () => { set(s.value); s.blur(); });   // sem o foco, as teclas voltam a ser atalhos
+    // aberta com o mouse e fechada sem mudar nada, ela também larga o foco na primeira tecla
+    let mouse = false;
+    s.addEventListener("pointerdown", () => { mouse = true; });
+    s.addEventListener("blur", () => { mouse = false; });
+    s.addEventListener("keydown", e => { if (mouse) { e.preventDefault(); s.blur(); } });
+    return { node: row, sync: () => { s.value = get(); } };
+  }
+
+  const KINDS = { fader, toggle, choice, select };
+  const control = (c, get, set) => KINDS[c.t || "fader"](c, get, set);
+
+  /* ---------- faixa com as cores que as curvas produzem, do escuro ao claro ----------
+     Com `split`, uma linha para cada canal. */
+  function palette(canvas, fx, split) {
+    const w = canvas.width = 256, h = canvas.height = split ? 3 : 1, u = Engine.lutsFor(fx).u;
+    const x = canvas.getContext("2d"), img = x.createImageData(w, h);
+    for (let y = 0; y < h; y++) for (let i = 0; i < w; i++) {
+      const k = Math.round(Engine.snap(fx, i / (w - 1)) * (Engine.LUTN - 1)), show = c => !split || c === y;
+      img.data.set([show(0) * u.r[k], show(1) * u.g[k], show(2) * u.b[k], 255], (y * w + i) * 4);
+    }
+    x.putImageData(img, 0, 0);
+  }
+
+  /* ---------- aviso ----------
+     say(texto) some sozinho; say(texto, { stay: true }) fica até o próximo. */
+  let timer = 0;
+  function say(text, { stay = false, bad = false } = {}) {
+    const box = $("info");
+    clearTimeout(timer);
+    box.textContent = text; box.classList.toggle("bad", bad); box.classList.toggle("on", !!text);
+    if (text && !stay) timer = setTimeout(() => box.classList.remove("on"), bad ? 9000 : 4500);
+  }
+
+  return { $, el, icon, button, press, clone, control, palette, say };
+})();

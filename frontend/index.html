@@ -8,122 +8,208 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body data-view="edit">
+
+<svg hidden>
+  <symbol id="i-undo" viewBox="0 0 16 16"><path d="M6 2.5 2.5 6 6 9.5M3 6h6a4 4 0 0 1 0 8H6.5"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 16 16"><path d="M10 2.5 13.5 6 10 9.5M13 6H7a4 4 0 0 0 0 8h2.5"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 16 16"><path d="M1.5 8S4 3.7 8 3.7 14.5 8 14.5 8 12 12.3 8 12.3 1.5 8 1.5 8Z"/><circle cx="8" cy="8" r="2"/></symbol>
+  <symbol id="i-hidden" viewBox="0 0 16 16"><path d="M4 11.2C2.4 9.9 1.5 8 1.5 8S4 3.7 8 3.7c1 0 1.9.3 2.7.7M12.5 5.5c1.3 1.2 2 2.5 2 2.5S12 12.3 8 12.3c-.7 0-1.4-.1-2-.4M13.5 2.5l-11 11"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 16 16"><path d="M3 8h10"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 16 16"><path d="M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 16 16"><path d="M2.5 4.5h11M6 4.5v-2h4v2M4 4.5l.6 9h6.8l.6-9"/></symbol>
+  <symbol id="i-down" viewBox="0 0 16 16"><path d="M8 2.5v11M4 9.5l4 4 4-4"/></symbol>
+  <symbol id="i-up" viewBox="0 0 16 16"><path d="M8 13.5v-11M4 6.5l4-4 4 4"/></symbol>
+  <symbol id="i-right" viewBox="0 0 16 16"><path d="M2.5 8h11M9.5 4l4 4-4 4"/></symbol>
+  <symbol id="i-left" viewBox="0 0 16 16"><path d="M13.5 8h-11M6.5 4l-4 4 4 4"/></symbol>
+  <symbol id="i-film" viewBox="0 0 16 16"><path d="M1.5 4.5h13v7h-13zM5.8 4.5v7M10.2 4.5v7"/></symbol>
+  <symbol id="i-dice" viewBox="0 0 16 16"><path d="M2.5 2.5h11v11h-11zM5.5 5.5h.01M10.5 5.5h.01M8 8h.01M5.5 10.5h.01M10.5 10.5h.01"/></symbol>
+  <symbol id="i-pull" viewBox="0 0 16 16"><path d="M8 1.5v3.7M8 10.8v3.7M5.8 3.7 8 1.5l2.2 2.2M5.8 12.3 8 14.5l2.2-2.2"/><circle cx="8" cy="8" r="1.5"/></symbol>
+  <symbol id="i-flip" viewBox="0 0 16 16"><path d="M1.5 8h13M8 1.5v3M8 11.5v3M5 5.5h6M5 10.5h6"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 16 16"><path d="M1.5 3.5h4.7l1.5 2h6.8v7.5h-13z"/></symbol>
+  <symbol id="i-picture" viewBox="0 0 16 16"><path d="M1.5 3h13v10h-13zM1.5 11l4-4 3 3 2-2 4 4"/></symbol>
+  <symbol id="i-card" viewBox="0 0 16 16"><path d="M3.5 1.5h6l3 3v10h-9zM6 4v2M8.2 4v2"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 16 16"><path d="M4.5 12.5a3 3 0 0 1-.4-6 4 4 0 0 1 7.7.9 2.6 2.6 0 0 1-.3 5.1z"/></symbol>
+</svg>
 
 <header>
-  <div class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-  <div class="top">
-    <h1>Glitchy<b>Pixel</b></h1>
-    <div class="info" id="info" aria-live="polite">Cena de exemplo. Abra uma foto sua para começar.</div>
-    <div class="actions">
-      <span class="pair">
-        <button class="btn" id="btnUndo" type="button" title="Desfazer (Ctrl+Z)" aria-label="Desfazer" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3 2.5 6.5 6 10M3 6.5h6a4 4 0 0 1 0 8H6"/></svg></button>
-        <button class="btn" id="btnRedo" type="button" title="Refazer (Ctrl+Y)" aria-label="Refazer" disabled><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3l3.5 3.5L10 10M13 6.5H7a4 4 0 0 0 0 8h3"/></svg></button>
-      </span>
-      <button class="btn" id="btnUpdate" type="button" hidden>Procurar atualização</button>
-      <button class="btn" id="btnOriginal" type="button" title="Segure para comparar">Segurar: ver original</button>
-      <button class="btn" id="btnOpen" type="button" title="Ctrl+O">Abrir foto</button>
-      <button class="btn primary" id="btnExport" type="button" title="Ctrl+E">Exportar</button>
-      <input type="file" id="file" accept="image/png,image/jpeg,image/webp,.cr3" hidden>
-    </div>
+  <h1><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>Glitchy<b>Pixel</b></h1>
+  <div class="group" id="views" role="group" aria-label="Tela">
+    <button id="goPhotos" type="button" title="Escolher uma foto (G)">Fotos</button>
+    <button id="goEdit" type="button" title="Voltar para a edição (E)" disabled>Editar</button>
   </div>
+  <div class="edit">
+    <button class="tool" id="btnUndo" type="button" title="Desfazer (Ctrl+Z)" aria-label="Desfazer" disabled><svg aria-hidden="true"><use href="#i-undo"/></svg></button>
+    <button class="tool" id="btnRedo" type="button" title="Refazer (Ctrl+Y)" aria-label="Refazer" disabled><svg aria-hidden="true"><use href="#i-redo"/></svg></button>
+  </div>
+  <div id="photoInfo" class="edit"></div>
+  <div class="edit zoom">
+    <button class="tool" id="btnZoomOut" type="button" title="Afastar (Ctrl+-)" aria-label="Afastar"><svg aria-hidden="true"><use href="#i-minus"/></svg></button>
+    <button class="tool wide" id="btnFit" type="button" title="Ajustar à tela (Ctrl+0)">Ajustar</button>
+    <button class="tool" id="btnZoomIn" type="button" title="Aproximar (Ctrl++)" aria-label="Aproximar"><svg aria-hidden="true"><use href="#i-plus"/></svg></button>
+    <button class="tool" id="btnFilm" type="button" title="Mostrar as fotos da pasta (T)" aria-label="Mostrar as fotos da pasta" aria-pressed="true"><svg aria-hidden="true"><use href="#i-film"/></svg></button>
+    <button class="tool wide" id="btnOriginal" type="button" title="Segure para ver a foto sem glitch (\)">Original</button>
+  </div>
+  <button class="tool" id="btnKeys" type="button" title="Atalhos do teclado" aria-label="Atalhos do teclado">?</button>
+  <button class="tool wide" id="btnUpdate" type="button" hidden>Procurar atualização</button>
+  <button class="primary edit" id="btnExport" type="button" title="Salvar a foto com glitch (Ctrl+E)" disabled>Exportar</button>
+  <input type="file" id="file" accept="image/png,image/jpeg,image/webp,.cr3" hidden>
 </header>
 
-<main>
-  <section class="stage" id="stage" aria-label="Pré-visualização">
-    <canvas id="view" width="1200" height="800"></canvas>
-    <div class="brush" id="brush" aria-hidden="true" hidden></div>
-    <div class="busy" id="busy" role="status"></div>
+<main id="photos">
+  <aside class="side" aria-label="Pastas">
+    <div id="places"></div>
+    <div class="sideend">
+      <button class="wide" id="btnFolder" type="button">Escolher pasta…</button>
+      <button class="wide" id="btnFile" type="button" title="Ctrl+O">Abrir um arquivo…</button>
+    </div>
+  </aside>
+  <section class="shelf" aria-label="Fotos da pasta">
+    <div class="path">
+      <nav id="path" aria-label="Onde você está"></nav>
+      <div class="group" id="sort" role="group" aria-label="Ordem">
+        <button type="button" data-sort="date">Mais novas</button>
+        <button type="button" data-sort="name">Nome</button>
+      </div>
+    </div>
+    <div class="scroll" id="shelf">
+      <div id="folders"></div>
+      <div id="grid"></div>
+      <div id="empty" hidden></div>
+    </div>
   </section>
+</main>
 
-  <aside class="rack" aria-label="Controles">
-    <div class="sec" id="develop" hidden>
-      <h2>Revelação do RAW</h2>
-      <div id="developControls"></div>
-      <div class="btnrow">
-        <button class="btn" id="btnDevReset" type="button">Zerar revelação</button>
-      </div>
+<main id="editor">
+  <aside class="left" aria-label="Camadas e predefinições">
+    <section id="layersPanel">
+      <h2>Camadas
+        <button class="tool" id="btnDuplicate" type="button" title="Duplicar a camada (Ctrl+J)" aria-label="Duplicar a camada"><svg aria-hidden="true"><use href="#i-copy"/></svg></button>
+        <button class="tool" id="btnDelete" type="button" title="Apagar a camada (Delete)" aria-label="Apagar a camada"><svg aria-hidden="true"><use href="#i-trash"/></svg></button>
+        <button class="tool" id="btnNew" type="button" title="Nova camada (Ctrl+Shift+N)" aria-label="Nova camada"><svg aria-hidden="true"><use href="#i-plus"/></svg></button>
+      </h2>
+      <ol id="layers"></ol>
+      <div id="layerControls"></div>
+    </section>
+    <section id="presetsPanel">
+      <h2>Predefinições
+        <button class="tool wide" id="btnSavePreset" type="button">Salvar</button>
+      </h2>
+      <form id="presetForm" hidden>
+        <input type="text" id="presetName" maxlength="40" placeholder="Nome da predefinição" aria-label="Nome da predefinição" autocomplete="off">
+        <div class="group" id="presetWhat" role="group" aria-label="O que salvar">
+          <button type="button" data-what="one" aria-pressed="true">Só esta camada</button>
+          <button type="button" data-what="all" aria-pressed="false">Todas</button>
+        </div>
+        <div class="buttons">
+          <button type="button" id="btnPresetCancel">Cancelar</button>
+          <button type="submit" class="primary">Salvar</button>
+        </div>
+      </form>
+      <div id="presets"></div>
+    </section>
+  </aside>
+
+  <section id="stage" aria-label="Pré-visualização">
+    <canvas id="view" width="3" height="2"></canvas>
+    <div id="ring" aria-hidden="true" hidden></div>
+  </section>
+  <div id="film" aria-label="Fotos da pasta"></div>
+
+  <aside class="right" aria-label="Ajustes">
+    <div class="tabs" id="tabs" role="group" aria-label="Ajustes da camada">
+      <button type="button" data-tab="color">Cor</button>
+      <button type="button" data-tab="fx">Efeitos <span id="fxCount"></span></button>
+      <button type="button" data-tab="mask" title="Pintar onde o glitch entra (M)">Máscara <span id="maskDot"></span></button>
     </div>
 
-    <div class="sec">
-      <h2>Predefinições</h2>
-      <div class="chips" id="presets"></div>
-      <div class="saverow">
-        <input type="text" id="presetName" maxlength="40" placeholder="Nome da sua predefinição" aria-label="Nome da sua predefinição">
-        <button class="btn" id="btnSavePreset" type="button">Salvar atual</button>
+    <div class="scroll" id="tab-color">
+      <div class="curvebar">
+        <div class="group" id="channels" role="group" aria-label="Canal da curva">
+          <button type="button" data-ch="r">Vermelho</button>
+          <button type="button" data-ch="g">Verde</button>
+          <button type="button" data-ch="b">Azul</button>
+        </div>
+        <button class="tool" id="btnPull" type="button" aria-pressed="false" title="Puxar na foto: aponte um lugar da foto e arraste para cima ou para baixo" aria-label="Puxar a curva na foto"><svg aria-hidden="true"><use href="#i-pull"/></svg></button>
       </div>
+      <canvas id="curve" aria-label="Curva do canal. Clique para criar um ponto, arraste para mover, dois cliques para apagar."></canvas>
+      <canvas id="strip" aria-hidden="true"></canvas>
+      <div class="cap"><span id="capFrom">escuro</span><span id="capWhat">a cor que cada brilho vira</span><span id="capPixel" hidden><i></i>vira<i></i></span><span id="capTo">claro</span></div>
+      <div class="buttons">
+        <button type="button" id="btnRandCurves"><svg aria-hidden="true"><use href="#i-dice"/></svg>Sortear</button>
+        <button type="button" id="btnFlip" title="Inverter a curva deste canal">Inverter</button>
+        <button type="button" id="btnLine" title="Voltar a curva deste canal para a reta">Zerar</button>
+      </div>
+      <div id="curveControls"></div>
+      <div id="colorControls"></div>
     </div>
 
-    <div class="sec" id="maskSec">
-      <h2>Máscara</h2>
-      <div class="tools" role="group" aria-label="Pincel da máscara">
-        <button class="btn" id="btnProtect" type="button" aria-pressed="false">Proteger</button>
-        <button class="btn" id="btnReveal" type="button" aria-pressed="false">Pôr glitch</button>
+    <div class="scroll" id="tab-fx">
+      <div class="seed row">
+        <label for="seed">Sorteio</label>
+        <input type="text" inputmode="numeric" id="seed" maxlength="6" title="O mesmo número faz sempre o mesmo glitch" autocomplete="off">
+        <button type="button" id="btnSeed"><svg aria-hidden="true"><use href="#i-dice"/></svg>Sortear outro</button>
+      </div>
+      <div id="effects"></div>
+    </div>
+
+    <div class="scroll" id="tab-mask">
+      <div class="group big" id="brushTool" role="group" aria-label="O que o pincel faz">
+        <button type="button" id="btnProtect" data-tool="protect">Proteger</button>
+        <button type="button" id="btnReveal" data-tool="reveal">Pôr glitch</button>
       </div>
       <p class="hint" id="maskHint"></p>
+      <div id="brushControls"></div>
+      <div class="buttons">
+        <button type="button" id="btnMaskAll">Proteger tudo</button>
+        <button type="button" id="btnMaskInvert">Inverter</button>
+        <button type="button" id="btnMaskClear">Limpar</button>
+      </div>
       <div id="maskControls"></div>
-      <div class="field"><label for="maskKeep">Na área protegida fica</label>
-        <select id="maskKeep"><option value="photo">A foto original</option><option value="color">A cor das curvas, sem destruição</option></select></div>
-      <label class="check" for="maskShow"><input type="checkbox" id="maskShow"><span>Mostrar listras na área protegida (só na tela)</span></label>
-      <div class="btnrow">
-        <button class="btn" id="btnMaskAll" type="button">Proteger tudo</button>
-        <button class="btn" id="btnMaskInvert" type="button">Inverter</button>
-        <button class="btn" id="btnMaskClear" type="button">Limpar máscara</button>
-      </div>
     </div>
 
-    <div class="sec">
-      <h2>Curvas <span class="tabs" role="group" aria-label="Canal">
-        <button class="tab" data-ch="r" id="tabR" type="button" aria-pressed="true" aria-label="Vermelho"><span>R</span></button>
-        <button class="tab" data-ch="g" id="tabG" type="button" aria-pressed="false" aria-label="Verde"><span>G</span></button>
-        <button class="tab" data-ch="b" id="tabB" type="button" aria-pressed="false" aria-label="Azul"><span>B</span></button>
-      </span></h2>
-      <canvas id="curve" aria-label="Editor de curva do canal selecionado"></canvas>
-      <canvas id="strip" aria-hidden="true"></canvas>
-      <div class="cap"><span>escuro</span><span>cor que cada brilho vira</span><span>claro</span></div>
-      <p class="hint">Clique para criar um ponto, arraste para mover, dois cliques para apagar.</p>
-      <div class="row2">
-        <div class="field"><label for="src">A curva lê</label>
-          <select id="src"><option value="luma">O brilho da foto</option><option value="chan">Cada canal separado</option></select></div>
-        <div class="field"><label for="interp">Traçado</label>
-          <select id="interp"><option value="linear">Reto</option><option value="smooth">Suave</option><option value="step">Degrau</option></select></div>
+    <div class="scroll" id="tab-photo">
+      <div id="develop">
+        <h2>Revelação do RAW <button class="tool wide" id="btnDevReset" type="button">Zerar</button></h2>
+        <div id="developControls"></div>
       </div>
-      <div class="btnrow">
-        <button class="btn" id="btnRandCurves" type="button">Sortear curvas</button>
-        <button class="btn" id="btnFlip" type="button">Inverter canal</button>
-        <button class="btn" id="btnLine" type="button">Zerar canal</button>
-      </div>
-    </div>
-
-    <div id="sections"></div>
-
-    <div class="sec">
-      <h2>Sorteio</h2>
-      <div class="seed">
-        <div class="field"><label for="seed">Semente (mesmo número, mesmo glitch)</label>
-          <input type="number" id="seed" min="0" max="999999" step="1"></div>
-        <button class="btn" id="btnSeed" type="button">Sortear glitch</button>
-      </div>
+      <p class="hint" id="noDevelop">Esta foto já vem revelada. Os ajustes daqui só existem para arquivos RAW, como o CR3.</p>
+      <p class="hint" id="noLayer"></p>
     </div>
   </aside>
 </main>
+
+<div id="info" role="status"></div>
 
 <dialog id="updDialog" aria-labelledby="updTitle">
   <h2 id="updTitle"></h2>
   <p id="updNotes"></p>
   <p class="hint" id="updStatus" role="status"></p>
-  <div class="actions">
-    <button class="btn" id="btnUpdPage" type="button">Ver no GitHub</button>
-    <button class="btn" id="btnUpdLater" type="button">Agora não</button>
-    <button class="btn primary" id="btnUpdGo" type="button">Atualizar</button>
+  <div class="buttons">
+    <button id="btnUpdPage" type="button">Ver no GitHub</button>
+    <button id="btnUpdLater" type="button">Agora não</button>
+    <button class="primary" id="btnUpdGo" type="button">Atualizar</button>
   </div>
+</dialog>
+
+<dialog id="keysDialog" aria-labelledby="keysTitle">
+  <h2 id="keysTitle">Atalhos</h2>
+  <dl id="keys"></dl>
+  <div class="buttons"><button class="primary" id="btnKeysClose" type="button">Fechar</button></div>
 </dialog>
 
 <script src="develop.js"></script>
 <script src="engine.js"></script>
 <script src="mask.js"></script>
+<script src="layers.js"></script>
 <script src="presets.js"></script>
 <script src="demo.js"></script>
+<script src="ui.js"></script>
+<script src="controls.js"></script>
+<script src="curve.js"></script>
+<script src="stage.js"></script>
+<script src="library.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

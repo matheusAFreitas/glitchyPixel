@@ -1,4 +1,4 @@
-# Preenche o caminho numa janela nativa de abrir ou salvar e confirma.
+# Preenche o caminho numa janela nativa de abrir, salvar ou escolher pasta e confirma.
 # Usado por e2e.js: dialog.ps1 "Abrir foto" C:\pasta\foto.jpg
 param([string]$Title, [string]$File)
 $ErrorActionPreference = 'Stop'
@@ -21,12 +21,12 @@ public static class W {
     EnumWindows((h, l) => { if (IsWindowVisible(h) && Class(h) == "#32770" && Text(h) == title) r = h; return true; }, IntPtr.Zero);
     return r;
   }
-  // o campo do nome é o Edit visível de id 1148 (abrir) ou 1001 (salvar)
+  // o campo do nome é o Edit visível de id 1148 (abrir), 1001 (salvar) ou 1152 (pasta)
   public static IntPtr NameField(IntPtr dlg) {
     IntPtr r = IntPtr.Zero;
     EnumChildWindows(dlg, (h, l) => {
       int id = GetDlgCtrlID(h);
-      if (Class(h) == "Edit" && IsWindowVisible(h) && (id == 1148 || id == 1001)) r = h;
+      if (Class(h) == "Edit" && IsWindowVisible(h) && (id == 1148 || id == 1001 || id == 1152)) r = h;
       return true; }, IntPtr.Zero);
     return r;
   }
@@ -54,7 +54,11 @@ foreach ($i in 1..60) {
   [W]::SetText($field, $File)
   Start-Sleep -Milliseconds 700
   [W]::Ok($dlg)
-  foreach ($j in 1..20) { Start-Sleep -Milliseconds 500; if ([W]::Dialog($Title) -eq [IntPtr]::Zero) { exit 0 } }
+  foreach ($j in 1..24) {
+    Start-Sleep -Milliseconds 500
+    if ([W]::Dialog($Title) -eq [IntPtr]::Zero) { exit 0 }
+    if ($j % 6 -eq 0) { [W]::Ok($dlg) }   # a de pasta entra na que foi digitada no primeiro OK e so a escolhe no seguinte
+  }
   break
 }
 Write-Output "nao consegui usar a janela '$Title' (achada: $dlg)"

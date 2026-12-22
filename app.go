@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -25,44 +27,51 @@ var mimeTypes = map[string]string{
 // virariam base64, pesado demais para uma foto de 32 MP.
 type App struct {
 	ctx      context.Context
-	dataDir  string
+	dataDir  string // predefinições, preferências e edições
+	cacheDir string // miniaturas; pode ser apagada
 	updating atomic.Bool
 
 	mu         sync.Mutex
-	photo      string // foto escolhida no diálogo de abrir; só ela é lida
 	exportPath string // destino escolhido no diálogo de salvar; só nele o app grava
-	lastDir    string
+	lastDir    string // onde os diálogos abrem
 }
 
-// Picked descreve o arquivo escolhido num diálogo.
+// Picked é o destino escolhido no diálogo de salvar.
 type Picked struct {
 	Name string `json:"name"`
 	Type string `json:"type"`
 }
 
-func NewApp(dataDir string) *App { return &App{dataDir: dataDir} }
+func NewApp(dataDir, cacheDir string) *App { return &App{dataDir: dataDir, cacheDir: cacheDir} }
 
-func (a *App) startup(ctx context.Context) { a.ctx = ctx }
-
-func (a *App) startDir() string {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.lastDir != "" {
-		return a.lastDir
-	}
-	// O diálogo do Windows dá erro se a pasta inicial não existir.
-	if home, err := os.UserHomeDir(); err == nil {
-		dir := filepath.Join(home, "Pictures")
-		if st, err := os.Stat(dir); err == nil && st.IsDir() {
-			return dir
-		}
-	}
-	return ""
+func (a *App) startup(ctx context.Context) {
+	a.ctx = ctx
+	go a.pruneThumbs()
 }
 
-// PickPhoto abre o diálogo de abrir. Devolve nil se a pessoa cancelar; senão a
-// página busca os bytes em GET /api/photo.
-func (a *App) PickPhoto() (*Picked, error) {
+func (a *App) setDir(dir string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.lastDir = dir
+}
+
+// startDir é a pasta em que os diálogos abrem. O do Windows dá erro se ela não
+// existir, e a última pode ter sido num cartão que já saiu.
+func (a *App) startDir() string {
+	a.mu.Lock()
+	dir := a.lastDir
+	a.mu.Unlock()
+	if !isDir(dir) {
+		dir = picturesDir()
+	}
+	if !isDir(dir) {
+		return ""
+	}
+	return dir
+}
+
+// PickPhoto abre o diálogo de abrir. Devolve nil se a pessoa cancelar.
+func (a *App) PickPhoto() (*Opened, error) {
 	file, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
 		Title:            "Abrir foto",
 		DefaultDirectory: a.startDir(),
@@ -71,14 +80,7 @@ func (a *App) PickPhoto() (*Picked, error) {
 	if err != nil || file == "" {
 		return nil, err
 	}
-	return a.setPhoto(file), nil
-}
-
-func (a *App) setPhoto(file string) *Picked {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.photo, a.lastDir = file, filepath.Dir(file)
-	return &Picked{Name: filepath.Base(file), Type: mimeOf(file)}
+	return a.OpenPhoto(file)
 }
 
 // PickExport abre o diálogo de salvar. Devolve nil se a pessoa cancelar; senão
@@ -125,36 +127,51 @@ func (a *App) LoadPresets() ([]map[string]any, error) {
 	}
 	list := []map[string]any{}
 	if err := json.Unmarshal(b, &list); err != nil {
+		// sai da frente, para a próxima gravação não passar por cima dele
+		_ = os.Rename(a.presetsFile(), a.presetsFile()+".bad")
 		return nil, err
 	}
 	return list, nil
 }
 
 // SavePresets grava a lista inteira de predefinições.
-func (a *App) SavePresets(list []map[string]any) error {
-	b, err := json.MarshalIndent(list, "", "  ")
+func (a *App) SavePresets(list []map[string]any) error { return a.writeJSON(a.presetsFile(), list) }
+
+func (a *App) writeJSON(file string, v any) error {
+	b, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(a.dataDir, 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 		return err
 	}
-	return writeFile(a.presetsFile(), strings.NewReader(string(b)))
+	return writeFile(file, bytes.NewReader(b))
 }
 
 func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
-	case r.Method == http.MethodGet && r.URL.Path == "/api/photo":
-		a.mu.Lock()
-		file := a.photo
-		a.mu.Unlock()
-		b, err := os.ReadFile(file)
+	case r.Method == http.MethodGet && (r.URL.Path == "/api/photo" || r.URL.Path == "/api/thumb"):
+		file := r.URL.Query().Get("f")
+		kind, cache := mimeOf(file), "no-store"
+		if kind == "" { // só fotos saem por aqui
+			http.NotFound(w, r)
+			return
+		}
+		var b []byte
+		var err error
+		if r.URL.Path == "/api/thumb" {
+			// o endereço que a página usa muda quando a foto ou a edição mudam
+			b, kind, err = a.thumb(file)
+			cache = "max-age=31536000, immutable"
+		} else {
+			b, err = os.ReadFile(file)
+		}
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusNotFound)
 			return
 		}
-		w.Header().Set("Content-Type", mimeOf(file))
-		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Content-Type", kind)
+		w.Header().Set("Cache-Control", cache)
 		_, _ = w.Write(b)
 	case r.Method == http.MethodPost && r.URL.Path == "/api/export":
 		a.mu.Lock()
@@ -175,8 +192,10 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// writeFile grava num temporário ao lado e só então troca o nome, para uma
-// falha no meio não estragar um arquivo que já existia.
+// writeFile grava num temporário ao lado, espera ele chegar ao disco e só então
+// troca o nome: nem uma falha no meio nem uma queda de energia estragam um
+// arquivo que já existia. O antivírus às vezes segura o antigo por um instante,
+// então a troca insiste um pouco.
 func writeFile(file string, src io.Reader) error {
 	tmp, err := os.CreateTemp(filepath.Dir(file), ".glitchypixel-*")
 	if err != nil {
@@ -184,6 +203,9 @@ func writeFile(file string, src io.Reader) error {
 	}
 	defer os.Remove(tmp.Name())
 	n, err := io.Copy(tmp, src)
+	if err == nil {
+		err = tmp.Sync()
+	}
 	if cerr := tmp.Close(); err == nil {
 		err = cerr
 	}
@@ -193,5 +215,10 @@ func writeFile(file string, src io.Reader) error {
 	if n == 0 {
 		return errors.New("nada para gravar")
 	}
-	return os.Rename(tmp.Name(), file)
+	for i := 0; ; i++ {
+		if err = os.Rename(tmp.Name(), file); err == nil || i == 10 {
+			return err
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 }

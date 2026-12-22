@@ -1,0 +1,134 @@
+// Testa o empilhamento das camadas sem abrir o app: node --test scripts/layers.test.js
+const test = require("node:test");
+const assert = require("node:assert");
+const path = require("node:path");
+
+const front = f => require(path.join(__dirname, "..", "frontend", f));
+const Engine = global.Engine = front("engine.js");
+const Mask = global.Mask = front("mask.js");
+global.Develop = front("develop.js");
+const Layers = front("layers.js"), PRESETS = front("presets.js");
+
+const W = 48, H = 72, N = W * H * 4;
+const fxOf = (name, seed = 1977) => ({ ...Engine.BASE, ...PRESETS[name], seed });
+const layer = (id, fx, more) => ({ id, ...Layers.NEW, fx, ...more });
+const lone = fx => Engine.run(photo(), W, H, 1, fx, Engine.lutsFor(fx).u);
+const same = (a, b, msg) => assert.ok(Buffer.from(a).equals(Buffer.from(b)), msg);
+
+function photo() {
+  const d = new Uint8ClampedArray(N);
+  for (let p = 0, o = 0; o < N; p++, o += 4) {
+    const x = p % W, y = (p / W) | 0;
+    d[o] = x * 5; d[o + 1] = y * 3 + (x > 20 && x < 26 ? 90 : 0); d[o + 2] = 255 - y * 3; d[o + 3] = 255;
+  }
+  return d;
+}
+function mask(rng) {
+  const m = new Uint8ClampedArray(W * H), x0 = rng() * W, y0 = rng() * H, r = 6 + rng() * 25;
+  for (let p = 0; p < m.length; p++) m[p] = Math.max(0, Math.min(255, (Math.hypot((p % W) - x0, ((p / W) | 0) - y0) - r) * 60));
+  return m;
+}
+const frame = (R, layers, masks = {}, sel = 0) => R.frame({ dev: null, layers, masks, sel, thumb: 12 });
+const fresh = (layers, masks) => { const R = Layers.renderer(); R.open({ w: W, h: H, data: photo() }); return frame(R, layers, masks).image; };
+const whole = (layers, masks = {}) => Layers.full(photo(), W, H, 1, layers, l => (masks[l.id] ? masks[l.id].data : null));
+
+test("uma camada só sai igual ao que as versões sem camadas faziam", () => {
+  for (const name of Object.keys(PRESETS)) {
+    const list = [layer(1, fxOf(name))];
+    same(fresh(list), lone(fxOf(name)), "tela: " + name);
+    same(whole(list), lone(fxOf(name)), "exportação: " + name);
+  }
+});
+
+test("sem camadas, ou com todas apagadas, sobra a foto", () => {
+  for (const list of [[], [layer(1, fxOf("Térmico"), { on: false })], [layer(1, fxOf("Térmico"), { opacity: 0 })]]) {
+    same(fresh(list), photo()); same(whole(list), photo());
+  }
+});
+
+test("a camada de cima parte da de baixo ou da foto original", () => {
+  const a = fxOf("Torres"), b = fxOf("Derretido");
+  const under = lone(a), both = Engine.run(under, W, H, 1, b, Engine.lutsFor(b).u);
+  same(whole([layer(1, a), layer(2, b)]), both);
+  same(whole([layer(1, a), layer(2, b, { over: "photo" })]), lone(b));
+});
+
+test("modos, opacidade e máscara", () => {
+  const px = (b, t, mode, opacity = 100, m = null) =>
+    [...Layers.blend(new Uint8ClampedArray(4), Uint8ClampedArray.from([...b, 255]), Uint8ClampedArray.from([...t, 255]), mode, opacity, m === null ? null : Uint8Array.of(m))].slice(0, 3);
+  const b = [200, 100, 50], t = [50, 100, 250];
+  assert.deepEqual(px(b, t, "normal"), t);
+  assert.deepEqual(px(b, t, "normal", 0), b);
+  assert.deepEqual(px(b, t, "normal", 50), [125, 100, 150]);
+  assert.deepEqual(px(b, t, "normal", 100, 0), b);
+  assert.deepEqual(px(b, t, "darken"), [50, 100, 50]);
+  assert.deepEqual(px(b, t, "lighten"), [200, 100, 250]);
+  assert.deepEqual(px(b, t, "multiply"), [39, 39, 49]);
+  assert.deepEqual(px(b, t, "screen"), [211, 161, 251]);
+  assert.deepEqual(px(b, t, "add"), [250, 200, 255]);
+  assert.deepEqual(px(b, t, "difference"), [150, 0, 200]);
+  assert.deepEqual(px(b, t, "xor"), [250, 0, 200]);
+  for (const mode of Object.keys(Layers.MODES)) {
+    assert.deepEqual(px(b, t, mode, 0), b, mode + " com opacidade zero");
+    const out = px([128, 128, 128], [128, 128, 128], mode);
+    assert.ok(out.every(v => v >= 0 && v <= 255), mode);
+  }
+  const Y = c => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  assert.ok(Math.abs(Y(px(b, t, "color")) - Y(b)) < 1.5, "Cor mantém o brilho de baixo");
+  assert.ok(Math.abs(Y(px(b, t, "luma")) - Y(t)) < 1.5, "Luminosidade traz o brilho da camada");
+});
+
+test("a área protegida mostra o de baixo, ou a cor das curvas", () => {
+  const fx = fxOf("Derretido"), color = new Uint8ClampedArray(N), none = { 1: { v: 1, data: new Uint8ClampedArray(W * H) } };
+  Engine.run(photo(), W, H, 1, fx, Engine.lutsFor(fx).u, { color });
+  for (const make of [fresh, whole]) {
+    same(make([layer(1, fx)], none), photo());
+    same(make([layer(1, fx, { keep: "color" })], none), color);
+  }
+});
+
+/* Mexe em pilhas ao acaso. O que a tela guarda entre um quadro e outro tem de
+   dar o mesmo que calcular do zero, e o mesmo que a exportação. */
+test("mil mudanças ao acaso: tela, cálculo do zero e exportação concordam", () => {
+  const rng = Engine.mulberry32(42), pick = a => a[(rng() * a.length) | 0], names = Object.keys(PRESETS), modes = Object.keys(Layers.MODES);
+  const R = Layers.renderer(); R.open({ w: W, h: H, data: photo() });
+  let list = [], masks = {}, id = 1, v = 1, shown = photo();
+  for (let i = 0; i < 1000; i++) {
+    const l = list.length && pick(list), r = rng();
+    if (!l || (r < 0.12 && list.length < 5)) list.splice((rng() * (list.length + 1)) | 0, 0, layer(id++, fxOf(pick(names), (rng() * 1e6) | 0)));
+    else if (r < 0.2) { list = list.filter(o => o !== l); delete masks[l.id]; }
+    else if (r < 0.3) l.on = !l.on;
+    else if (r < 0.4) l.opacity = pick([0, 35, 100, 100]);
+    else if (r < 0.5) l.mode = pick([...modes, "normal", "normal"]);
+    else if (r < 0.6) l.over = pick(["below", "photo"]);
+    else if (r < 0.65) l.keep = pick(["below", "color"]);
+    else if (r < 0.8) { if (masks[l.id] && rng() < 0.4) delete masks[l.id]; else masks[l.id] = { v: v++, data: mask(rng) }; }
+    else if (r < 0.9) { list.splice(list.indexOf(l), 1); list.splice((rng() * (list.length + 1)) | 0, 0, l); }
+    else l.fx = { ...l.fx, exposure: rng() * 2 - 1 };
+    const sel = rng() < 0.8 && list.length ? pick(list).id : 0, res = frame(R, list, masks, sel);
+    if (res.image) shown = res.image;
+    if (i % 5) continue;
+    const what = `passo ${i}: ${JSON.stringify(list.map(o => [o.on, o.opacity, o.mode, o.over, o.keep, !!masks[o.id]]))}`;
+    same(shown, fresh(list, masks), "guardado, " + what);
+    same(shown, whole(list, masks), "exportação, " + what);
+    if (sel) assert.equal(res.hist.reduce((a, b) => a + b), 3 * W * H, "histograma, " + what);
+  }
+});
+
+test("só manda de novo o que mudou", () => {
+  const R = Layers.renderer(), list = [layer(1, fxOf("Torres")), layer(2, fxOf("Térmico"))];
+  R.open({ w: W, h: H, data: photo() });
+  const a = frame(R, list, {}, 2);
+  assert.ok(a.image && a.input && a.thumbs.length === 2);
+  const b = frame(R, list, {}, 2);
+  assert.ok(!b.image && !b.input && !b.thumbs.length && b.hist);
+  list[1].opacity = 50;
+  const c = frame(R, list, {}, 2);
+  assert.ok(c.image && !c.thumbs.length, "a opacidade não refaz o glitch");
+});
+
+test("miniaturas de qualquer tamanho", () => {
+  const R = Layers.renderer(); R.open({ w: W, h: H, data: photo() });
+  for (const name of Object.keys(PRESETS)) for (const [tw, th] of [[12, 8], [96, 64], [5, 40]])
+    assert.equal(R.tile({ layers: [layer(1, fxOf(name))], tw, th }).length, tw * th * 4);
+});

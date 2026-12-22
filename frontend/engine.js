@@ -7,8 +7,9 @@
    pré-visualização, para o arquivo final sair igual ao que aparece na tela.
 
    Ordem das etapas: cor > pixel sorting > datamosh > blocos > sincronia >
-   arrasto > VHS > entrelaçado. Para criar um efeito novo: escreva a função,
-   chame-a em run(), ponha os valores padrão em BASE e os controles em app.js. */
+   arrasto > VHS > entrelaçado. Isso é uma camada; layers.js empilha várias.
+   Para criar um efeito novo: escreva a função, chame-a em run(), ponha os
+   valores padrão em BASE e os controles em controls.js. */
 const Engine = (() => {
   const LUTN = 1024;
   const clamp01 = v => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -91,10 +92,16 @@ const Engine = (() => {
   }
 
   /* ---------- 1. cor: exposição, contraste, ruído, curvas ---------- */
-  function colorStage(src, dst, w, h, s, P, L, hist) {
+  // exposição e contraste: onde cada valor de 0 a 255 cai no eixo da curva, de 0 a 1
+  function preTable(P) {
     const pre = new Float32Array(256), gain = Math.pow(2, P.exposure), con = Math.pow(2, P.contrast / 50);
     for (let v = 0; v < 256; v++) pre[v] = clamp01(((v / 255) * gain - 0.5) * con + 0.5);
-    const amt = (P.noise / 100) * 0.7, cell = Math.max(1, P.grain * s), N = LUTN - 1;
+    return pre;
+  }
+  // com faixas de brilho, a curva só é lida em alguns pontos do eixo
+  const snap = (P, v) => (P.levels >= 33 ? v : Math.round(v * (P.levels - 1)) / (P.levels - 1));
+  function colorStage(src, dst, w, h, s, P, L, hist) {
+    const pre = preTable(P), amt = (P.noise / 100) * 0.7, cell = Math.max(1, P.grain * s), N = LUTN - 1;
     const lv = P.levels >= 33 ? 0 : P.levels - 1, mix = P.mix / 100, luma = P.src === "luma";
     const colorNoise = P.noiseColor, seed = P.seed | 0, lr = L.r, lg = L.g, lb = L.b;
     for (let y = 0; y < h; y++) {
@@ -103,7 +110,7 @@ const Engine = (() => {
         const i = (y * w + x) * 4;
         const r = pre[src[i]], g = pre[src[i + 1]], b = pre[src[i + 2]];
         const Y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-        if (hist) hist[(Y * 255) | 0]++;
+        if (hist) { hist[((luma ? Y : r) * 255) | 0]++; hist[256 + (((luma ? Y : g) * 255) | 0)]++; hist[512 + (((luma ? Y : b) * 255) | 0)]++; }
         let n1 = 0, n2 = 0, n3 = 0;
         if (amt > 0) {
           const cx = (x / cell) | 0;
@@ -120,6 +127,12 @@ const Engine = (() => {
         dst[i] = ro; dst[i + 1] = go; dst[i + 2] = bo; dst[i + 3] = 255;
       }
     }
+  }
+  // o que uma cor da foto vira, sem o ruído
+  function colorOf(rgb, P, L) {
+    const out = new Uint8ClampedArray(4);
+    colorStage(rgb, out, 1, 1, 1, { ...P, noise: 0 }, L, null);
+    return [out[0], out[1], out[2]];
   }
 
   /* ---------- 2. pixel sorting: ordena por brilho os trechos dentro da faixa ---------- */
@@ -314,7 +327,7 @@ const Engine = (() => {
   }
 
   /* ---------- pipeline completo ----------
-     opt.hist: Uint32Array(256) para o histograma do editor de curvas.
+     opt.hist: Uint32Array(3 * 256), o que a curva de cada canal lê, para o editor de curvas.
      opt.inPlace: usa o próprio `src` como rascunho (poupa memória na exportação).
      opt.bufA / opt.bufB: rascunhos reaproveitados entre quadros da pré-visualização.
      opt.color: recebe uma cópia da etapa de cor, antes da destruição (para a máscara).
@@ -340,7 +353,7 @@ const Engine = (() => {
     return cur;
   }
 
-  return { LUTN, BASE, clamp01, mulberry32, hash2, buildLut, lutsFor, run };
+  return { LUTN, BASE, clamp01, mulberry32, hash2, buildLut, lutsFor, preTable, snap, colorOf, run };
 })();
 
 if (typeof module !== "undefined") module.exports = Engine;
