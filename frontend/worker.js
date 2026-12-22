@@ -2,7 +2,7 @@
 /* Faz as contas das camadas fora da tela, para os controles não travarem
    enquanto a imagem é refeita. Recebe { n, job } e responde { n, result },
    { n, error } ou, no meio de uma exportação, { n, step }. */
-importScripts("develop.js", "engine.js", "mask.js", "layers.js");
+importScripts("develop.js", "engine.js", "contour.js", "mask.js", "layers.js");
 
 const handle = Layers.server();
 self.onmessage = async ({ data: { n, job } }) => {

@@ -26,6 +26,9 @@
   <symbol id="i-film" viewBox="0 0 16 16"><path d="M1.5 4.5h13v7h-13zM5.8 4.5v7M10.2 4.5v7"/></symbol>
   <symbol id="i-dice" viewBox="0 0 16 16"><path d="M2.5 2.5h11v11h-11zM5.5 5.5h.01M10.5 5.5h.01M8 8h.01M5.5 10.5h.01M10.5 10.5h.01"/></symbol>
   <symbol id="i-pull" viewBox="0 0 16 16"><path d="M8 1.5v3.7M8 10.8v3.7M5.8 3.7 8 1.5l2.2 2.2M5.8 12.3 8 14.5l2.2-2.2"/><circle cx="8" cy="8" r="1.5"/></symbol>
+  <symbol id="i-crop" viewBox="0 0 16 16"><path d="M4.5 1.5v10h10M1.5 4.5h10v10"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 16 16"><path d="M2.5 13.5l.8-3.3 7.4-7.4 2.5 2.5-7.4 7.4zM9 4.5 11.5 7"/></symbol>
+  <symbol id="i-find" viewBox="0 0 16 16"><path d="M1.5 11.5h3V6h3V3.5h3V9h4"/></symbol>
   <symbol id="i-flip" viewBox="0 0 16 16"><path d="M1.5 8h13M8 1.5v3M8 11.5v3M5 5.5h6M5 10.5h6"/></symbol>
   <symbol id="i-folder" viewBox="0 0 16 16"><path d="M1.5 3.5h4.7l1.5 2h6.8v7.5h-13z"/></symbol>
   <symbol id="i-picture" viewBox="0 0 16 16"><path d="M1.5 3h13v10h-13zM1.5 11l4-4 3 3 2-2 4 4"/></symbol>
@@ -44,12 +47,14 @@
     <button class="tool" id="btnRedo" type="button" title="Refazer (Ctrl+Y)" aria-label="Refazer" disabled><svg aria-hidden="true"><use href="#i-redo"/></svg></button>
   </div>
   <div id="photoInfo" class="edit"></div>
+  <button class="tool wide edit" id="btnCrop" type="button" title="Cortar a foto (C)" aria-pressed="false"><svg aria-hidden="true"><use href="#i-crop"/></svg>Cortar</button>
   <div class="edit zoom">
     <button class="tool" id="btnZoomOut" type="button" title="Afastar (Ctrl+-)" aria-label="Afastar"><svg aria-hidden="true"><use href="#i-minus"/></svg></button>
     <button class="tool wide" id="btnFit" type="button" title="Ajustar à tela (Ctrl+0)">Ajustar</button>
     <button class="tool" id="btnZoomIn" type="button" title="Aproximar (Ctrl++)" aria-label="Aproximar"><svg aria-hidden="true"><use href="#i-plus"/></svg></button>
     <button class="tool" id="btnFilm" type="button" title="Mostrar as fotos da pasta (T)" aria-label="Mostrar as fotos da pasta" aria-pressed="true"><svg aria-hidden="true"><use href="#i-film"/></svg></button>
-    <button class="tool wide" id="btnOriginal" type="button" title="Segure para ver a foto sem glitch (\)">Original</button>
+    <button class="tool wide" id="btnOriginal" type="button" title="Ver a foto sem glitch; clique de novo para voltar (\)" aria-pressed="false">Original</button>
+    <button class="tool wide" id="btnSide" type="button" title="Original e glitch, um ao lado do outro (Y)" aria-pressed="false">Lado a lado</button>
   </div>
   <button class="tool" id="btnKeys" type="button" title="Atalhos do teclado" aria-label="Atalhos do teclado">?</button>
   <button class="tool wide" id="btnUpdate" type="button" hidden>Procurar atualização</button>
@@ -112,16 +117,19 @@
   </aside>
 
   <section id="stage" aria-label="Pré-visualização">
-    <canvas id="view" width="3" height="2"></canvas>
-    <div id="ring" aria-hidden="true" hidden></div>
+    <div class="pane" id="paneBefore" hidden><canvas id="before" width="3" height="2"></canvas><span class="tag">Original</span></div>
+    <div class="pane" id="paneAfter"><canvas id="view" width="3" height="2"></canvas><span class="tag" id="tag" hidden></span></div>
+    <canvas id="marks" aria-hidden="true"></canvas>
   </section>
   <div id="film" aria-label="Fotos da pasta"></div>
 
   <aside class="right" aria-label="Ajustes">
-    <div class="tabs" id="tabs" role="group" aria-label="Ajustes da camada">
+    <div class="tabs" id="tabs" role="group" aria-label="Ajustes">
+      <button type="button" data-tab="photo">Revelação</button>
       <button type="button" data-tab="color">Cor</button>
       <button type="button" data-tab="fx">Efeitos <span id="fxCount"></span></button>
       <button type="button" data-tab="mask" title="Pintar onde o glitch entra (M)">Máscara <span id="maskDot"></span></button>
+      <button type="button" data-tab="info" title="Câmera, lente e exposição (I)">Info</button>
     </div>
 
     <div class="scroll" id="tab-color">
@@ -146,12 +154,12 @@
     </div>
 
     <div class="scroll" id="tab-fx">
-      <div class="seed row">
-        <label for="seed">Sorteio</label>
-        <input type="text" inputmode="numeric" id="seed" maxlength="6" title="O mesmo número faz sempre o mesmo glitch" autocomplete="off">
-        <button type="button" id="btnSeed"><svg aria-hidden="true"><use href="#i-dice"/></svg>Sortear outro</button>
-      </div>
+      <button class="wide" id="btnSeeds" type="button" title="Um número novo para cada efeito ligado, e para o ruído"><svg aria-hidden="true"><use href="#i-dice"/></svg>Sortear todos os efeitos</button>
       <div id="effects"></div>
+      <div class="buttons" id="edgeTools" hidden>
+        <button type="button" id="btnDraw" aria-pressed="false" title="Desenhe por cima da foto por onde os riscos devem começar. A linha gruda na borda mais próxima."><svg aria-hidden="true"><use href="#i-pen"/></svg>Desenhar na foto</button>
+        <button type="button" id="btnFind" title="Esquece o que foi desenhado e procura o contorno sozinho"><svg aria-hidden="true"><use href="#i-find"/></svg>Achar de novo</button>
+      </div>
     </div>
 
     <div class="scroll" id="tab-mask">
@@ -169,6 +177,17 @@
       <div id="maskControls"></div>
     </div>
 
+    <div class="scroll" id="tab-crop">
+      <h2>Cortar <button class="tool wide" id="btnCropReset" type="button">Foto inteira</button></h2>
+      <div id="ratios" role="group" aria-label="Proporção do corte"></div>
+      <p id="cropSize"></p>
+      <p class="hint">Na foto, arraste as bordas para mudar o tamanho e o meio para mover. O corte não muda o desenho do glitch nem apaga nada: dá para voltar aqui e mudar.</p>
+      <div class="buttons">
+        <button type="button" id="btnCropCancel" title="Esc">Cancelar</button>
+        <button type="button" class="primary" id="btnCropDone" title="Enter">Pronto</button>
+      </div>
+    </div>
+
     <div class="scroll" id="tab-photo">
       <div id="develop">
         <h2>Revelação do RAW <button class="tool wide" id="btnDevReset" type="button">Zerar</button></h2>
@@ -176,6 +195,13 @@
       </div>
       <p class="hint" id="noDevelop">Esta foto já vem revelada. Os ajustes daqui só existem para arquivos RAW, como o CR3.</p>
       <p class="hint" id="noLayer"></p>
+    </div>
+
+    <div class="scroll" id="tab-info">
+      <h2 id="infoCamera"></h2>
+      <p id="infoLens"></p>
+      <dl id="infoList"></dl>
+      <p class="hint" id="infoNone">Este arquivo não diz com que câmera a foto foi feita. É comum em prints e em fotos que passaram por redes sociais.</p>
     </div>
   </aside>
 </main>
@@ -201,6 +227,7 @@
 
 <script src="develop.js"></script>
 <script src="engine.js"></script>
+<script src="contour.js"></script>
 <script src="mask.js"></script>
 <script src="layers.js"></script>
 <script src="presets.js"></script>
@@ -209,6 +236,7 @@
 <script src="controls.js"></script>
 <script src="curve.js"></script>
 <script src="stage.js"></script>
+<script src="crop.js"></script>
 <script src="library.js"></script>
 <script src="app.js"></script>
 </body>

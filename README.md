@@ -20,13 +20,21 @@ A edição de cada foto é guardada sozinha, em `%APPDATA%\glitchyPixel\edits`, 
 
 O app reconhece a foto pelo nome, tamanho e data, e não pela pasta. Copiar ou mover o arquivo não perde a edição; mudar o nome ou salvar por cima, sim.
 
+No editor, a aba **Info** (tecla **I**) mostra o que a câmera anotou no arquivo: câmera, lente, distância focal, velocidade, abertura e ISO.
+
 ## Camadas
 
 Cada camada é um glitch completo, com as suas curvas, os seus efeitos e a sua máscara. Ela pode partir de tudo que está abaixo, destruindo o que as outras camadas fizeram, ou da foto original, e se mistura ao resto pela opacidade e pelo modo de mistura. Arraste para mudar a ordem, clique duas vezes no nome para renomear e use o olho para esconder.
 
-A barra embaixo da curva mostra as cores que ela produz: uma faixa quando a curva lê o brilho, três quando lê cada canal. Com o mouse em cima da foto, a curva e a barra marcam onde aquela cor cai e o que ela vira.
+A barra embaixo da curva mostra as cores que ela produz. Quando a curva lê o brilho, é uma faixa só. Quando lê cada canal, são quatro: uma para cada canal e, embaixo, a soma das três, com as cores que estão na foto. Passe o mouse nas barras para acender na foto só o que aquele ponto da curva controla. Com o mouse em cima da foto é o contrário: a curva e a barra marcam onde aquela cor cai e o que ela vira.
 
 No editor, a roda do mouse aproxima, dois cliques num controle voltam ao padrão e o **?** no topo mostra todos os atalhos.
+
+## Comparar e cortar
+
+**Original** (tecla **\\**) troca entre a foto original e a com glitch. **Lado a lado** (tecla **Y**) mostra as duas, e o zoom vale para ambas.
+
+**Cortar** (tecla **C**) tem proporções prontas, em pé e deitadas, a da própria foto e o corte livre. O glitch é sempre feito na foto inteira e cortado no fim, então mudar o corte não muda o desenho dele. O corte é da foto e não entra nas predefinições.
 
 ## Compilar
 
@@ -63,11 +71,11 @@ Dentro de uma camada, eles são aplicados nesta ordem:
 3. **Datamosh**: blocos arrastados por um campo de vetores, como vídeo com quadros perdidos.
 4. **Blocos corrompidos**: blocos copiados de outro lugar, esticados ou com canais trocados, como um JPEG quebrado.
 5. **Fora de sincronia**: faixas de linhas deslocadas e canais R e B desalinhados.
-6. **Arrasto de pixels**: cada coluna repete um pixel até o fim do quadro.
+6. **Arrasto de pixels**: cada coluna repete um pixel até o fim do quadro. Com **Começa em: Contorno**, os riscos nascem na borda do que está na foto, como o alto de um prédio, e não passam por cima dele. O app acha essa borda sozinho; onde ele errar, use **Desenhar na foto**.
 7. **Fita VHS**: cor escorrendo, faixa de tracking e falhas na fita.
 8. **Entrelaçado**: um campo de linhas deslocado e escurecido.
 
-O número do **Sorteio** controla todos os acasos: o mesmo número gera sempre o mesmo glitch.
+Cada efeito que tem algo de aleatório tem o seu **Sorteio**. O mesmo número faz sempre o mesmo desenho, e trocar um não mexe nos outros. **Sortear todos os efeitos** troca os números dos que estão ligados, e também o do ruído.
 
 ## Predefinições
 
@@ -81,6 +89,7 @@ Uma predefinição guarda o glitch de uma camada ou a pilha inteira. As de fábr
 | `app.go` | Diálogos de abrir e salvar, leitura e gravação das fotos, arquivo de predefinições |
 | `library.go`, `places_*.go` | Pastas, cartões de câmera, a edição guardada de cada foto e as preferências |
 | `thumbs.go` | Miniaturas, inclusive a que vem dentro do CR3 |
+| `info.go` | O que a câmera anotou no arquivo, para a aba Info |
 | `update.go` | Procurar e instalar a versão nova |
 | `version.go` | Número da versão |
 | `frontend/develop.js` | A revelação do RAW: também funções puras, usadas na tela e na exportação |
@@ -88,6 +97,8 @@ Uma predefinição guarda o glitch de uma camada ou a pilha inteira. As de fábr
 | `raw/` | A ponte em C++ com o LibRaw e o script que a compila |
 | `frontend/engine.js` | Os efeitos: funções puras sobre os pixels, sem interface |
 | `frontend/mask.js` | A máscara: pincel, junção com a foto e ampliação para a exportação, também funções puras |
+| `frontend/contour.js` | Acha o contorno de onde sai o arrasto de pixels, também só com funções puras |
+| `frontend/crop.js` | O corte: proporções e o arrastar das bordas |
 | `frontend/layers.js` | Empilha as camadas: modos de mistura, o que recalcular a cada mudança e a exportação |
 | `frontend/worker.js` | Roda as camadas fora da tela, para ela não travar |
 | `frontend/app.js` | O editor: o que está sendo editado, desfazer, edição guardada, painéis, abrir e exportar |
@@ -96,7 +107,7 @@ Uma predefinição guarda o glitch de uma camada ou a pilha inteira. As de fábr
 | `frontend/controls.js`, `frontend/ui.js` | A lista de controles de cada painel e as peças que os desenham |
 | `frontend/presets.js` | Predefinições de fábrica |
 | `frontend/demo.js` | A foto de exemplo |
-| `scripts/` | Compilar e testar: as camadas (`layers.test.js`) e o `.exe` num Windows (`e2e.js`, `e2e_update.js`) |
+| `scripts/` | Compilar e testar: as contas (`*.test.js`, com `node --test`) e o `.exe` num Windows (`e2e.js`, `e2e_update.js`) |
 | `frontend/styles.css`, `frontend/index.html` | Aparência e esqueleto da tela |
 
 ## Criar um efeito novo
@@ -104,6 +115,7 @@ Uma predefinição guarda o glitch de uma camada ou a pilha inteira. As de fábr
 1. Em `frontend/engine.js`, escreva a função do efeito e chame-a em `run()`, na posição da ordem em que ela deve entrar.
 2. Ainda em `frontend/engine.js`, ponha os valores padrão em `BASE`.
 3. Em `frontend/controls.js`, acrescente uma entrada em `EFFECTS` com os controles.
+4. Se o efeito tiver algo de aleatório, crie em `BASE` uma chave para o sorteio dele, com valor `null`, leia-a com `seedOf()` e ponha o nome dela em `seed`, na entrada de `EFFECTS`.
 
 Todo valor em px precisa ser multiplicado pela escala `s`, e todo sorteio deve usar coordenadas da pré-visualização, para o arquivo exportado sair igual ao que aparece na tela.
 

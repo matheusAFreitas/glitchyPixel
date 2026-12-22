@@ -32,11 +32,11 @@ jobs:
         run: echo "ver=$(sed -n 's/^var Version = "\(.*\)"/\1/p' version.go)" >> "$GITHUB_OUTPUT"
       - run: go mod tidy -diff
       - run: go test ./...
-      - run: node --test scripts/layers.test.js
+      - run: node --test scripts/*.test.js
       - name: Compilar
         shell: cmd
         run: scripts\build.bat
-      - name: Usar o app (fotos, camadas, máscara, RAW, exportar, queda no meio da edição)
+      - name: Usar o app (fotos, camadas, máscara, contorno, corte, RAW, exportar, queda no meio da edição)
         run: |
           npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" playwright-core@1.63.0
           # CR3 de teste em domínio público (CC0)

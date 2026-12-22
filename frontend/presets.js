@@ -10,7 +10,7 @@ const BUILTIN_PRESETS = {
       b: [[0, 0], [0.06, 0], [0.12, 1], [0.22, 1], [0.3, 0], [0.62, 0], [0.7, 1], [1, 1]]
     }
   },
-  "Torres": {
+  "Neon": {
     contrast: 25, noise: 8,
     curves: {
       r: [[0, 0], [0.5, 0], [0.56, 1], [1, 1]],
@@ -18,7 +18,7 @@ const BUILTIN_PRESETS = {
       b: [[0, 0], [0.16, 0], [0.2, 1], [1, 1]]
     }
   },
-  "Guindastes": {
+  "Ácido": {
     noise: 42, noiseColor: true,
     curves: {
       r: [[0, 0], [0.3, 0.1], [0.42, 0.6], [0.7, 0.75], [0.85, 1], [1, 1]],
@@ -26,7 +26,7 @@ const BUILTIN_PRESETS = {
       b: [[0, 0], [0.3, 0.05], [0.42, 0.7], [0.7, 0.6], [0.85, 0.15], [1, 0.4]]
     }
   },
-  "Galhos": {
+  "Chuva": {
     contrast: 15, noise: 10, smearOn: true, smearDensity: 60, smearStart: 58, smearJitter: 35, smearBand: 2,
     curves: {
       r: [[0, 0], [0.15, 0], [0.3, 1], [0.55, 0.2], [0.75, 1], [1, 1]],
@@ -59,5 +59,7 @@ const BUILTIN_PRESETS = {
   "Preto e branco": {},
   "Limpo": { src: "chan" }
 };
+// nomes que mudaram na 1.1.0; as edições guardadas antes ainda usam os antigos
+const RENAMED_PRESETS = { "Torres": "Neon", "Guindastes": "Ácido", "Galhos": "Chuva" };
 
 if (typeof module !== "undefined") module.exports = BUILTIN_PRESETS;

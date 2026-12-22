@@ -61,6 +61,17 @@ const Layers = (() => {
   }
   const isPlain = (l, mask) => l.mode === "normal" && l.opacity === 100 && !mask;
 
+  /* ---------- contorno para o arrasto ----------
+     Quem começa no contorno usa o que foi desenhado à mão nesta direção; sem
+     desenho, o que o app acha na foto. find(direção) devolve esse último, ou null. */
+  const axisOf = dir => (dir === "up" || dir === "down" ? "y" : "x");
+  function lined(fx, find) {
+    const axis = axisOf(fx.smearDir);
+    if (!fx.smearOn || fx.smearFrom !== "edge" || (fx.smearLine && fx.smearLine.axis === axis)) return fx;
+    const at = find(fx.smearDir);
+    return { ...fx, smearLine: at && { axis, at } };
+  }
+
   /* ---------- pré-visualização ----------
      Guarda o resultado de cada camada: mexer numa só refaz ela e as de cima, e
      mexer em opacidade, mistura ou máscara não refaz o glitch. Cada imagem
@@ -68,20 +79,34 @@ const Layers = (() => {
      uma camada sabe se o que está embaixo dela mudou. */
   function renderer() {
     let raw = null, photo = null, w = 0, h = 0, photoV = 0, devKey = "", stamp = 0, spare = null;
+    let last = null;            // a imagem do último quadro
     let sent = {};              // números do que a tela já recebeu
+    let found = {};             // direção -> contorno que o app achou nesta foto
     const kept = new Map();     // id da camada -> { out, outV, outKey, color, hist, acc, accV, accKey, thumbV }
 
     // p: { w, h, data } de uma foto comum, ou a versão reduzida do RAW, que é revelada em frame()
     function open(p) {
       ({ w, h } = p); raw = p.lin ? p : null; photo = p.data || new Uint8ClampedArray(w * h * 4);
-      spare = new Uint8ClampedArray(w * h * 4); photoV = ++stamp; devKey = ""; sent = {}; kept.clear();
+      spare = new Uint8ClampedArray(w * h * 4); last = photo; photoV = ++stamp; devKey = ""; sent = {}; found = {}; kept.clear();
     }
+    // num RAW, a busca usa a revelação neutra: mexer na exposição não pode mudar o contorno
+    function find(dir) {
+      if (!(dir in found)) {
+        const plain = raw ? new Uint8ClampedArray(w * h * 4) : photo;
+        if (raw) Develop.preview(raw, Develop.NEUTRAL, plain);
+        found[dir] = Contour.find(plain, w, h, dir);
+      }
+      return found[dir];
+    }
+    // as camadas com o contorno já escrito nelas, para a exportação sair igual à tela
+    const ready = layers => layers.map(l => ({ ...l, fx: lined(l.fx, find) }));
 
     /* Devolve só o que mudou desde o quadro anterior: `image` (o resultado),
        `photo` (a foto revelada), `input` (o que a camada `sel` recebe), `hist`
-       (o histograma dela) e `thumbs`. masks: { id: { v, data } }. */
+       (o histograma dela), `line` (o contorno que ela usa) e `thumbs`.
+       masks: { id: { v, data } }. */
     function frame({ dev, layers, masks, sel, thumb }) {
-      const res = { w, h, hist: null, thumbs: [] };
+      const res = { w, h, hist: null, line: null, thumbs: [] };
       if (raw && JSON.stringify(dev) !== devKey) {
         devKey = JSON.stringify(dev); Develop.preview(raw, dev, photo); photoV = ++stamp;
       }
@@ -97,10 +122,11 @@ const Layers = (() => {
         if (c.outKey !== outKey) {
           c.outKey = outKey; c.outV = ++stamp; c.hist = new Uint32Array(3 * 256);
           c.color = tint ? c.color || new Uint8ClampedArray(w * h * 4) : null;
-          const out = Engine.run(src, w, h, 1, l.fx, Engine.lutsFor(l.fx).u, { hist: c.hist, bufA: c.out, bufB: spare, color: c.color });
+          const fx = lined(l.fx, find), out = Engine.run(src, w, h, 1, fx, Engine.lutsFor(fx).u, { hist: c.hist, bufA: c.out, bufB: spare, color: c.color });
+          c.line = fx.smearFrom === "edge" ? fx.smearLine : null;
           if (out === spare) { spare = c.out; c.out = out; }
         }
-        if (l.id === sel) res.hist = c.hist;
+        if (l.id === sel) { res.hist = c.hist; res.line = c.line; }
         if (thumb && c.thumbV !== c.outV) { c.thumbV = c.outV; res.thumbs.push([l.id, crop(c.out, w, h, thumb, thumb).data]); }
         if (!l.on || l.opacity === 0) continue;
         if (isPlain(l, m)) { below = c.out; belowV = c.outV; continue; }
@@ -114,18 +140,35 @@ const Layers = (() => {
       }
       if (raw && photoV !== sent.photo) { sent.photo = photoV; res.photo = photo.slice(); }
       if (belowV !== sent.image) { sent.image = belowV; res.image = below.slice(); }
+      last = below;
       return res;
+    }
+
+    /* um pedaço do último quadro em JPEG, com o lado maior reduzido a `long`: a miniatura
+       da edição guardada. É feita aqui porque, na página, o navegador pode esperar até
+       1 s para começar a comprimir, e a edição só vai para o disco junto com ela */
+    function small({ x, y, w: pw, h: ph, long }) {
+      const k = Math.min(1, long / Math.max(pw, ph)), whole = new OffscreenCanvas(pw, ph), c = new OffscreenCanvas(Math.max(1, Math.round(pw * k)), Math.max(1, Math.round(ph * k)));
+      whole.getContext("2d").putImageData(new ImageData(last, w, h), -x, -y);
+      const p = c.getContext("2d"); p.imageSmoothingQuality = "high"; p.drawImage(whole, 0, 0, c.width, c.height);
+      return c.convertToBlob({ type: "image/jpeg", quality: 0.85 });
     }
 
     // uma lista de camadas aplicada numa miniatura da foto, para as predefinições
     function tile({ layers, tw, th }) {
-      const small = crop(photo, w, h, tw, th);
-      return full(small.data, tw, th, small.s, layers, () => null);
+      const small = crop(photo, w, h, tw, th), { x0, y0, s } = small;
+      // o mesmo contorno, no pedaço da foto que a miniatura mostra
+      const cut = ({ axis, at }) => {
+        const [n, from, many, start, size, room] = axis === "y" ? [tw, x0, w, y0, h, th] : [th, y0, h, x0, w, tw];
+        return { axis, at: Array.from({ length: n }, (_, i) => Math.max(0, Math.min(1, (at[Math.min(at.length - 1, ((from + (i + 0.5) / s) / many * at.length) | 0)] * size - start) * s / room))) };
+      };
+      return full(small.data, tw, th, s, ready(layers).map(l => (l.fx.smearLine ? { ...l, fx: { ...l.fx, smearLine: cut(l.fx.smearLine) } } : l)), () => null);
     }
-    return { open, frame, tile };
+    return { open, frame, small, tile, ready };
   }
 
-  /* recorta o meio da foto na proporção pedida e reduz pela média; s é a escala em relação à foto */
+  /* recorta o meio da foto na proporção pedida e reduz pela média; s é a escala em
+     relação à foto, e x0 e y0 onde o recorte começa nela */
   function crop(src, w, h, tw, th) {
     const s = Math.max(tw / w, th / h), x0 = (w - tw / s) / 2, y0 = (h - th / s) / 2, out = new Uint8ClampedArray(tw * th * 4);
     const n = Math.max(1, Math.min(6, Math.round(1 / s)));      // n × n amostras por ponto
@@ -137,7 +180,7 @@ const Layers = (() => {
       }
       const k = 1 / (n * n); out[o] = r * k; out[o + 1] = g * k; out[o + 2] = b * k; out[o + 3] = 255;
     }
-    return { data: out, s };
+    return { data: out, s, x0, y0 };
   }
 
   /* ---------- a pilha inteira de uma vez, sem guardar nada: exportação e miniaturas ----------
@@ -173,14 +216,15 @@ const Layers = (() => {
     return acc;
   }
 
-  /* job: { data, w, h, scale, layers, masks, guide: { data, w, h }, type }. `guide` é a
-     foto da pré-visualização, onde as máscaras foram pintadas. */
+  /* job: { data, w, h, scale, layers, masks, guide: { data, w, h }, crop, type }. `guide`
+     é a foto da pré-visualização, onde as máscaras foram pintadas. O corte vem por
+     último: { x, y, w, h } em pontos da foto, ou null. As camadas passaram por ready(). */
   async function exportFile(job, step) {
     const { data, w, h, guide } = job, m = job.masks;
     const maskFor = (l, ask) => (!m[l.id] ? null : ask ? true : Mask.upscale(m[l.id].data, guide.data, guide.w, guide.h, data, w, h));
     const out = full(data, w, h, job.scale, job.layers, maskFor, step);
-    const c = new OffscreenCanvas(w, h);
-    c.getContext("2d").putImageData(new ImageData(out, w, h), 0, 0);
+    const cut = job.crop || { x: 0, y: 0, w, h }, c = new OffscreenCanvas(cut.w, cut.h);
+    c.getContext("2d").putImageData(new ImageData(out, w, h), -cut.x, -cut.y);
     return c.convertToBlob({ type: job.type, quality: 0.95 });
   }
 
@@ -193,6 +237,8 @@ const Layers = (() => {
     return async (job, step) => {
       if (job.do === "open") { masks = {}; R.open(job.photo); return [null, []]; }
       if (job.do === "tile") { const d = R.tile(job); return [d, [d.buffer]]; }
+      if (job.do === "ready") return [R.ready(job.layers), []];
+      if (job.do === "small") return [await R.small(job), []];
       if (job.do === "export") return [await exportFile(job, step), []];
       masks = Object.fromEntries(Object.entries(job.masks).map(([id, m]) => [id, m.data ? m : masks[id]]));
       const r = R.frame({ ...job, masks });

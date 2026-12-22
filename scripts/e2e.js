@@ -46,7 +46,7 @@ async function opened(name, size) {
 const pick = (where, name) => page.click(`#${where} .cell[title="${name}"]`);
 const preset = key => page.click(`.tile[data-key="${key}"] .use`);
 const shot = name => page.screenshot({ path: path.join(out, name + ".png") });
-const canvas = () => page.evaluate(() => document.getElementById("view").toDataURL());
+const canvas = (id = "view") => page.evaluate(i => document.getElementById(i).toDataURL(), id);
 const layers = () => page.evaluate(() => [...document.querySelectorAll("#layers .name")].map(n => n.textContent));
 const settle = () => page.waitForTimeout(1200);   // a imagem fica pronta e a edição vai para o disco
 async function exportTo(name) {
@@ -104,7 +104,7 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowRight");
   await settle();
   const mine = await state();
-  await preset("b:Galhos");
+  await preset("b:Chuva");
   await page.click("#btnRandCurves"); await page.click("#btnRandCurves");   // cliques seguidos: um passo cada
   await settle();
   const last = await state();
@@ -170,18 +170,69 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   await page.click("[data-what=all]"); await page.click("#presetForm [type=submit]");
   await info("salva: Teste e2e");
 
+  // o original liga e desliga com um clique; lado a lado, aparecem os dois
+  await page.click("#btnOriginal"); await settle();
+  const clean = await canvas();
+  assert.notEqual(clean, both, "o original não apareceu");
+  await page.click("#btnSide");
+  assert.deepEqual([await canvas("before"), await canvas()], [clean, both], "o lado a lado não mostrou o original e o glitch");
+  await shot("5-lado-a-lado");
+  await page.keyboard.press("y");
+  assert.ok(await page.isHidden("#before"));
+
+  // sorteios: cada efeito tem o seu
+  const seeds = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll(".seed input")].map(i => [i.id, i.value])));
+  await page.click("[data-tab=fx]");
+  const drawn = await seeds();
+  await page.click("#moshSeed-roll"); await settle();
+  assert.notEqual(await canvas(), both, "o sorteio do efeito não mudou a imagem");
+  assert.deepEqual({ ...await seeds(), moshSeed: drawn.moshSeed }, drawn, "sortear um efeito mexeu no número de outro");
+  await page.keyboard.press("Control+z"); await settle();
+  assert.equal(await canvas(), both, "Ctrl+Z não desfez o sorteio");
+
+  // arrasto para cima a partir de um contorno desenhado na foto: nada muda abaixo dele
+  await page.click("#btnNew"); await page.click("label:has(#smearOn)");
+  await page.click("#smearDir [data-v=up]"); await page.click("#smearFrom [data-v=edge]"); await page.click("#btnDraw");
+  const area = await page.locator("#view").boundingBox(), line = area.y + area.height * 0.6;
+  await page.mouse.move(area.x + 1, line); await page.mouse.down();
+  await page.mouse.move(area.x + area.width - 1, line, { steps: 25 }); await page.mouse.up();
+  await page.click("#btnDraw"); await settle();
+  // a primeira e a última linha da imagem que mudaram, de 0 (alto) a 1 (embaixo)
+  const [first, end] = await page.evaluate(async was => {
+    const old = new Image(), v = document.getElementById("view"), c = document.createElement("canvas"); old.src = was; await old.decode();
+    c.width = v.width; c.height = v.height;
+    const x = c.getContext("2d", { willReadFrequently: true }), rows = [];
+    x.drawImage(old, 0, 0); const a = x.getImageData(0, 0, c.width, c.height).data; x.drawImage(v, 0, 0); const b = x.getImageData(0, 0, c.width, c.height).data;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) rows.push(Math.floor(i / 4 / c.width) / c.height);
+    return [rows[0], rows[rows.length - 1]];
+  }, both);
+  assert.ok(first < 0.4 && end > 0.5 && end < 0.63, `o arrasto devia ficar acima do contorno, em 0.6: mudou de ${first} a ${end}`);
+
+  // corte: vale na tela, no arquivo e depois de reabrir, e não mexe no glitch
+  const whole = await canvas(), stack = await layers();
+  await page.keyboard.press("c"); await page.click('[data-ratio="1:1"]'); await settle();
+  await shot("6-corte");
+  await page.click("#btnCropDone"); await settle();
+  await opened("foto.jpg", `${H} × ${H}`);
+  const square = await canvas();
+  await page.keyboard.press("Control+z"); await settle();
+  assert.equal(await canvas(), whole, "Ctrl+Z não desfez o corte");
+  await page.keyboard.press("Control+y"); await settle();
+  assert.equal(await canvas(), square, "Ctrl+Y não refez o corte");
+  assert.deepEqual(pngSize(await exportTo("cortada.png")), [H, H]);
+
   // abrir o app de novo só traz para a frente o que já está aberto
   const twin = spawn(exe);
   assert.ok(await Promise.race([new Promise(r => twin.on("exit", () => r(true))), wait(20000)]), "abriu uma segunda janela");
-  assert.deepEqual(await layers(), ["Derretido", "Da 0.5.0", "Foto"]);
+  assert.deepEqual(await layers(), stack);
 
   // o app cai no meio da edição e, ao abrir, está na mesma foto com tudo igual
   await settle(); await crash(); await start();
-  await opened("foto.jpg", `${W} × ${H}`);
-  assert.deepEqual(await layers(), ["Derretido", "Da 0.5.0", "Foto"], "as camadas não voltaram");
-  assert.equal(await canvas(), both, "a edição não voltou igual");
+  await opened("foto.jpg", `${H} × ${H}`);
+  assert.deepEqual(await layers(), stack, "as camadas não voltaram");
+  assert.equal(await canvas(), square, "a edição não voltou igual");
   await until("as predefinições salvas", () => ["u:Da 0.5.0", "u:Teste e2e"].every(k => document.querySelector(`.tile[data-key="${k}"]`)));
-  await shot("5-de-volta");
+  await shot("7-de-volta");
 
   // RAW: abrir pela tira, revelar, desfazer e exportar na resolução total
   await pick("film", "IMG_0001.CR3");
@@ -192,10 +243,14 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   await settle();
   assert.equal(await page.inputValue("#ev"), "1");
   assert.notEqual(await canvas(), plain, "a exposição do RAW não mudou a imagem");
-  await shot("6-raw");
+  await shot("8-raw");
   await page.keyboard.press("Control+z"); await settle();
   assert.equal(await canvas(), plain, "Ctrl+Z não desfez a revelação");
   assert.deepEqual(pngSize(await exportTo("raw.png")), [6240, 4160]);
+  await page.keyboard.press("i");
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#infoCamera, #infoLens, #infoList dd")].slice(0, 6).map(n => n.textContent)),
+    ["Canon EOS RP", "RF35mm F1.8 MACRO IS STM", "35 mm", "1/400 s", "f/1.8", "800"]);
+  await shot("9-info");
 
   // pelas janelas do Windows, e soltando o arquivo no app
   await page.keyboard.press("Control+o");

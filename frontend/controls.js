@@ -1,7 +1,8 @@
 "use strict";
 /* glitchyPixel: os controles de cada painel, em listas. `k` é a chave no estado.
    Sem `t`, o controle é um fader (min, max, step, unit). Para um efeito novo,
-   acrescente uma entrada em EFFECTS; os valores padrão ficam em Engine.BASE. */
+   acrescente uma entrada em EFFECTS; os valores padrão ficam em Engine.BASE. `seed`
+   é a chave do sorteio próprio do efeito, para os que têm algo de aleatório. */
 const Controls = (() => {
   const DIRS = [["down", "Para baixo", "down"], ["up", "Para cima", "up"], ["right", "Para a direita", "right"], ["left", "Para a esquerda", "left"]];
   const px = " px", pct = "%";
@@ -26,27 +27,29 @@ const Controls = (() => {
       { k: "sortLo", label: "Do brilho", min: 0, max: 100, unit: pct, title: "Só os trechos entre estes dois brilhos são ordenados" },
       { k: "sortHi", label: "Até o brilho", min: 0, max: 100, unit: pct, title: "Só os trechos entre estes dois brilhos são ordenados" },
       { k: "sortMax", label: "Comprimento", min: 10, max: 1200, unit: px }] },
-    { toggle: "moshOn", title: "Datamosh", controls: [
+    { toggle: "moshOn", title: "Datamosh", seed: "moshSeed", controls: [
       { k: "moshAmt", label: "Força", min: 0, max: 300, unit: px },
       { k: "moshBlock", label: "Tamanho do bloco", min: 4, max: 64, unit: px },
       { k: "moshTurb", label: "Tamanho das manchas", min: 1, max: 20, title: "Em blocos" }] },
-    { toggle: "blocksOn", title: "Blocos corrompidos", controls: [
+    { toggle: "blocksOn", title: "Blocos corrompidos", seed: "blocksSeed", controls: [
       { k: "blocksDensity", label: "Quantidade", min: 0, max: 60, unit: pct },
       { k: "blocksSize", label: "Tamanho do bloco", min: 4, max: 128, unit: px },
       { k: "blocksShift", label: "Deslocamento", min: 0, max: 400, unit: px }] },
-    { toggle: "syncOn", title: "Fora de sincronia", controls: [
+    { toggle: "syncOn", title: "Fora de sincronia", seed: "syncSeed", controls: [
       { k: "lineProb", label: "Linhas afetadas", min: 0, max: 100, unit: pct },
       { k: "lineShift", label: "Deslocamento", min: 0, max: 400, unit: px },
       { k: "lineBand", label: "Altura das faixas", min: 1, max: 80, unit: px },
       { k: "chan", label: "Desalinhar R e B", min: 0, max: 40, unit: px }] },
-    { toggle: "smearOn", title: "Arrasto de pixels", controls: [
+    { toggle: "smearOn", title: "Arrasto de pixels", seed: "smearSeed", controls: [
       { k: "smearDir", t: "choice", label: "Direção", options: DIRS },
       { k: "smearDensity", label: "Colunas afetadas", min: 0, max: 100, unit: pct },
+      { k: "smearFrom", t: "choice", label: "Começa em", options: [["flat", "Linha reta"], ["edge", "Contorno"]],
+        title: "Linha reta: todos os riscos começam na mesma altura. Contorno: cada risco nasce na borda do que está na foto, como o alto de um prédio, e não passa por cima dele." },
       { k: "smearStart", label: "Onde começa", min: 0, max: 100, unit: pct },
       { k: "smearJitter", label: "Início irregular", min: 0, max: 100, unit: pct },
       { k: "smearLen", label: "Comprimento", min: 5, max: 100, unit: pct },
       { k: "smearBand", label: "Largura do risco", min: 1, max: 40, unit: px }] },
-    { toggle: "vhsOn", title: "Fita VHS", controls: [
+    { toggle: "vhsOn", title: "Fita VHS", seed: "vhsSeed", controls: [
       { k: "vhsBleed", label: "Cor escorrendo", min: 0, max: 60, unit: px },
       { k: "vhsTrackPos", label: "Posição da faixa", min: 0, max: 100, unit: pct },
       { k: "vhsTrackH", label: "Altura da faixa", min: 0, max: 30, unit: pct },
@@ -93,9 +96,9 @@ const Controls = (() => {
 
   const KEYS = [
     ["G", "Fotos"], ["E", "Editar"], ["← →", "Foto anterior e próxima"], ["T", "Tira de fotos"], ["F", "Só a foto, sem os painéis"], ["F11", "Tela cheia"],
-    ["\\", "Segurar: ver o original"], ["Roda do mouse", "Aproximar"], ["Ctrl 0", "Ajustar à tela"], ["Espaço", "Segurar e arrastar: mover a foto"],
+    ["\\", "Ver o original, e voltar"], ["Y", "Original e glitch lado a lado"], ["C", "Cortar"], ["Roda do mouse", "Aproximar"], ["Ctrl 0", "Ajustar à tela"], ["Espaço", "Segurar e arrastar: mover a foto"],
     ["Ctrl Z", "Desfazer"], ["Ctrl Y", "Refazer"], ["Ctrl J", "Duplicar a camada"], ["Ctrl Shift N", "Nova camada"], ["Delete", "Apagar a camada"],
-    ["M", "Máscara"], ["X", "Trocar entre proteger e pôr glitch"], ["Shift", "Segurar: o pincel faz o contrário"], ["[ ]", "Tamanho do pincel"],
+    ["M", "Máscara"], ["I", "Info da foto"], ["X", "Trocar entre proteger e pôr glitch"], ["Shift", "Segurar: o pincel faz o contrário"], ["[ ]", "Tamanho do pincel"],
     ["Ctrl O", "Abrir um arquivo"], ["Ctrl E", "Exportar"], ["Dois cliques", "Num controle: voltar ao padrão"]
   ];
 

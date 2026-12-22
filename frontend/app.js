@@ -15,9 +15,11 @@
   let layers = [];       // de baixo para cima (ver layers.js); aqui também têm name, auto (nome dado pelo app) e preset
   let masks = {};        // id da camada -> { v, data }. Cada traço cria outro objeto, e o desfazer guarda os antigos
   let D = clone(R.NEUTRAL);
+  let crop = null;       // o corte da foto (ver crop.js), ou null
   let sel = 0;           // id da camada escolhida; 0 é a foto
   let nextId = 1, maskV = 0, seen = 1;
 
+  const SEEDS = Controls.EFFECTS.map(e => e.seed).filter(Boolean);
   const cur = () => layers.find(l => l.id === sel) || null;
   const random = () => Math.floor(Math.random() * 1e6);
   function makeLayer(fx, more) {
@@ -26,9 +28,16 @@
   }
   // uma camada nova deixa a foto como está: a curva reta lê cada canal, porque a que lê o brilho daria preto e branco
   const cleanFx = () => ({ ...clone(E.BASE), ...BUILTIN_PRESETS["Limpo"], seed: random() });
-  const bare = fx => JSON.stringify({ ...clone(E.BASE), ...fx, seed: 0 }), clean = bare(cleanFx());
+  const bare = fx => JSON.stringify({ ...clone(E.BASE), ...fx, ...Object.fromEntries(SEEDS.map(k => [k, null])), seed: 0 }), clean = bare(cleanFx());
   // nada foi feito nesta foto ainda
-  const isBlank = () => JSON.stringify(D) === JSON.stringify(R.NEUTRAL) && layers.every(l => !masks[l.id] && l.mode === "normal" && bare(l.fx) === clean);
+  const isBlank = () => !crop && JSON.stringify(D) === JSON.stringify(R.NEUTRAL) && layers.every(l => !masks[l.id] && l.mode === "normal" && bare(l.fx) === clean);
+  // uma camada de uma versão anterior, com os nomes de agora
+  const renamed = l => {
+    const now = n => RENAMED_PRESETS[n] || n;
+    return { ...l, name: l.auto ? now(l.name) : l.name, preset: l.preset.startsWith("b:") ? "b:" + now(l.preset.slice(2)) : l.preset };
+  };
+  // uma camada sem o que só serve nesta foto: o contorno desenhado à mão
+  const portable = ({ id, preset, ...l }) => ({ ...clone(l), fx: { ...clone(l.fx), smearLine: null } });
 
   /* ---------- as contas, fora da tela ---------- */
   function startWorker() {
@@ -52,10 +61,10 @@
   /* ---------- imagem na tela ----------
      touch() avisa que algo mudou. Só um quadro é calculado por vez, sempre com o
      estado mais novo, e idle() espera a tela alcançar a edição. */
-  const view = $("view"), vctx = view.getContext("2d");
+  const view = $("view"), before = $("before"), [vctx, bctx] = [view, before].map(c => c.getContext("2d"));
   let px = null, shown = null;       // ImageData: a foto na pré-visualização e o resultado
-  let input = null, hist = null;     // o que a camada escolhida recebe, e o histograma disso
-  let dirty = false, flying = false, sent = {}, waiters = [], original = false;
+  let input = null, hist = null, line = null;     // o que a camada escolhida recebe, o histograma disso e o contorno que ela usa
+  let dirty = false, flying = false, sent = {}, waiters = [];
   const faces = new Map();           // id da camada -> miniatura
 
   function touch() { if (photo) { dirty = true; frame(); } }
@@ -80,18 +89,38 @@
     if (r.photo) px = new ImageData(r.photo, r.w, r.h);
     if (r.image) shown = new ImageData(r.image, r.w, r.h);
     if (r.input) input = r.input;
-    hist = r.hist;
+    hist = r.hist; line = r.line;
     for (const [id, data] of r.thumbs) { faces.set(id, new ImageData(data, 48, 48)); drawFace(id); }
     if (r.photo) drawFace(0);
-    paint(); curve.draw();
+    paint(); curve.draw(); syncEdge();
+  }
+  // o pedaço da pré-visualização que o corte deixa
+  function part(c = crop) {
+    const { width: w, height: h } = shown;
+    return c ? Crop.scale(c, photo.w, photo.h, w, h) : { x: 0, y: 0, w, h };
   }
   function paint() {
     if (!shown || body.classList.contains("loading")) return;
-    if (view.width !== shown.width || view.height !== shown.height) { view.width = shown.width; view.height = shown.height; stage.reset(); }
-    const m = !original && tab === "mask" && show.maskShow && masks[sel];
-    if (!m) { vctx.putImageData(original ? px : shown, 0, 0); return; }
-    const t = new ImageData(new Uint8ClampedArray(shown.data), shown.width, shown.height);
-    stripes(t.data, m.data, shown.width); vctx.putImageData(t, 0, 0);
+    // enquanto a pessoa corta, a foto aparece inteira e com o glitch
+    const { x, y, w, h } = part(draft ? null : crop), how = draft ? "" : compare, resized = view.width !== w || view.height !== h;
+    if (resized) for (const c of [view, before]) { c.width = w; c.height = h; }
+    stage.origin(x, y); stage.split(how === "side");
+    if (resized) stage.reset();
+    const lit = tab === "color" && cur() && input && !draft ? curve.lit() : null, m = tab === "mask" && show.maskShow && !draft && masks[sel];
+    vctx.putImageData(how === "photo" ? dress(px, lit) : dress(shown, lit, m), -x, -y);
+    if (how === "side") bctx.putImageData(dress(px, lit), -x, -y);
+    $("tag").hidden = !how; $("tag").textContent = how === "photo" ? "Original" : "Com glitch";
+    drawMarks();
+  }
+  // a imagem com as listras da máscara, ou com só os pontos que lit() escolhe acesos
+  function dress(img, lit, m) {
+    if (!lit && !m) return img;
+    const t = new ImageData(new Uint8ClampedArray(img.data), img.width, img.height);
+    if (lit) fog(t.data, lit); else stripes(t.data, m.data, t.width);
+    return t;
+  }
+  function fog(d, lit) {
+    for (let o = 0; o < d.length; o += 4) if (!lit(input[o], input[o + 1], input[o + 2])) { d[o] = d[o] * 0.2 + 48; d[o + 1] = d[o + 1] * 0.2 + 48; d[o + 2] = d[o + 2] * 0.2 + 48; }
   }
   // listras claras e escuras: aparecem em cima de qualquer cor de glitch
   function stripes(d, m, w) {
@@ -112,7 +141,7 @@
   const History = (() => {
     const MAX = 300, MAX_MASKS = 120;      // cada máscara ocupa até 1,4 MB
     let steps = [], pos = -1, timer = 0, down = false, last = null, hand = null;   // hand: o controle que o teclado está mexendo
-    const now = () => ({ s: JSON.stringify([layers, D]), m: { ...masks }, sel });
+    const now = () => ({ s: JSON.stringify([layers, D, crop]), m: { ...masks }, sel });
     const same = (a, b) => a.s === b.s && Object.keys({ ...a.m, ...b.m }).every(id => a.m[id] === b.m[id]);
     function commit() {
       clearTimeout(timer); timer = 0;
@@ -129,18 +158,18 @@
       $("btnRedo").disabled = pos >= steps.length - 1;
     }
     function go(d) {
-      if (down || !photo || body.classList.contains("loading")) return;
+      if (down || draft || !photo || body.classList.contains("loading")) return;
       commit();
       const from = steps[pos], to = steps[pos + d];
       if (!to) return;
-      pos += d; [layers, D] = JSON.parse(to.s); masks = { ...to.m };
+      pos += d; [layers, D, crop] = JSON.parse(to.s); masks = { ...to.m }; reveal();
       // mostra a camada que o passo mudou
       sel = [d < 0 ? from.sel : to.sel, to.sel].find(id => id === 0 || layers.some(l => l.id === id)) ?? 0;
       syncAll(); touch(); buttons(); Edits.later();
     }
     window.addEventListener("pointerdown", e => {
       // o número que está sendo digitado vale para a camada de agora, não para a que este clique vai escolher
-      if (document.activeElement !== e.target) endTyping(".num, #seed");
+      if (document.activeElement !== e.target) endTyping(".num, .seed input");
       // o segundo clique num controle deslizante volta ao padrão: não fecha o passo que o primeiro abriu
       const twice = last && last.target === e.target && e.target.type === "range" && e.timeStamp - last.timeStamp < 500;
       if (!twice && timer) commit();
@@ -157,7 +186,9 @@
   })();
   $("btnUndo").addEventListener("click", History.undo);
   $("btnRedo").addEventListener("click", History.redo);
-  function changed() { touch(); History.later(); }
+  function changed() { reveal(); touch(); History.later(); }
+  // com "Original" ligado, a mudança não apareceria: a tela volta para o glitch. Só o contorno pode ser desenhado no original, onde a borda aparece inteira
+  function reveal() { if (compare === "photo" && !drawing) setCompare(""); }
   function endTyping(which = "input[type=text]") { const a = document.activeElement; if (a && a.matches(which)) a.blur(); }
 
   /* ---------- edição guardada de cada foto ----------
@@ -168,19 +199,12 @@
     let saved = "", due = false, queue = Promise.resolve(), retry = 0, failed = false;
     const waiting = new Map();             // foto -> [edição, miniatura] que ainda não chegaram ao disco
     const packs = new WeakMap();           // máscara -> ela comprimida, para não comprimir de novo a cada passo
-    const state = () => JSON.stringify([layers, D, Object.entries(masks).map(([id, m]) => [id, m.v])]);
+    const state = () => JSON.stringify([layers, D, crop, Object.entries(masks).map(([id, m]) => [id, m.v])]);
     const base64 = blob => new Promise((yes, no) => { const f = new FileReader(); f.onload = () => yes(f.result.slice(f.result.indexOf(",") + 1)); f.onerror = no; f.readAsDataURL(blob); });
     const through = (data, stream) => new Response(new Blob([data]).stream().pipeThrough(stream));
     function pack(m) {
       if (!packs.has(m)) packs.set(m, through(m.data, new CompressionStream("deflate")).blob().then(base64));
       return packs.get(m);
-    }
-    function smaller(long) {
-      const k = Math.min(1, long / Math.max(shown.width, shown.height)), full = el("canvas"), c = el("canvas");
-      full.width = shown.width; full.height = shown.height; full.getContext("2d").putImageData(shown, 0, 0);
-      c.width = Math.max(1, Math.round(full.width * k)); c.height = Math.max(1, Math.round(full.height * k));
-      const x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(full, 0, 0, c.width, c.height);
-      return new Promise(yes => c.toBlob(yes, "image/jpeg", 0.85));
     }
     function write() {
       if (!due) return queue;
@@ -189,8 +213,8 @@
       if (!native || !photo || !photo.key || !shown || id === saved) return queue;
       saved = id;
       const { key } = photo, { width: w, height: h } = shown, blank = isBlank();
-      const doc = { v: 1, layers: clone(layers), dev: { ...D }, sel, masks: {} }, all = Object.entries(masks);
-      const thumb = blank ? "" : smaller(400).then(base64).catch(err => { console.error(err); return ""; });   // sem a miniatura, a edição vai mesmo assim
+      const doc = { v: 1, layers: clone(layers), dev: { ...D }, crop, sel, masks: {} }, all = Object.entries(masks);
+      const thumb = blank ? "" : work.ask({ do: "small", long: 400, ...part() }).then(base64).catch(err => { console.error(err); return ""; });   // sem a miniatura, a edição vai mesmo assim
       return queue = queue.then(async () => {
         for (const [i, m] of all) if (layerIn(doc, i)) doc.masks[i] = { w, h, z: await pack(m) };
         waiting.set(key, [blank ? "" : JSON.stringify(doc), await thumb]);
@@ -223,44 +247,74 @@
         found[id] = { v: ++maskV, data: m.w === w && m.h === h ? data : data.constructor.from({ length: w * h },
           (_, p) => data[(((((p / w) | 0) + 0.5) * m.h / h) | 0) * m.w + (((p % w) + 0.5) * m.w / w | 0)]) };
       }
-      return { layers: doc.layers.map(l => ({ ...Layers.NEW, name: "Camada", auto: false, preset: "", ...l, fx: { ...clone(E.BASE), ...l.fx } })),
-        masks: found, D: { ...R.NEUTRAL, ...doc.dev }, sel: doc.sel };
+      return { layers: doc.layers.map(l => renamed({ ...Layers.NEW, name: "Camada", auto: false, preset: "", ...l, fx: { ...clone(E.BASE), ...l.fx } })),
+        masks: found, D: { ...R.NEUTRAL, ...doc.dev }, crop: doc.crop, sel: doc.sel };
     }
     return { read, write, waiting, later() { due = true; if (!flying && !dirty) write(); }, opened() { saved = state(); due = false; } };
   })();
 
   /* ---------- palco ---------- */
   let tab = "color", pulling = false, pointer = null;
-  const ring = $("ring");
   const stage = makeStage({
-    box: $("stage"), canvas: view,
-    tool: () => (!photo || !shown ? null : painting() ? brushTool : pulling && tab === "color" && cur() ? pullTool : null),
+    box: $("stage"), main: { node: $("paneAfter"), canvas: view }, twin: { node: $("paneBefore"), canvas: before },
+    tool: () => (!photo || !shown ? null : draft ? cropTool : painting() ? brushTool : drawing ? lineTool : pulling && tab === "color" && cur() ? pullTool : null),
     hover(x, y, e) {
-      pointer = x === null ? null : { x, y, shift: e.shiftKey }; moveRing();
-      if (tab === "color") curve.draw();
+      pointer = x === null ? null : { x, y, shift: e.shiftKey }; drawMarks();
+      if (draft) cropTool.hover(x, y); else if (tab === "color") curve.draw();
     },
-    changed() { $("btnFit").textContent = stage.zoomed === 1 ? "Ajustar" : stage.zoomed.toFixed(1).replace(".", ",") + "×"; moveRing(); }
+    changed() { $("btnFit").textContent = stage.zoomed === 1 ? "Ajustar" : stage.zoomed.toFixed(1).replace(".", ",") + "×"; drawMarks(); }
   });
   // a cor que a camada escolhida recebe no ponto debaixo do mouse
   function pixel() {
     if (!pointer || !input || !shown) return null;
-    const x = Math.floor(pointer.x), y = Math.floor(pointer.y), o = (y * shown.width + x) * 4;
-    return x < 0 || y < 0 || x >= shown.width || y >= shown.height ? null : [input[o], input[o + 1], input[o + 2]];
+    const x = Math.floor(pointer.x), y = Math.floor(pointer.y), o = (y * shown.width + x) * 4, a = part();
+    return x < a.x || y < a.y || x >= a.x + a.w || y >= a.y + a.h ? null : [input[o], input[o + 1], input[o + 2]];
   }
   $("btnFit").addEventListener("click", stage.reset);
   $("btnZoomIn").addEventListener("click", () => stage.zoom(1.5));
   $("btnZoomOut").addEventListener("click", () => stage.zoom(1 / 1.5));
 
-  function hold(on) { if (original !== on) { original = on; paint(); $("btnOriginal").setAttribute("aria-pressed", String(on)); } }
-  $("btnOriginal").addEventListener("pointerdown", () => hold(true));
-  for (const ev of ["pointerup", "pointerleave", "pointercancel", "blur"]) $("btnOriginal").addEventListener(ev, () => hold(false));
+  let compare = "";      // "photo": só o original; "side": ele ao lado do glitch
+  function setCompare(how) {
+    compare = how; paint();
+    $("btnOriginal").setAttribute("aria-pressed", String(how === "photo")); $("btnSide").setAttribute("aria-pressed", String(how === "side"));
+  }
+  $("btnOriginal").addEventListener("click", () => setCompare(compare === "photo" ? "" : "photo"));
+  $("btnSide").addEventListener("click", () => setCompare(compare === "side" ? "" : "side"));
+
+  /* ---------- marcas por cima da foto ----------
+     A moldura do corte, o círculo do pincel ou a linha do contorno, em cada quadro. */
+  const box = $("stage"), marks = $("marks"), g = marks.getContext("2d");
+  let marked = false;
+  function drawMarks() {
+    const what = !shown || body.classList.contains("loading") ? null : draft ? frameMark
+      : painting() && pointer && !box.classList.contains("hand") ? ringMark : lineSeen() ? lineMark : null;
+    if (!what && !marked) return;
+    const d = window.devicePixelRatio || 1, w = Math.round(box.clientWidth * d), h = Math.round(box.clientHeight * d);
+    if (marks.width !== w || marks.height !== h) { marks.width = w; marks.height = h; }
+    g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
+    if (what) what();
+    marked = !!what;
+  }
+  // preto por fora e claro por dentro, para aparecer em cima de qualquer cor
+  function outline(color, width = 1.5) {
+    g.lineJoin = "round"; g.strokeStyle = "#000"; g.lineWidth = width + 2; g.stroke();
+    g.strokeStyle = color; g.lineWidth = width; g.stroke();
+  }
+  function ringMark() {
+    for (const s of stage.spots(pointer.x, pointer.y)) {
+      g.save(); g.beginPath(); g.rect(s.left, 0, s.right - s.left, box.clientHeight); g.clip();
+      g.beginPath(); g.arc(s.x, s.y, Math.max(2, brush.size * stage.scale / 2), 0, 7); outline(erase !== pointer.shift ? "#ff4fa0" : "#fff"); g.restore();
+    }
+  }
 
   /* ---------- curva ---------- */
   const NO_LUTS = E.lutsFor(E.BASE);
   let luts = NO_LUTS;
   const curve = makeCurve({
-    get: () => ({ fx: cur() && cur().fx, luts, hist, pixel: pullTool.hand ? pullTool.from : pixel() }),
-    changed() { editedFx(); }
+    get: () => ({ fx: cur() && cur().fx, luts, hist, pixel: pullTool.hand ? pullTool.from : pixel(), input: input && shown && { data: input, w: shown.width, area: part() } }),
+    changed() { editedFx(); },
+    pointed: paint
   });
   const pullTool = {
     hand: null, from: null, y: 0,
@@ -289,37 +343,106 @@
   const fx = () => (cur() ? cur().fx : E.BASE), setFx = (k, v) => { cur().fx[k] = v; editedFx(); };
   place("curveControls", Controls.CURVE, fx, setFx);
   place("colorControls", Controls.COLOR, fx, setFx);
-  place("developControls", Controls.DEVELOP, () => D, (k, v) => { D[k] = v; changed(); });
+  const developed = () => { touch(); History.later(); };       // aparece também no original, então não sai dele
+  place("developControls", Controls.DEVELOP, () => D, (k, v) => { D[k] = v; developed(); });
   place("layerControls", Controls.LAYER, () => cur() || Layers.NEW, (k, v) => { cur()[k] = v; changed(); });
-  $("btnDevReset").addEventListener("click", () => { D = clone(R.NEUTRAL); syncControls(); changed(); });
+  $("btnDevReset").addEventListener("click", () => { D = clone(R.NEUTRAL); syncControls(); developed(); });
 
   for (const e of Controls.EFFECTS) {
     const box = el("section", "effect"), inside = el("div", "inside");
     const head = control({ k: e.toggle, t: "toggle", label: e.title }, () => fx()[e.toggle], v => { setFx(e.toggle, v); syncControls(); });
     inside.id = e.toggle + "-controls"; box.append(head.node, inside); $("effects").append(box);
     place(inside.id, e.controls, fx, setFx);
+    if (e.seed) inside.append(seedRow(e.seed));
     SYNC.push(() => { head.sync(); box.classList.toggle("on", fx()[e.toggle]); });
   }
-  const seed = $("seed");
-  function setSeed(v) { setFx("seed", Math.max(0, Math.min(999999, Math.floor(v) || 0))); seed.value = fx().seed; }
-  seed.addEventListener("change", () => setSeed(+seed.value.replace(/\D/g, "")));
-  seed.addEventListener("keydown", e => { if (e.key === "Enter") seed.blur(); });
-  $("btnSeed").addEventListener("click", () => setSeed(random()));
-  SYNC.push(() => { seed.value = fx().seed; });
+  // o sorteio de um efeito: o mesmo número faz sempre o mesmo desenho
+  function seedRow(k) {
+    const row = el("div", "row seed"), lab = el("label", "", "Sorteio"), inp = el("input"), roll = button("", "Sortear", () => put(random()));
+    const sync = () => { inp.value = E.seedOf(fx(), k); }, put = v => { setFx(k, Math.max(0, Math.min(999999, Math.floor(v) || 0))); sync(); };
+    inp.type = "text"; inp.id = lab.htmlFor = k; inp.inputMode = "numeric"; inp.maxLength = 6; inp.autocomplete = "off"; inp.title = "O mesmo número faz sempre o mesmo desenho";
+    roll.id = k + "-roll"; roll.title = "Só este efeito muda"; roll.prepend(icon("dice"));
+    inp.addEventListener("change", () => put(+inp.value.replace(/\D/g, "")));
+    inp.addEventListener("keydown", e => { if (e.key === "Enter") inp.blur(); });
+    row.append(lab, inp, roll); SYNC.push(sync);
+    return row;
+  }
+  const rolls = () => Controls.EFFECTS.some(e => e.seed && fx()[e.toggle]) || fx().noise > 0;
+  $("btnSeeds").addEventListener("click", () => {
+    const f = cur().fx;
+    // os desligados guardam o número que tinham
+    for (const e of Controls.EFFECTS) if (e.seed) f[e.seed] = f[e.toggle] ? random() : E.seedOf(f, e.seed);
+    f.seed = random(); syncControls(); editedFx();
+  });
+
+  /* ---------- contorno do arrasto ----------
+     Com "Começa em: Contorno", os riscos nascem na borda do que está na foto. O app
+     acha essa borda sozinho (contour.js) e a pessoa conserta o que ele errar,
+     desenhando por cima da foto. */
+  $("smearFrom").closest(".row").after($("edgeTools"));
+  let drawing = false, peek = false, flash = 0;
+  const axis = () => (/up|down/.test(fx().smearDir) ? "y" : "x");
+  const edged = () => !!cur() && fx().smearOn && fx().smearFrom === "edge";
+  // o contorno em uso: o desenhado, se for nesta direção, ou o que o app achou
+  const lineNow = () => [fx().smearLine, line].find(l => l && l.axis === axis()) || null;
+  const lineSeen = () => tab === "fx" && (drawing || peek || flash) && edged() && !!lineNow();
+  function setDrawing(on) { drawing = on; $("btnDraw").setAttribute("aria-pressed", String(on)); box.classList.toggle("drawing", on); stage.cursor(); drawMarks(); }
+  function syncEdge() {
+    const on = edged();
+    $("edgeTools").hidden = !on; $("btnFind").disabled = !fx().smearLine;
+    $("smearStart").closest(".row").hidden = on && !!lineNow();       // sem contorno nenhum, os riscos partem da reta
+    if (drawing && !(on && tab === "fx")) setDrawing(false);
+  }
+  function setLine(at) { cur().fx.smearLine = at && { axis: axis(), at: Array.from(at, v => +v.toFixed(4)) }; editedFx(); syncEdge(); drawMarks(); }
+  // mostra por um instante o que o app achou
+  async function showEdge() {
+    await idle();
+    if (!edged()) return;
+    clearTimeout(flash); flash = setTimeout(() => { flash = 0; drawMarks(); }, 2500); drawMarks();
+    say(lineNow() ? "Contorno achado. Se algum pedaço ficou errado, desenhe por cima da foto." : "Não achei um contorno nesta foto. Desenhe nela por onde os riscos devem começar.");
+  }
+  $("smearFrom").addEventListener("click", () => { syncEdge(); if (edged()) showEdge(); });
+  $("btnDraw").addEventListener("click", () => setDrawing(!drawing));
+  $("btnFind").addEventListener("click", () => { setLine(null); showEdge(); });
+  for (const [ev, on] of [["pointerenter", true], ["pointerleave", false]]) $("edgeTools").addEventListener(ev, () => { peek = on; drawMarks(); });
+  const lineTool = {
+    stroke: null,
+    down(x, y) {
+      const { smearDir: dir, smearStart } = fx(), { width: w, height: h } = shown, n = axis() === "y" ? w : h, now = lineNow();
+      const flat = /up|left/.test(dir) ? 1 - smearStart / 100 : smearStart / 100;
+      this.stroke = Contour.stroke(Array.from({ length: n }, (_, i) => (now ? now.at[Math.floor((i + 0.5) / n * now.at.length)] : flat)), w, h, dir);
+      this.move(x, y);
+    },
+    move(x, y) { this.stroke.to(x, y); setLine(this.stroke.line); },
+    up() { setLine(this.stroke.snap(px.data, 10 / stage.scale)); this.stroke = null; }
+  };
+  function lineMark() {
+    const { axis: a, at } = lineNow(), { width: w, height: h } = shown, s = stage.scale, c = part(), ends = stage.spots(c.x + c.w, c.y + c.h);
+    stage.spots(c.x, c.y).forEach((p, k) => {
+      const x0 = p.x - c.x * s, y0 = p.y - c.y * s;       // onde a foto inteira começaria
+      g.save(); g.beginPath(); g.rect(Math.max(p.left, p.x), p.y, Math.min(p.right, ends[k].x) - Math.max(p.left, p.x), ends[k].y - p.y); g.clip();
+      g.beginPath();
+      for (let i = 0; i < at.length; i++) { const u = (i + 0.5) / at.length; if (a === "y") g.lineTo(x0 + u * w * s, y0 + at[i] * h * s); else g.lineTo(x0 + at[i] * w * s, y0 + u * h * s); }
+      outline("#ffe14d", 2); g.restore();
+    });
+  }
 
   function syncControls() {
     const l = cur();
     luts = l ? E.lutsFor(l.fx) : NO_LUTS;
     for (const f of SYNC) f();
+    syncEdge(); $("btnSeeds").disabled = !rolls();
     const n = Controls.EFFECTS.filter(e => fx()[e.toggle]).length;
     $("fxCount").textContent = n || ""; $("maskDot").textContent = masks[sel] ? "●" : "";
     $("btnDuplicate").disabled = $("btnDelete").disabled = !l;
     $("layerControls").hidden = !l; syncForm();
     $("over").parentNode.classList.toggle("off", !!l && layers[0] === l);     // embaixo de todas, as duas opções dão no mesmo
-    $("tab-photo").hidden = !photo; $("develop").hidden = !(photo && photo.raw); $("noDevelop").hidden = !$("develop").hidden;
+    if (tab === "photo") tab = "color";       // "Revelação" é da foto; numa camada, o primeiro painel é a cor
+    for (const b of $("tabs").children) b.hidden = b.dataset.tab !== "info" && (b.dataset.tab === "photo") === !!l;
+    $("tab-photo").hidden = $("tab-info").hidden = !photo; $("develop").hidden = !(photo && photo.raw); $("noDevelop").hidden = !$("develop").hidden;
     $("noLayer").textContent = layers.length ? "Para mexer no glitch, escolha uma camada à esquerda." : "Esta foto está sem camadas. Escolha uma predefinição ou crie uma camada no +.";
-    body.dataset.tab = l ? tab : "photo";
-    press($("tabs").children, b => b.dataset.tab === tab);
+    body.dataset.tab = draft ? "crop" : l || tab === "info" ? tab : "photo";
+    press($("tabs").children, b => b.dataset.tab === body.dataset.tab);
     curve.draw();
   }
   // o glitch da camada escolhida mudou
@@ -329,11 +452,11 @@
     if (l.preset) { l.preset = ""; markPresets(); }
     const strip = document.querySelector(`#layers [data-id="${l.id}"] .strip`);
     if (strip) palette(strip, l.fx);
-    const n = Controls.EFFECTS.filter(e => l.fx[e.toggle]).length; $("fxCount").textContent = n || "";
+    const n = Controls.EFFECTS.filter(e => l.fx[e.toggle]).length; $("fxCount").textContent = n || ""; $("btnSeeds").disabled = !rolls();
     curve.draw(); changed();
   }
   function setTab(t) {
-    if (!cur()) return;
+    if (!cur() && t !== "photo" && t !== "info") return;
     tab = t; if (t !== "color" && pulling) setPulling(false);
     syncControls(); syncBrush(); paint();
   }
@@ -455,7 +578,7 @@
   let erase = false;                        // false: protege a foto; true: devolve o glitch
   let stroke = null;
   const painting = () => tab === "mask" && !!cur();
-  place("brushControls", Controls.BRUSH, () => brush, (k, v) => { brush[k] = v; moveRing(); syncBrush(); });
+  place("brushControls", Controls.BRUSH, () => brush, (k, v) => { brush[k] = v; syncBrush(); });
   place("maskControls", Controls.MASK, () => ({ keep: cur() ? cur().keep : "below", ...show }), (k, v) => {
     if (k === "keep") { cur().keep = v; changed(); } else { show[k] = v; paint(); }
   });
@@ -473,17 +596,11 @@
       : erase ? "Pinte na foto onde o glitch desta camada entra." : "Pinte na foto o que deve ficar livre desta camada.";
     $("tol").closest(".row").classList.toggle("off", !brush.edges);
     $("btnMaskInvert").disabled = $("btnMaskClear").disabled = !masks[sel];
-    $("stage").classList.toggle("painting", painting()); stage.cursor(); moveRing();
-  }
-  function moveRing() {
-    ring.hidden = !painting() || !pointer || !shown;
-    if (ring.hidden) return;
-    const s = $("stage").getBoundingClientRect(), r = view.getBoundingClientRect(), d = Math.max(4, brush.size * stage.scale);
-    ring.style.width = ring.style.height = d + "px"; ring.classList.toggle("reveal", erase !== pointer.shift);
-    ring.style.transform = `translate(${r.left - s.left + pointer.x * stage.scale - d / 2}px, ${r.top - s.top + pointer.y * stage.scale - d / 2}px)`;
+    $("stage").classList.toggle("painting", painting()); stage.cursor(); drawMarks();
   }
   const brushTool = {
     down(x, y, e) {
+      reveal();
       stroke = M.stroke(masks[sel] && masks[sel].data, px.data, px.width, px.height,
         { value: erase !== e.shiftKey ? 255 : 0, size: brush.size, soft: brush.soft, tol: brush.edges ? brush.tol : null });
       this.move(x, y);
@@ -562,15 +679,15 @@
   function applyPreset(p) {
     if (!photo) return;
     if (p.layers) {
-      layers = p.layers.map(l => makeLayer(l.fx, { ...clone(l), preset: p.key })); masks = {};
+      layers = p.layers.map(l => makeLayer(l.fx, renamed({ ...clone(l), preset: p.key }))); masks = {};
       sel = layers.length ? layers[layers.length - 1].id : 0;
       say(`Camadas trocadas por “${p.name}”. Ctrl+Z desfaz.`);
     } else {
       let l = cur() || layers[layers.length - 1];
       if (!l) layers.push(l = makeLayer(cleanFx()));
-      const { seed } = l.fx;
-      l.fx = { ...clone(E.BASE), ...clone(p.state) };
-      if (!p.user) l.fx.seed = seed;          // as de fábrica mantêm o sorteio da camada
+      const was = l.fx;
+      l.fx = { ...clone(E.BASE), ...clone(p.state), smearLine: was.smearLine };      // o contorno desenhado é da foto
+      if (!p.user) for (const k of ["seed", ...SEEDS]) l.fx[k] = was[k];             // as de fábrica mantêm os sorteios da camada
       if (l.auto) l.name = p.name;
       l.preset = p.key; l.on = true; sel = l.id;
     }
@@ -595,7 +712,7 @@
     if (!loaded) { say("Não consegui ler as suas predefinições, então não dá para salvar outra agora.", { bad: true }); return; }
     if (!name) { say("Dê um nome à predefinição antes de salvar."); $("presetName").focus(); return; }
     if (!layers.length) { say("Crie uma camada antes de salvar uma predefinição."); return; }
-    const entry = saveAll ? { name, layers: layers.map(({ id, preset, ...l }) => clone(l)) } : { name, state: clone(single().fx) };
+    const entry = saveAll ? { name, layers: layers.map(portable) } : { name, state: portable(single()).fx };
     const at = presets.findIndex(p => p.name === name), next = presets.slice(), owners = saveAll ? layers.slice() : [single()];
     if (at >= 0) next[at] = entry; else next.push(entry);
     if (!await savePresets(next)) return;
@@ -611,7 +728,78 @@
     catch (err) { console.error(err); say("Não consegui gravar as predefinições. Confira se o disco está cheio.", { bad: true }); return false; }
   }
 
-  function syncAll() { renderLayers(); syncControls(); syncBrush(); markPresets(); paint(); }
+  function syncAll() { renderLayers(); syncControls(); syncBrush(); markPresets(); syncCrop(); paint(); }
+
+  /* ---------- corte ----------
+     Durante o corte a foto aparece inteira, e o que está sendo arrastado é `draft`. Ele
+     vira edição no Pronto, e também quando a pessoa sai por outro caminho, como abrir
+     outra foto. Só o Cancelar joga fora. */
+  let draft = null, kept = 1;                // kept: a parte da foto que a pessoa deixou no corte (ver Crop.area)
+  function setDraft(c) { draft = c; syncCrop(); drawMarks(); }
+  function openCrop() {
+    if (!photo || draft || body.classList.contains("loading")) return;
+    endTyping(); body.classList.remove("bare");
+    draft = crop || Crop.all(photo.w, photo.h); kept = Crop.area(draft, photo.w, photo.h);
+    syncControls(); syncCrop(); paint(); stage.cursor();
+  }
+  function closeCrop(keep) {
+    if (!draft) return;
+    const c = keep ? (Crop.cuts(draft, photo.w, photo.h) ? draft : null) : crop, same = JSON.stringify(c) === JSON.stringify(crop);
+    draft = null; crop = c; delete box.dataset.grip;
+    syncControls(); syncCrop(); paint(); stage.cursor();
+    if (!same) { touch(); History.commit(); }
+  }
+  for (const ratio of Crop.RATIOS) {
+    const b = button("", { free: "Livre", orig: "Da foto" }[ratio] || ratio, () => { setDraft(Crop.reshape(draft, ratio, photo.w, photo.h, kept)); });
+    b.dataset.ratio = ratio; b.prepend(el("i")); $("ratios").append(b);
+  }
+  function syncCrop() {
+    showInfo(); $("btnCrop").setAttribute("aria-pressed", String(!!draft)); $("btnCrop").classList.toggle("done", !!crop);
+    if (!draft) return;
+    for (const b of $("ratios").children) {
+      const s = Crop.shape(b.dataset.ratio, photo.w, photo.h) || 1, i = b.firstChild, w = Math.min(1, s) * 18, h = Math.min(1, 1 / s) * 18;
+      i.style.width = w + "px"; i.style.height = h + "px"; i.style.marginBlock = (18 - h) / 2 + "px";
+    }
+    press($("ratios").children, b => b.dataset.ratio === draft.ratio);
+    $("btnCropReset").disabled = !Crop.cuts(draft, photo.w, photo.h);
+    $("cropSize").textContent = `A foto sai com ${draft.w} × ${draft.h}`;
+  }
+  $("btnCrop").addEventListener("click", () => (draft ? closeCrop(true) : openCrop()));
+  $("btnCropDone").addEventListener("click", () => closeCrop(true));
+  $("btnCropCancel").addEventListener("click", () => closeCrop(false));
+  $("btnCropReset").addEventListener("click", () => { kept = 1; setDraft(Crop.all(photo.w, photo.h)); });
+  // da pré-visualização para a foto inteira
+  const whole = (x, y) => [x * photo.w / shown.width, y * photo.h / shown.height];
+  const cropTool = {
+    was: null, from: null, grip: null,
+    at(x, y) { return Crop.grab(draft, ...whole(x, y), whole(14 / stage.scale, 0)[0]); },
+    down(x, y) { this.was = draft; this.from = [x, y]; this.grip = this.at(x, y); },
+    move(x, y) {
+      if (!this.grip) return;
+      const c = Crop.drag(this.was, this.grip, ...whole(x - this.from[0], y - this.from[1]), photo.w, photo.h);
+      if (this.grip.some(Boolean)) kept = Crop.area(c, photo.w, photo.h);
+      setDraft(c);
+    },
+    up() { this.grip = null; },
+    hover(x, y) {
+      const grip = this.grip || (x === null ? null : this.at(x, y));
+      box.dataset.grip = !grip ? "" : !grip[0] && !grip[1] ? "move" : !grip[1] ? "ew" : !grip[0] ? "ns" : grip[0] === grip[1] ? "nwse" : "nesw";
+    }
+  };
+  function frameMark() {
+    const [k, q] = [shown.width / photo.w, shown.height / photo.h], [a] = stage.spots(draft.x * k, draft.y * q), [b] = stage.spots((draft.x + draft.w) * k, (draft.y + draft.h) * q);
+    const { x, y } = a, w = b.x - x, h = b.y - y, arm = Math.min(18, w / 3, h / 3);
+    g.beginPath(); g.rect(0, 0, box.clientWidth, box.clientHeight); g.rect(x, y, w, h); g.fillStyle = "#0a0a0ab3"; g.fill("evenodd");
+    g.beginPath();                           // os terços
+    for (const i of [1, 2]) { g.moveTo(x + w * i / 3, y); g.lineTo(x + w * i / 3, b.y); g.moveTo(x, y + h * i / 3); g.lineTo(b.x, y + h * i / 3); }
+    g.strokeStyle = "#ffffff4d"; g.lineWidth = 1; g.stroke();
+    g.beginPath(); g.rect(x, y, w, h); outline("#fff", 1);
+    g.beginPath();                           // onde pegar: os cantos e o meio de cada lado
+    for (const [cx, dx] of [[x, 1], [b.x, -1]]) for (const [cy, dy] of [[y, 1], [b.y, -1]]) { g.moveTo(cx + dx * arm, cy); g.lineTo(cx, cy); g.lineTo(cx, cy + dy * arm); }
+    for (const cx of [x, b.x]) { g.moveTo(cx, y + h / 2 - arm / 2); g.lineTo(cx, y + h / 2 + arm / 2); }
+    for (const cy of [y, b.y]) { g.moveTo(x + w / 2 - arm / 2, cy); g.lineTo(x + w / 2 + arm / 2, cy); }
+    outline("#fff", 3);
+  }
 
   /* ---------- telas ---------- */
   const library = native ? makeLibrary({ native, open(p) { if (body.dataset.view === "photos") settle(); if (p) openPath(p); else openDemo(); } }) : null;
@@ -620,6 +808,7 @@
   function settle() { body.classList.add("settling"); clearTimeout(settling); settling = setTimeout(() => body.classList.remove("settling"), 500); }
   function setView(v) {
     if (v === "edit" && !photo && !body.classList.contains("loading")) { say("Escolha uma foto primeiro."); return; }
+    if (v === "photos") closeCrop(true);
     body.dataset.view = v; press([$("goPhotos"), $("goEdit")], b => (b.id === "goPhotos") === (v === "photos"));
     if (v === "photos") { body.classList.remove("bare"); library.refresh(); } else { stage.place(); curve.draw(); }
     if (library) library.reveal();
@@ -636,7 +825,7 @@
   /* ---------- abrir foto ---------- */
   let opening = 0;       // só a última foto pedida entra na tela
   const loading = on => body.classList.toggle("loading", on);
-  function start() { endTyping(); clearTimeout(stepping); if (decoding) decoding(); loading(true); return ++opening; }
+  function start() { endTyping(); closeCrop(true); clearTimeout(stepping); if (decoding) decoding(); loading(true); return ++opening; }
   // a foto em `photo` está pronta para mexer
   function ready() {
     loading(false); stage.reset(); paint(); remember();
@@ -695,7 +884,7 @@
   async function leave() {
     if (!photo) return;
     History.commit(); await idle(); await Edits.write();
-    if (!isBlank()) { lastLook = layers.map(({ id, preset, ...l }) => clone(l)); }
+    if (!isBlank()) lastLook = layers.map(portable);
   }
   // enquanto a foto grande carrega, a miniatura dela já aparece
   function placeholder(p) {
@@ -704,7 +893,8 @@
     img.decode().then(() => {
       if (now !== opening || !body.classList.contains("loading")) return;
       const k = PREVIEW_LONG / Math.max(img.width, img.height);
-      view.width = Math.round(img.width * k); view.height = Math.round(img.height * k); stage.reset();
+      for (const c of [view, before]) { c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); }
+      stage.reset();
       vctx.imageSmoothingQuality = "high"; vctx.drawImage(img, 0, 0, view.width, view.height);
     }).catch(() => { /* sem miniatura, espera a foto */ });
   }
@@ -732,7 +922,7 @@
     } catch (_) { return null; }
   }
   async function load(turn, file, p) {
-    const more = { name: p.name, path: p.path, key: p.key, folder: p.folder };
+    const more = { name: p.name, path: p.path, key: p.key, folder: p.folder, info: p.info || { size: file.size } };
     if (/\.cr3$/i.test(file.name)) {
       const raw = await rawWorker({ file, long: PREVIEW_LONG }, true);
       raw.file = file; raw.base = R.baseExposure(raw, raw.thumb ? await thumbLuma(raw.thumb) : null); delete raw.thumb;
@@ -762,27 +952,47 @@
     }
     await idle();
     if (now !== opening) return;
-    photo = { ...p, id: seen++ }; sent = {}; faces.clear(); shown = input = hist = null; pointer = null;
+    photo = { ...p, id: seen++ }; sent = {}; faces.clear(); shown = input = hist = line = null; pointer = null;
     px = open.data ? new ImageData(new Uint8ClampedArray(open.data), w, h) : new ImageData(w, h);
     if (old) {
-      ({ layers, masks, D } = old); nextId = 1 + Math.max(0, ...layers.map(l => l.id));
+      ({ layers, masks, D } = old); crop = Crop.check(old.crop, p.w, p.h); nextId = 1 + Math.max(0, ...layers.map(l => l.id));
       sel = layers.some(l => l.id === old.sel) || old.sel === 0 ? old.sel : (layers[layers.length - 1] || { id: 0 }).id;
     } else {
-      nextId = 1; layers = [makeLayer(cleanFx())]; masks = {}; D = clone(R.NEUTRAL);
+      nextId = 1; layers = [makeLayer(cleanFx())]; masks = {}; D = clone(R.NEUTRAL); crop = null;
       sel = p.raw ? 0 : layers[0].id;         // um RAW começa pela revelação
     }
     work.ask({ do: "open", photo: open }).catch(err => console.error(err));
     if (tab === "mask") tab = "color";
-    setErase(false); setPulling(false); presetForm(false);
+    if (compare === "photo") setCompare("");
+    setErase(false); setPulling(false); setDrawing(false); presetForm(false);
     History.reset(); Edits.opened(); showInfo(); say(trouble || hello, { bad: !!trouble });
     touch(); renderPresets(); syncAll();
     await idle();
     if (now === opening) ready();
   }
+  // o nome e o tamanho no topo, e o que a câmera anotou na aba Info
   function showInfo() {
     const box = $("photoInfo");
     box.replaceChildren();
-    if (photo) box.append(el("b", "", photo.name), ` ${photo.w} × ${photo.h}${photo.raw ? ", " + photo.raw.model : ""}`);
+    if (!photo) return;
+    const { w, h } = crop || photo;
+    box.append(el("b", "", photo.name), ` ${w} × ${h}${photo.raw ? ", " + photo.raw.model : ""}`);
+    box.title = crop ? `Cortada. A foto inteira tem ${photo.w} × ${photo.h}.` : "";
+    const { camera, lens, focal, shutter, aperture, iso, taken, size } = photo.info || {}, day = /^(\d{4}):(\d\d):(\d\d) (\d\d:\d\d)/.exec(taken || "");
+    const number = (v, places) => v.toLocaleString("pt-BR", { maximumFractionDigits: places });
+    $("infoCamera").textContent = camera || ""; $("infoCamera").hidden = !camera;
+    $("infoLens").textContent = lens || ""; $("infoLens").hidden = !lens;
+    $("infoNone").hidden = !!(camera || shutter);
+    $("infoList").replaceChildren(...[
+      ["Distância focal", focal && number(focal, 1) + " mm"],
+      ["Velocidade", shutter && (shutter < 0.3 ? "1/" + Math.round(1 / shutter) : number(shutter, 1)) + " s"],
+      ["Abertura", aperture && "f/" + +aperture.toFixed(1)],
+      ["ISO", iso],
+      ["Tirada em", day && `${day[3]}/${day[2]}/${day[1]}, ${day[4]}`],
+      ["Tamanho", `${photo.w} × ${photo.h}`],
+      ["Com o corte", crop && `${crop.w} × ${crop.h}`],
+      ["Arquivo", [/\.\w+$/.test(photo.name) && photo.name.split(".").pop().toUpperCase(), size && (size < 1e6 ? Math.ceil(size / 1024) + " KB" : number(size / 1048576, 1) + " MB")].filter(Boolean).join(", ")]
+    ].filter(r => r[1]).flatMap(([name, value]) => [el("dt", "", name), el("dd", "", value)]));
   }
 
   async function pickFile() {
@@ -808,20 +1018,20 @@
   let exporting = false;
   async function exportImage() {
     if (!photo || exporting || body.classList.contains("loading")) return;
-    exporting = true; endTyping();
+    exporting = true; endTyping(); closeCrop(true);
     const name = photo.name.replace(/\.[^.]+$/, "") + "-glitch.png";
     let target = { name, type: "image/png" };
     // a edição pode mudar, e até a foto, enquanto o arquivo é feito: vale a do clique
     History.commit(); await idle();
-    const src = photo, dev = clone(D), guide = { data: px.data, w: px.width, h: px.height };
-    const job = { do: "export", scale: 0, layers: clone(layers), masks: { ...masks }, guide, type: "" };
+    const src = photo, dev = clone(D), cut = crop, guide = { data: px.data, w: px.width, h: px.height };
+    const traced = work.ask({ do: "ready", layers }), job = { do: "export", masks: { ...masks }, guide };
     if (native) {
       try { target = await native.PickExport(name); }
       catch (err) { console.error(err); say("Não consegui abrir a janela de salvar.", { bad: true }); target = null; }
       if (!target) { exporting = false; return; }
     }
     $("btnExport").disabled = true;
-    const size = `${src.w} × ${src.h}`, helper = startWorker();
+    const { w: outW, h: outH } = cut || src, size = `${outW} × ${outH}`, helper = startWorker();
     say(src.raw ? `Revelando ${size} para exportar…` : `Exportando ${size}…`, { stay: true });
     try {
       let img;
@@ -834,7 +1044,7 @@
         img = { data: x.getImageData(0, 0, src.w, src.h).data, w: src.w, h: src.h };
         c.width = c.height = 0;               // devolve a memória já
       }
-      Object.assign(job, img, { scale: img.w / guide.w, type: target.type });
+      Object.assign(job, img, { layers: await traced, scale: img.w / guide.w, crop: cut && Crop.scale(cut, src.w, src.h, img.w, img.h), type: target.type });
       const blob = await helper.ask(job, [img.data.buffer], (i, of) => say(`Exportando ${size}${of > 1 ? `, camada ${i} de ${of}` : ""}…`, { stay: true }));
       if (native) {
         const res = await fetch("/api/export", { method: "POST", body: await blob.arrayBuffer() });
@@ -910,7 +1120,7 @@
     start(); library.mark({ key: p.key }); $("photoInfo").textContent = p.name;
     stepping = setTimeout(() => { const { view } = body.dataset; openPath(p); setView(view); }, 150);
   }
-  const biggerBrush = up => { brush.size = Math.max(4, Math.min(400, up ? Math.ceil(brush.size * 1.15) : Math.floor(brush.size / 1.15))); for (const f of SYNC) f(); moveRing(); };
+  const biggerBrush = up => { brush.size = Math.max(4, Math.min(400, up ? Math.ceil(brush.size * 1.15) : Math.floor(brush.size / 1.15))); for (const f of SYNC) f(); drawMarks(); };
   window.addEventListener("keydown", e => {
     if (document.querySelector("dialog[open]")) return;
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey, t = document.activeElement || body, writing = t.matches("input[type=text], select");
@@ -924,8 +1134,13 @@
     if (!mod && k === "e") return run(() => setView("edit"));
     if (k === "escape" && body.dataset.view === "photos" && photo) return run(() => setView("edit"));
     // também enquanto uma foto abre, para passar depressa por várias
-    if (inEdit && !mod && (k === "arrowleft" || k === "arrowright") && t.type !== "range") return run(() => step(k === "arrowright" ? 1 : -1));
+    if (inEdit && !mod && !draft && (k === "arrowleft" || k === "arrowright") && t.type !== "range") return run(() => step(k === "arrowright" ? 1 : -1));
     if (!editing) return;
+    if (draft) {
+      if ((k === "enter" && t.tagName !== "BUTTON") || (k === "c" && !mod)) return run(() => closeCrop(true));
+      if (k === "escape") return run(() => closeCrop(false));
+      if (mod ? !/^[0=+-]$/.test(k) : k !== " ") return;
+    }
     if (mod) {
       if (k === "z") return run(e.shiftKey ? History.redo : History.undo);
       if (k === "y") return run(History.redo);
@@ -937,22 +1152,23 @@
       return;
     }
     if (k === " " && t.tagName !== "BUTTON") return run(() => stage.hand(true));
-    if (k === "\\") return run(() => hold(true));
+    if (k === "\\" || k === "y") return run(() => { if (!e.repeat) $(k === "y" ? "btnSide" : "btnOriginal").click(); });
+    if (k === "c") return run(openCrop);
     if (k === "delete") return run(deleteLayer);
     if (k === "m") return run(() => setTab(tab === "mask" ? "color" : "mask"));
+    if (k === "i") return run(() => setTab(tab === "info" ? "photo" : "info"));
     if (k === "t") return run(() => $("btnFilm").click());
     if (k === "f") return run(() => { body.classList.toggle("bare"); stage.place(); });
-    if (k === "escape") { if (body.classList.contains("bare")) return run(() => { body.classList.remove("bare"); stage.place(); }); if (pulling) setPulling(false); else if (painting()) setTab("color"); return; }
-    if (k === "shift" && pointer) { pointer.shift = true; moveRing(); }
+    if (k === "escape") { if (body.classList.contains("bare")) return run(() => { body.classList.remove("bare"); stage.place(); }); if (pulling) setPulling(false); else if (drawing) setDrawing(false); else if (painting()) setTab("color"); else if (compare) setCompare(""); return; }
+    if (k === "shift" && pointer) { pointer.shift = true; drawMarks(); }
     if (painting() && k === "x") return run(() => setErase(!erase));
     if (painting() && (k === "[" || k === "]")) run(() => biggerBrush(k === "]"));
   });
   window.addEventListener("keyup", e => {
     if (e.key === " ") stage.hand(false);
-    if (e.key === "\\") hold(false);
-    if (e.key === "Shift" && pointer) { pointer.shift = false; moveRing(); }
+    if (e.key === "Shift" && pointer) { pointer.shift = false; drawMarks(); }
   });
-  window.addEventListener("blur", () => { stage.hand(false); hold(false); });
+  window.addEventListener("blur", () => stage.hand(false));
 
   /* ---------- início ---------- */
   (async () => {

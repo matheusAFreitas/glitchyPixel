@@ -6,6 +6,7 @@ const path = require("node:path");
 const front = f => require(path.join(__dirname, "..", "frontend", f));
 const Engine = global.Engine = front("engine.js");
 const Mask = global.Mask = front("mask.js");
+global.Contour = front("contour.js");
 global.Develop = front("develop.js");
 const Layers = front("layers.js"), PRESETS = front("presets.js");
 
@@ -40,6 +41,16 @@ test("uma camada só sai igual ao que as versões sem camadas faziam", () => {
   }
 });
 
+test("cada efeito tem o seu sorteio, e sem ele vale o da camada", () => {
+  const KEYS = { moshOn: "moshSeed", blocksOn: "blocksSeed", syncOn: "syncSeed", smearOn: "smearSeed", vhsOn: "vhsSeed" };
+  for (const [on, key] of Object.entries(KEYS)) {
+    const run = more => lone({ ...Engine.BASE, src: "chan", blocksDensity: 40, lineProb: 60, vhsDrop: 150, [on]: true, ...more }), old = run({ seed: 5 });
+    same(run({ seed: 9, [key]: 5 }), old, key + ": o número próprio não valeu");
+    for (const other of Object.values(KEYS)) if (other !== key) same(run({ seed: 5, [other]: 77 }), old, `${other} mexeu em ${on}`);
+    assert.ok(!Buffer.from(run({ seed: 5, [key]: 6 })).equals(Buffer.from(old)), key + ": outro número deu o mesmo desenho");
+  }
+});
+
 test("sem camadas, ou com todas apagadas, sobra a foto", () => {
   for (const list of [[], [layer(1, fxOf("Térmico"), { on: false })], [layer(1, fxOf("Térmico"), { opacity: 0 })]]) {
     same(fresh(list), photo()); same(whole(list), photo());
@@ -47,7 +58,7 @@ test("sem camadas, ou com todas apagadas, sobra a foto", () => {
 });
 
 test("a camada de cima parte da de baixo ou da foto original", () => {
-  const a = fxOf("Torres"), b = fxOf("Derretido");
+  const a = fxOf("Neon"), b = fxOf("Derretido");
   const under = lone(a), both = Engine.run(under, W, H, 1, b, Engine.lutsFor(b).u);
   same(whole([layer(1, a), layer(2, b)]), both);
   same(whole([layer(1, a), layer(2, b, { over: "photo" })]), lone(b));
@@ -116,7 +127,7 @@ test("mil mudanças ao acaso: tela, cálculo do zero e exportação concordam", 
 });
 
 test("só manda de novo o que mudou", () => {
-  const R = Layers.renderer(), list = [layer(1, fxOf("Torres")), layer(2, fxOf("Térmico"))];
+  const R = Layers.renderer(), list = [layer(1, fxOf("Neon")), layer(2, fxOf("Térmico"))];
   R.open({ w: W, h: H, data: photo() });
   const a = frame(R, list, {}, 2);
   assert.ok(a.image && a.input && a.thumbs.length === 2);

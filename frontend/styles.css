@@ -66,6 +66,7 @@ header .edit { display: flex; align-items: center; gap: 2px; }
 #photoInfo { flex: 1; min-width: 0; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); padding: 0 6px; }
 #photoInfo b { font-weight: 500; color: var(--ink); margin-right: 6px; }
 #btnFit { min-width: 62px; font-variant-numeric: tabular-nums; }
+#btnCrop.done svg { color: var(--accent); }
 #btnUpdate.news { color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 #btnExport { padding: 0 18px; }
 [data-view=photos] header .edit, [data-view=photos] #photoInfo { display: none; }
@@ -160,7 +161,7 @@ main { min-height: 0; }
 .bare #editor { grid-template-columns: 0 minmax(0, 1fr) 0; grid-row: 1 / 3; }
 .loading .left, .loading .right, .loading #stage, .settling main { pointer-events: none; }
 .loading .left, .loading .right { opacity: .5; }
-.loading #view { filter: saturate(.4) brightness(.7); }
+.loading .pane canvas { filter: saturate(.4) brightness(.7); }
 h2 { font: 600 13px/28px "Saira"; display: flex; align-items: center; }
 #editor h2 { margin-bottom: 6px; }
 h2 .tool:first-of-type { margin-left: auto; }
@@ -206,14 +207,19 @@ h2 .tool:first-of-type { margin-left: auto; }
 
 /* ---------- palco ---------- */
 #stage { position: relative; overflow: hidden; background: var(--stage); touch-action: none; }
-#view { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-#view.big { image-rendering: pixelated; }
+.pane { position: absolute; top: 0; bottom: 0; overflow: hidden; }
+.pane canvas { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.pane canvas.big { image-rendering: pixelated; }
+.pane .tag { position: absolute; left: calc(var(--x) + 8px); top: calc(var(--y) + 8px); padding: 2px 9px 3px; border-radius: 4px; background: #131313c7; pointer-events: none; }
+#paneBefore + .pane { box-shadow: -1px 0 var(--line); }
+#marks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #stage.loose.hand { cursor: grab; } #stage.holding { cursor: grabbing !important; }
 #stage.painting:not(.hand) { cursor: none; }
 #stage.pulling:not(.hand) { cursor: ns-resize; }
-#ring { position: absolute; left: 0; top: 0; border: 1.5px solid #fff; border-radius: 50%; box-shadow: 0 0 0 1px #000, inset 0 0 0 1px #000; pointer-events: none; }
-#ring.reveal { border-color: var(--accent); }
-#stage.hand #ring { visibility: hidden; }
+#stage.drawing:not(.hand) { cursor: crosshair; }
+#stage[data-grip=move]:not(.hand) { cursor: move; }
+#stage[data-grip=ew]:not(.hand) { cursor: ew-resize; } #stage[data-grip=ns]:not(.hand) { cursor: ns-resize; }
+#stage[data-grip=nwse]:not(.hand) { cursor: nwse-resize; } #stage[data-grip=nesw]:not(.hand) { cursor: nesw-resize; }
 #film { display: flex; gap: 4px; height: 72px; padding: 6px 8px 0; background: #1a1a1b; overflow-x: auto; overflow-y: hidden; }
 #film::-webkit-scrollbar { height: 6px; } #film::-webkit-scrollbar-thumb { border: 1px solid #1a1a1b; }
 #film .cell { flex: 0 0 56px; height: 56px; padding: 0; background: #232324; overflow: hidden; border-radius: 3px; }
@@ -229,8 +235,9 @@ h2 .tool:first-of-type { margin-left: auto; }
 .tabs button[aria-pressed=true] { color: var(--ink); box-shadow: inset 0 -2px var(--accent); }
 .tabs span { color: var(--accent); font-size: 12px; } .tabs span:empty { display: none; }
 .right > .scroll { display: none; flex: 1; min-height: 0; overflow-y: scroll; padding: 10px 0 16px 10px; }
-[data-tab=color] #tab-color, [data-tab=fx] #tab-fx, [data-tab=mask] #tab-mask, [data-tab=photo] #tab-photo { display: block; }
-[data-tab=photo] #tabs { display: none; }
+[data-tab=color] #tab-color, [data-tab=fx] #tab-fx, [data-tab=mask] #tab-mask, [data-tab=photo] #tab-photo, [data-tab=info] #tab-info, [data-tab=crop] #tab-crop { display: block; }
+[data-tab=crop] #tabs { display: none; }
+[data-tab=crop] .left, [data-tab=crop] #btnUndo, [data-tab=crop] #btnRedo, [data-tab=crop] #btnOriginal, [data-tab=crop] #btnSide { pointer-events: none; opacity: .4; }
 .right .scroll > * { margin-bottom: 10px; }
 .curvebar { display: flex; gap: 6px; }
 .curvebar .group { flex: 1; }
@@ -238,15 +245,30 @@ h2 .tool:first-of-type { margin-left: auto; }
 #channels button::before { content: ""; width: 8px; height: 8px; border-radius: 50%; }
 #channels [data-ch=r]::before { background: #ff5d5d; } #channels [data-ch=g]::before { background: #58e07f; } #channels [data-ch=b]::before { background: #7298ff; }
 .right .scroll > #curve { width: 100%; height: 208px; background: #19191a; border-radius: 4px 4px 0 0; touch-action: none; cursor: crosshair; margin-bottom: 0; }
-.right .scroll > #strip { width: 100%; height: 36px; background: #19191a; border-radius: 0 0 4px 4px; margin-bottom: 3px; }
+.right .scroll > #strip { width: 100%; height: 58px; background: #19191a; border-radius: 0 0 4px 4px; margin-bottom: 3px; }
 .cap { display: flex; justify-content: space-between; color: var(--dim); font-size: 12px; }
 #capPixel { display: flex; align-items: center; gap: 6px; color: var(--ink); }
 #capPixel i { width: 26px; height: 12px; border-radius: 2px; box-shadow: 0 0 0 1px #55555a; }
+button.wide { width: 100%; }
 .seed { padding-right: 0; }
 .seed label { flex: 1; }
 .seed input { width: 74px; height: 100%; border: 0; border-radius: 0; background: transparent; text-align: right; font-variant-numeric: tabular-nums; }
 .seed input:hover { background: #37373a; }
 .seed button { height: 100%; border-radius: 0 4px 4px 0; background: #39393c; }
+#edgeTools { margin-bottom: 3px; }
+#edgeTools [aria-pressed=true] { background: #ffe14d; color: #221c00; }
+#ratios { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; }
+#ratios button { grid-column: span 3; flex-direction: column; gap: 7px; height: 58px; padding: 0; color: var(--dim); }
+#ratios button:nth-child(-n+3) { grid-column: span 4; }
+#ratios button[aria-pressed=true] { background: #5a5a5f; color: #fff; }
+#ratios i { border: 1.5px solid currentColor; border-radius: 1px; }
+#ratios [data-ratio=free] i { border-style: dashed; }
+#cropSize { font-variant-numeric: tabular-nums; }
+#editor #infoCamera { font-size: 17px; margin-bottom: 0; }
+#infoList { display: grid; grid-template-columns: auto 1fr; background: var(--row); border-radius: 4px; overflow: hidden; font-variant-numeric: tabular-nums; }
+#infoList dt, #infoList dd { padding: 7px 10px; }
+#infoList dt { color: var(--dim); } #infoList dd { text-align: right; }
+#infoList dd + dt, #infoList dd + dt + dd { border-top: 1px solid var(--panel); }
 .effect { margin-bottom: 6px; }
 .effect > .row { height: 32px; font-weight: 500; }
 .effect .inside { display: none; padding-left: 10px; }

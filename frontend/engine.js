@@ -46,10 +46,13 @@ const Engine = (() => {
     blocksOn: false, blocksDensity: 8, blocksSize: 24, blocksShift: 120,
     syncOn: false, lineProb: 10, lineShift: 60, lineBand: 4, chan: 0,
     smearOn: false, smearDir: "down", smearDensity: 50, smearStart: 55, smearJitter: 30, smearLen: 100, smearBand: 2,
+    smearFrom: "flat", smearLine: null,        // "edge" começa no contorno; ver smearStage
     vhsOn: false, vhsBleed: 8, vhsTrackPos: 82, vhsTrackH: 8, vhsTrackShift: 40, vhsDrop: 12,
     interOn: false, interLine: 1, interShift: 6, interDark: 35,
-    seed: 1977
+    seed: 1977,                                // vale para o ruído e para cada efeito sem um número só dele
+    moshSeed: null, blocksSeed: null, syncSeed: null, smearSeed: null, vhsSeed: null
   };
+  const seedOf = (P, k) => (P[k] ?? P.seed) | 0;
 
   /* ---------- curvas ---------- */
   function buildLut(pts, interp) {
@@ -128,11 +131,11 @@ const Engine = (() => {
       }
     }
   }
-  // o que uma cor da foto vira, sem o ruído
-  function colorOf(rgb, P, L) {
-    const out = new Uint8ClampedArray(4);
-    colorStage(rgb, out, 1, 1, 1, { ...P, noise: 0 }, L, null);
-    return [out[0], out[1], out[2]];
+  // o que cada cor da lista (RGBA, uma atrás da outra) vira, sem o ruído
+  function colorsOf(src, P, L) {
+    const out = new Uint8ClampedArray(src.length);
+    colorStage(src, out, src.length / 4, 1, 1, { ...P, noise: 0 }, L, null);
+    return out;
   }
 
   /* ---------- 2. pixel sorting: ordena por brilho os trechos dentro da faixa ---------- */
@@ -171,7 +174,7 @@ const Engine = (() => {
 
   /* ---------- 3. datamosh: blocos arrastados por um campo de vetores ---------- */
   function moshStage(S, D, w, h, s, P) {
-    const bs = Math.max(2, Math.round(P.moshBlock * s)), turb = Math.max(1, P.moshTurb), amt = P.moshAmt * s, seed = (P.seed | 0) + 555;
+    const bs = Math.max(2, Math.round(P.moshBlock * s)), turb = Math.max(1, P.moshTurb), amt = P.moshAmt * s, seed = seedOf(P, "moshSeed") + 555;
     for (let by = 0; by * bs < h; by++) {
       for (let bx = 0; bx * bs < w; bx++) {
         const n1 = vnoise(bx / turb, by / turb, seed), n2 = vnoise(bx / turb + 31.7, by / turb + 11.3, seed + 9);
@@ -192,7 +195,7 @@ const Engine = (() => {
   /* ---------- 4. blocos corrompidos, como um JPEG quebrado ---------- */
   function blocksStage(S, D, w, h, s, P) {
     D.set(S);
-    const bs = Math.max(2, Math.round(P.blocksSize * s)), dens = P.blocksDensity / 100, shift = P.blocksShift * s, seed = (P.seed | 0) + 777;
+    const bs = Math.max(2, Math.round(P.blocksSize * s)), dens = P.blocksDensity / 100, shift = P.blocksShift * s, seed = seedOf(P, "blocksSeed") + 777;
     for (let cy = 0; cy * bs < h; cy++) {
       for (let cx = 0; cx * bs < w; cx++) {
         if (hash2(cx, cy, seed) >= dens) continue;
@@ -229,7 +232,7 @@ const Engine = (() => {
 
   /* ---------- 5. sincronia: faixas de linhas deslocadas, R e B desalinhados ---------- */
   function syncStage(S, D, w, h, s, P) {
-    const rng = mulberry32((P.seed | 0) + 7919), hp = Math.ceil(h / s) + 1, shifts = new Int32Array(hp);
+    const rng = mulberry32(seedOf(P, "syncSeed") + 7919), hp = Math.ceil(h / s) + 1, shifts = new Int32Array(hp);
     const prob = P.lineShift > 0 ? P.lineProb / 100 : 0;
     for (let y = 0; y < hp;) {
       const bh = 1 + Math.floor(rng() * P.lineBand), hit = rng() < prob, amount = rng() * 2 - 1;
@@ -247,24 +250,43 @@ const Engine = (() => {
     }
   }
 
-  /* ---------- 6. arrasto: cada coluna repete um pixel até o fim ---------- */
+  /* ---------- 6. arrasto: cada coluna repete um pixel até o fim ----------
+     Com `smearFrom: "edge"`, o risco nasce no contorno do que está na foto:
+     smearLine é { axis: "y" ou "x", at: posições de 0 a 1 } (ver contour.js). O
+     sorteio em volta do início continua valendo para a cor, mas nada é pintado
+     antes do contorno, e o que está ali fica inteiro. */
   function smearStage(D, w, h, s, P) {
     const vertical = P.smearDir === "down" || P.smearDir === "up", rev = P.smearDir === "up" || P.smearDir === "left";
-    const nLines = vertical ? w : h, len = vertical ? h : w, dens = P.smearDensity / 100, seed = (P.seed | 0) + 31337;
+    const nLines = vertical ? w : h, len = vertical ? h : w, dens = P.smearDensity / 100, seed = seedOf(P, "smearSeed") + 31337;
     const idx = vertical ? (i, j) => ((rev ? len - 1 - j : j) * w + i) * 4 : (i, j) => (i * w + (rev ? len - 1 - j : j)) * 4;
+    const line = P.smearFrom === "edge" && P.smearLine && P.smearLine.axis === (vertical ? "y" : "x") ? P.smearLine.at : null;
+    // o ponto do contorno mais adiante dentro de um risco, porque um risco largo não pode invadir pela ponta
+    const per = line ? (line.length * s) / nLines : 0;
+    function edge(band) {
+      let far = 0;
+      const z = Math.min(line.length, Math.ceil((band + 1) * P.smearBand * per));
+      for (let k = Math.min(z - 1, Math.floor(band * P.smearBand * per)); k < z; k++) far = Math.max(far, rev ? 1 - line[k] : line[k]);
+      return Math.min(len - 1, Math.floor(far * len));
+    }
     for (let i = 0; i < nLines; i++) {
       const band = Math.floor(i / s / P.smearBand);
       if (hash2(band, 1, seed) >= dens) continue;
-      const start = Math.floor(clamp01(P.smearStart / 100 + ((hash2(band, 2, seed) - 0.5) * P.smearJitter) / 100) * (len - 1));
-      const end = Math.min(len, start + 1 + Math.floor((P.smearLen / 100) * len));
+      const off = ((hash2(band, 2, seed) - 0.5) * P.smearJitter) / 100;
+      let start, from;
+      if (line) {
+        from = edge(band);
+        start = Math.max(0, Math.min(len - 1, Math.round(from + off * (len - 1) - 3 * s)));   // 3 px para dentro, onde a cor já é a do prédio
+        from = Math.max(from, start);
+      } else start = from = Math.floor(clamp01(P.smearStart / 100 + off) * (len - 1));
+      const end = Math.min(len, from + 1 + Math.floor((P.smearLen / 100) * len));
       const a = idx(i, start), r = D[a], g = D[a + 1], b = D[a + 2];
-      for (let j = start + 1; j < end; j++) { const o = idx(i, j); D[o] = r; D[o + 1] = g; D[o + 2] = b; }
+      for (let j = from + 1; j < end; j++) { const o = idx(i, j); D[o] = r; D[o + 1] = g; D[o + 2] = b; }
     }
   }
 
   /* ---------- 7. VHS: cor escorrendo, faixa de tracking, falhas na fita ---------- */
   function vhsStage(D, w, h, s, P) {
-    const seed = (P.seed | 0) + 4242;
+    const seed = seedOf(P, "vhsSeed") + 4242;
     const rad = P.vhsBleed * s;
     if (rad > 0) {
       const k = 1 / (1 + rad);
@@ -353,7 +375,7 @@ const Engine = (() => {
     return cur;
   }
 
-  return { LUTN, BASE, clamp01, mulberry32, hash2, buildLut, lutsFor, preTable, snap, colorOf, run };
+  return { LUTN, BASE, seedOf, clamp01, mulberry32, hash2, buildLut, lutsFor, preTable, snap, colorsOf, run };
 })();
 
 if (typeof module !== "undefined") module.exports = Engine;

@@ -1,5 +1,16 @@
 # Versões
 
+## 1.1.0
+
+- Cortar: proporções prontas (1:1, 4:5, 3:4, 2:3, 9:16 e as mesmas deitadas), a da própria foto ou livre. O corte não muda o desenho do glitch, e dá para voltar e mudar quando quiser.
+- "Original" agora liga e desliga com um clique, sem segurar. E "Lado a lado" mostra o original e o glitch juntos.
+- No arrasto de pixels, os riscos podem começar no contorno do que está na foto, como o alto de um prédio, em vez de todos na mesma altura. O app acha o contorno sozinho, e dá para corrigir desenhando por cima da foto.
+- Cada efeito tem o seu próprio sorteio: trocar um não mexe nos outros.
+- Com "A curva lê" em "Cada canal", uma quarta barra mostra a soma das três, com as cores que estão na foto. Passe o mouse nela e a foto acende só o que aquele ponto da curva controla.
+- Aba Info: câmera, lente, distância focal, velocidade, abertura e ISO.
+- Três predefinições mudaram de nome, e só de nome: Torres virou Neon, Guindastes virou Ácido e Galhos virou Chuva.
+- A edição vai para o disco na hora. Antes, a última mudança podia esperar até um segundo.
+
 ## 1.0.0
 
 - Camadas: empilhe vários glitches na mesma foto. Cada camada tem os seus efeitos, a sua máscara, opacidade, modo de mistura e um botão para esconder. Arraste para mudar a ordem.

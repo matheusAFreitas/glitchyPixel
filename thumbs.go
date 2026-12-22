@@ -84,24 +84,19 @@ func makeThumb(file string) ([]byte, error) {
 	}
 	defer f.Close()
 	var src io.Reader = f
-	turn := 1
+	var turn int
 	if strings.EqualFold(filepath.Ext(file), ".cr3") {
 		st, err := f.Stat()
 		if err != nil {
 			return nil, err
 		}
-		jpg, t, err := cr3Preview(f, st.Size())
+		jpg, err := cr3Preview(f, st.Size())
 		if err != nil {
 			return nil, err
 		}
-		src, turn = bytes.NewReader(jpg), t
+		src, turn = bytes.NewReader(jpg), cr3Exif(f, st.Size()).turn
 	} else {
-		head := make([]byte, 128<<10)
-		n, _ := io.ReadFull(f, head)
-		turn = jpegTurn(head[:n])
-		if _, err := f.Seek(0, io.SeekStart); err != nil {
-			return nil, err
-		}
+		turn = jpegExif(f).turn
 	}
 	img, _, err := image.Decode(src)
 	if err != nil {
@@ -175,49 +170,6 @@ func turned(x, y, w, h, turn int) (int, int) {
 	return x, y
 }
 
-// tiffTurn lê a orientação (etiqueta 0x0112) no primeiro diretório de um bloco
-// TIFF, que é como o EXIF e o CR3 a guardam.
-func tiffTurn(t []byte) int {
-	if len(t) < 8 {
-		return 1
-	}
-	var o binary.ByteOrder = binary.LittleEndian
-	if t[0] == 'M' {
-		o = binary.BigEndian
-	}
-	at := int64(o.Uint32(t[4:]))
-	if at+2 > int64(len(t)) {
-		return 1
-	}
-	for i, n := int64(0), int64(o.Uint16(t[at:])); i < n; i++ {
-		e := at + 2 + i*12
-		if e+12 > int64(len(t)) {
-			break
-		}
-		if o.Uint16(t[e:]) == 0x0112 {
-			if v := int(o.Uint16(t[e+8:])); v >= 1 && v <= 8 {
-				return v
-			}
-		}
-	}
-	return 1
-}
-
-// jpegTurn acha o EXIF no começo de um JPEG. Em qualquer outro arquivo, dá 1.
-func jpegTurn(b []byte) int {
-	if len(b) < 4 || b[0] != 0xFF || b[1] != 0xD8 {
-		return 1
-	}
-	for p := 2; p+10 <= len(b) && b[p] == 0xFF && b[p+1] != 0xDA; {
-		end := p + 2 + int(binary.BigEndian.Uint16(b[p+2:]))
-		if b[p+1] == 0xE1 && string(b[p+4:p+10]) == "Exif\x00\x00" {
-			return tiffTurn(b[p+10 : max(p+10, min(end, len(b)))])
-		}
-		p = end
-	}
-	return 1
-}
-
 /* ---------- CR3 ----------
    O arquivo é uma sequência de caixas, como um MP4. O JPEG de 1620 px que a
    câmera usa na telinha fica perto do começo, então nem é preciso ler o resto. */
@@ -229,47 +181,37 @@ const (
 
 var errCR3 = errors.New("o CR3 não traz a prévia da câmera")
 
-func cr3Preview(f io.ReaderAt, size int64) (jpg []byte, turn int, err error) {
-	turn = 1
-	read := func(from, to int64) []byte {
-		if to-from > 16<<20 {
-			return nil
-		}
-		b := make([]byte, to-from)
-		if _, err := f.ReadAt(b, from); err != nil {
-			return nil
-		}
-		return b
-	}
+func cr3Preview(f io.ReaderAt, size int64) (jpg []byte, err error) {
 	eachBox(f, 0, size, func(kind string, from, to int64) {
-		switch kind {
-		case "moov":
-			eachBox(f, from, to, func(kind string, from, to int64) {
-				if kind != canonMeta {
-					return
-				}
-				eachBox(f, from, to, func(kind string, from, to int64) {
-					if kind == "CMT1" {
-						turn = tiffTurn(read(from, to))
-					}
-				})
-			})
-		case canonPreview:
-			eachBox(f, from+8, to, func(kind string, from, to int64) {
-				b := read(from, to) // 12 bytes de cabeçalho, 4 de tamanho e o JPEG
-				if kind != "PRVW" || len(b) < 16 {
-					return
-				}
-				if n := int64(binary.BigEndian.Uint32(b[12:])); n <= int64(len(b)-16) {
-					jpg = b[16 : 16+n]
-				}
-			})
+		if kind != canonPreview {
+			return
 		}
+		eachBox(f, from+8, to, func(kind string, from, to int64) {
+			b := readBox(f, from, to) // 12 bytes de cabeçalho, 4 de tamanho e o JPEG
+			if kind != "PRVW" || len(b) < 16 {
+				return
+			}
+			if n := int64(binary.BigEndian.Uint32(b[12:])); n <= int64(len(b)-16) {
+				jpg = b[16 : 16+n]
+			}
+		})
 	})
 	if len(jpg) == 0 {
-		return nil, 1, errCR3
+		return nil, errCR3
 	}
-	return jpg, turn, nil
+	return jpg, nil
+}
+
+// readBox lê o miolo de uma caixa. Uma grande demais para o que se procura dá nil.
+func readBox(f io.ReaderAt, from, to int64) []byte {
+	if to-from > 16<<20 {
+		return nil
+	}
+	b := make([]byte, to-from)
+	if _, err := f.ReadAt(b, from); err != nil {
+		return nil
+	}
+	return b
 }
 
 // eachBox percorre as caixas entre at e end e passa o tipo (ou o UUID) e o
