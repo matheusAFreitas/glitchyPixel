@@ -1,0 +1,67 @@
+# glitchyPixel
+
+Editor de fotos feito só para glitch: o visual de câmera circuit-bent, sem a câmera.
+
+Você abre uma foto já revelada (PNG, JPEG ou WebP), mexe nas curvas e nos efeitos vendo o resultado ao vivo e exporta na resolução total do arquivo.
+
+## Baixar
+
+Na página de **[Releases](../../releases)**: `glitchyPixel-vX.Y.Z.exe`. É um arquivo só, sem instalação: dois cliques e abre. Precisa do Windows 10 ou 11, que já trazem o WebView2.
+
+O arquivo não tem assinatura digital, então o SmartScreen pode avisar na primeira vez: "Mais informações" e depois "Executar assim mesmo".
+
+Atalhos: **Ctrl+O** abre, **Ctrl+E** exporta, **F11** tela cheia.
+
+## Compilar
+
+Precisa do [Go](https://go.dev) (a versão está no `go.mod`). No Windows, `scripts\build.bat` gera o `glitchyPixel.exe`.
+
+Para mexer só na interface ou nos efeitos, abra `frontend/index.html` no navegador: funciona sem compilar nada.
+
+## Publicar uma versão
+
+Mude o número em `version.go` e mande para o `main`. O GitHub Actions testa, compila e publica o `.exe` em Releases.
+
+## Efeitos
+
+Eles são aplicados nesta ordem:
+
+1. **Cor**: exposição, contraste, ruído e as curvas R, G e B, que podem subir e descer à vontade.
+2. **Pixel sorting**: ordena por brilho os trechos de cada coluna ou linha.
+3. **Datamosh**: blocos arrastados por um campo de vetores, como vídeo com quadros perdidos.
+4. **Blocos corrompidos**: blocos copiados de outro lugar, esticados ou com canais trocados, como um JPEG quebrado.
+5. **Sinal fora de sincronia**: faixas de linhas deslocadas e canais R e B desalinhados.
+6. **Arrasto de pixels**: cada coluna repete um pixel até o fim do quadro.
+7. **Fita VHS**: cor escorrendo, faixa de tracking e falhas na fita.
+8. **Entrelaçado**: um campo de linhas deslocado e escurecido.
+
+A semente controla todos os sorteios: o mesmo número gera sempre o mesmo glitch.
+
+## Predefinições
+
+As de fábrica ficam em `frontend/presets.js`. As que você salva pelo app ficam em `presets.json`, na pasta de dados do app (`%APPDATA%\glitchyPixel` no Windows).
+
+## Estrutura
+
+| Arquivo | O que faz |
+| --- | --- |
+| `main.go` | Cria a janela e embute a interface no executável |
+| `app.go` | Diálogos de abrir e salvar, leitura e gravação das fotos, arquivo de predefinições |
+| `version.go` | Número da versão |
+| `frontend/engine.js` | Os efeitos: funções puras sobre os pixels, sem interface |
+| `frontend/app.js` | Interface: controles, editor de curva, pré-visualização, exportação |
+| `frontend/presets.js` | Predefinições de fábrica |
+| `frontend/demo.js` | A cena de exemplo que aparece ao abrir |
+| `frontend/styles.css`, `frontend/index.html` | Aparência e esqueleto da tela |
+
+## Criar um efeito novo
+
+1. Em `frontend/engine.js`, escreva a função do efeito e chame-a em `run()`, na posição da ordem em que ela deve entrar.
+2. Ainda em `frontend/engine.js`, ponha os valores padrão em `BASE`.
+3. Em `frontend/app.js`, acrescente uma seção em `SECTIONS` com os controles.
+
+Todo valor em px precisa ser multiplicado pela escala `s`, e todo sorteio deve usar coordenadas da pré-visualização, para o arquivo exportado sair igual ao que aparece na tela.
+
+## Fontes
+
+Michroma e Martian Mono, ambas sob a SIL Open Font License 1.1, incluídas em `frontend/fonts/`.

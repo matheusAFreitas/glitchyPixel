@@ -1,0 +1,344 @@
+"use strict";
+/* glitchyPixel: motor de efeitos.
+   Funções puras sobre Uint8ClampedArray RGBA, sem tocar na tela.
+
+   `s` é a escala em relação à pré-visualização (1 na tela, maior na exportação).
+   Todo valor em px é multiplicado por ela, e todo sorteio usa coordenadas da
+   pré-visualização, para o arquivo final sair igual ao que aparece na tela.
+
+   Ordem das etapas: cor > pixel sorting > datamosh > blocos > sincronia >
+   arrasto > VHS > entrelaçado. Para criar um efeito novo: escreva a função,
+   chame-a em run(), ponha os valores padrão em BASE e os controles em app.js. */
+const Engine = (() => {
+  const LUTN = 1024;
+  const clamp01 = v => (v < 0 ? 0 : v > 1 ? 1 : v);
+
+  /* ---------- sorteios reprodutíveis ---------- */
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function hash2(x, y, s) {
+    let n = Math.imul(x | 0, 0x27d4eb2d) ^ Math.imul(y | 0, 0x165667b1) ^ Math.imul(s | 0, 0x9e3779b1);
+    n = Math.imul(n ^ (n >>> 15), 0x85ebca6b);
+    n = Math.imul(n ^ (n >>> 13), 0xc2b2ae35);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+  }
+  function vnoise(x, y, seed) {
+    const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
+    const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+    const a = hash2(xi, yi, seed), b = hash2(xi + 1, yi, seed), c = hash2(xi, yi + 1, seed), d = hash2(xi + 1, yi + 1, seed);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  }
+
+  /* ---------- estado padrão ---------- */
+  const BASE = {
+    exposure: 0, contrast: 0, noise: 0, grain: 1, levels: 33, mix: 100, noiseColor: false,
+    src: "luma", interp: "linear",
+    curves: { r: [[0, 0], [1, 1]], g: [[0, 0], [1, 1]], b: [[0, 0], [1, 1]] },
+    sortOn: false, sortDir: "down", sortLo: 25, sortHi: 80, sortMax: 300,
+    moshOn: false, moshAmt: 60, moshBlock: 16, moshTurb: 6,
+    blocksOn: false, blocksDensity: 8, blocksSize: 24, blocksShift: 120,
+    syncOn: false, lineProb: 10, lineShift: 60, lineBand: 4, chan: 0,
+    smearOn: false, smearDir: "down", smearDensity: 50, smearStart: 55, smearJitter: 30, smearLen: 100, smearBand: 2,
+    vhsOn: false, vhsBleed: 8, vhsTrackPos: 82, vhsTrackH: 8, vhsTrackShift: 40, vhsDrop: 12,
+    interOn: false, interLine: 1, interShift: 6, interDark: 35,
+    seed: 1977
+  };
+
+  /* ---------- curvas ---------- */
+  function buildLut(pts, interp) {
+    const p = pts.slice().sort((a, b) => a[0] - b[0]), n = p.length, out = new Float32Array(LUTN);
+    let m = null;
+    if (interp === "smooth" && n > 1) {
+      m = new Array(n);
+      for (let i = 0; i < n; i++) {
+        const a = p[Math.max(0, i - 1)], b = p[Math.min(n - 1, i + 1)];
+        m[i] = (b[1] - a[1]) / ((b[0] - a[0]) || 1e-6);
+      }
+    }
+    let k = 0;
+    for (let i = 0; i < LUTN; i++) {
+      const x = i / (LUTN - 1);
+      while (k < n - 1 && x >= p[k + 1][0]) k++;
+      let y;
+      if (x <= p[0][0]) y = p[0][1];
+      else if (k >= n - 1) y = p[n - 1][1];
+      else {
+        const a = p[k], b = p[k + 1], dx = (b[0] - a[0]) || 1e-6, t = (x - a[0]) / dx;
+        if (interp === "step") y = a[1];
+        else if (m) {
+          const t2 = t * t, t3 = t2 * t;
+          y = (2 * t3 - 3 * t2 + 1) * a[1] + (t3 - 2 * t2 + t) * dx * m[k] + (-2 * t3 + 3 * t2) * b[1] + (t3 - t2) * dx * m[k + 1];
+        } else y = a[1] + (b[1] - a[1]) * t;
+      }
+      out[i] = clamp01(y);
+    }
+    return out;
+  }
+  function lutsFor(P) {
+    const f = { r: buildLut(P.curves.r, P.interp), g: buildLut(P.curves.g, P.interp), b: buildLut(P.curves.b, P.interp) };
+    const u = {};
+    for (const c of "rgb") {
+      u[c] = new Uint8Array(LUTN);
+      for (let i = 0; i < LUTN; i++) u[c][i] = Math.round(f[c][i] * 255);
+    }
+    return { f, u };
+  }
+
+  /* ---------- 1. cor: exposição, contraste, ruído, curvas ---------- */
+  function colorStage(src, dst, w, h, s, P, L, hist) {
+    const pre = new Float32Array(256), gain = Math.pow(2, P.exposure), con = Math.pow(2, P.contrast / 50);
+    for (let v = 0; v < 256; v++) pre[v] = clamp01(((v / 255) * gain - 0.5) * con + 0.5);
+    const amt = (P.noise / 100) * 0.7, cell = Math.max(1, P.grain * s), N = LUTN - 1;
+    const lv = P.levels >= 33 ? 0 : P.levels - 1, mix = P.mix / 100, luma = P.src === "luma";
+    const colorNoise = P.noiseColor, seed = P.seed | 0, lr = L.r, lg = L.g, lb = L.b;
+    for (let y = 0; y < h; y++) {
+      const cy = (y / cell) | 0;
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        const r = pre[src[i]], g = pre[src[i + 1]], b = pre[src[i + 2]];
+        const Y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        if (hist) hist[(Y * 255) | 0]++;
+        let n1 = 0, n2 = 0, n3 = 0;
+        if (amt > 0) {
+          const cx = (x / cell) | 0;
+          n1 = (hash2(cx, cy, seed) - 0.5) * amt;
+          if (colorNoise) { n2 = (hash2(cx, cy, seed + 101) - 0.5) * amt; n3 = (hash2(cx, cy, seed + 202) - 0.5) * amt; }
+          else n2 = n3 = n1;
+        }
+        let a, bb, cc;
+        if (luma) { a = Y + n1; bb = Y + n2; cc = Y + n3; } else { a = r + n1; bb = g + n2; cc = b + n3; }
+        a = clamp01(a); bb = clamp01(bb); cc = clamp01(cc);
+        if (lv) { a = Math.round(a * lv) / lv; bb = Math.round(bb * lv) / lv; cc = Math.round(cc * lv) / lv; }
+        let ro = lr[(a * N + 0.5) | 0], go = lg[(bb * N + 0.5) | 0], bo = lb[(cc * N + 0.5) | 0];
+        if (mix < 1) { ro = src[i] + (ro - src[i]) * mix; go = src[i + 1] + (go - src[i + 1]) * mix; bo = src[i + 2] + (bo - src[i + 2]) * mix; }
+        dst[i] = ro; dst[i + 1] = go; dst[i + 2] = bo; dst[i + 3] = 255;
+      }
+    }
+  }
+
+  /* ---------- 2. pixel sorting: ordena por brilho os trechos dentro da faixa ---------- */
+  function sortStage(D, w, h, s, P) {
+    const vertical = P.sortDir === "down" || P.sortDir === "up", desc = P.sortDir === "up" || P.sortDir === "left";
+    const nLines = vertical ? w : h, len = vertical ? h : w, stride = vertical ? w * 4 : 4;
+    const lo = (Math.min(P.sortLo, P.sortHi) / 100) * 255, hi = (Math.max(P.sortLo, P.sortHi) / 100) * 255;
+    const maxLen = Math.min(60000, Math.max(2, Math.round(P.sortMax * s)));
+    const keys = new Uint32Array(len), tmp = new Uint8ClampedArray(len * 4);
+    for (let i = 0; i < nLines; i++) {
+      const base = vertical ? i * 4 : i * w * 4;
+      let j = 0;
+      while (j < len) {
+        let o = base + j * stride;
+        let Y = 0.2126 * D[o] + 0.7152 * D[o + 1] + 0.0722 * D[o + 2];
+        if (Y < lo || Y > hi) { j++; continue; }
+        const start = j; let n = 0;
+        while (j < len && n < maxLen) {
+          o = base + j * stride;
+          Y = 0.2126 * D[o] + 0.7152 * D[o + 1] + 0.0722 * D[o + 2];
+          if (Y < lo || Y > hi) break;
+          keys[n] = ((Y * 4) | 0) * 65536 + n;
+          tmp[n * 4] = D[o]; tmp[n * 4 + 1] = D[o + 1]; tmp[n * 4 + 2] = D[o + 2];
+          n++; j++;
+        }
+        if (n > 1) {
+          const sub = keys.subarray(0, n); sub.sort();
+          for (let k = 0; k < n; k++) {
+            const q = (sub[desc ? n - 1 - k : k] & 0xffff) * 4, oo = base + (start + k) * stride;
+            D[oo] = tmp[q]; D[oo + 1] = tmp[q + 1]; D[oo + 2] = tmp[q + 2];
+          }
+        }
+      }
+    }
+  }
+
+  /* ---------- 3. datamosh: blocos arrastados por um campo de vetores ---------- */
+  function moshStage(S, D, w, h, s, P) {
+    const bs = Math.max(2, Math.round(P.moshBlock * s)), turb = Math.max(1, P.moshTurb), amt = P.moshAmt * s, seed = (P.seed | 0) + 555;
+    for (let by = 0; by * bs < h; by++) {
+      for (let bx = 0; bx * bs < w; bx++) {
+        const n1 = vnoise(bx / turb, by / turb, seed), n2 = vnoise(bx / turb + 31.7, by / turb + 11.3, seed + 9);
+        const m = Math.max(0, n2 - 0.3) / 0.7, ang = n1 * Math.PI * 4;
+        const vx = Math.round(Math.cos(ang) * m * amt), vy = Math.round(Math.sin(ang) * m * amt);
+        const x1 = Math.min(w, (bx + 1) * bs), y1 = Math.min(h, (by + 1) * bs);
+        for (let y = by * bs; y < y1; y++) {
+          const sy = Math.min(h - 1, Math.max(0, y + vy));
+          for (let x = bx * bs; x < x1; x++) {
+            const sx = Math.min(w - 1, Math.max(0, x + vx)), o = (y * w + x) * 4, q = (sy * w + sx) * 4;
+            D[o] = S[q]; D[o + 1] = S[q + 1]; D[o + 2] = S[q + 2]; D[o + 3] = 255;
+          }
+        }
+      }
+    }
+  }
+
+  /* ---------- 4. blocos corrompidos, como um JPEG quebrado ---------- */
+  function blocksStage(S, D, w, h, s, P) {
+    D.set(S);
+    const bs = Math.max(2, Math.round(P.blocksSize * s)), dens = P.blocksDensity / 100, shift = P.blocksShift * s, seed = (P.seed | 0) + 777;
+    for (let cy = 0; cy * bs < h; cy++) {
+      for (let cx = 0; cx * bs < w; cx++) {
+        if (hash2(cx, cy, seed) >= dens) continue;
+        const run = 1 + Math.floor(hash2(cx, cy, seed + 1) * 4), mode = hash2(cx, cy, seed + 2);
+        const x0 = cx * bs, y0 = cy * bs, x1 = Math.min(w, x0 + bs * run), y1 = Math.min(h, y0 + bs);
+        if (mode < 0.5) {                       // cópia de outro lugar da imagem
+          const dx = Math.round((hash2(cx, cy, seed + 3) - 0.5) * 2 * shift), dy = Math.round((hash2(cx, cy, seed + 4) - 0.5) * bs);
+          for (let y = y0; y < y1; y++) {
+            const sy = Math.min(h - 1, Math.max(0, y + dy));
+            for (let x = x0; x < x1; x++) {
+              let sx = (x + dx) % w; if (sx < 0) sx += w;
+              const o = (y * w + x) * 4, q = (sy * w + sx) * 4;
+              D[o] = S[q]; D[o + 1] = S[q + 1]; D[o + 2] = S[q + 2];
+            }
+          }
+        } else if (mode < 0.72) {               // primeira coluna esticada
+          for (let y = y0; y < y1; y++) {
+            const q = (y * w + x0) * 4, r = S[q], g = S[q + 1], b = S[q + 2];
+            for (let x = x0; x < x1; x++) { const o = (y * w + x) * 4; D[o] = r; D[o + 1] = g; D[o + 2] = b; }
+          }
+        } else if (mode < 0.88) {               // canais trocados
+          for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+            const o = (y * w + x) * 4; D[o] = S[o + 1]; D[o + 1] = S[o + 2]; D[o + 2] = S[o];
+          }
+        } else {                                // bloco chapado
+          const q = (y0 * w + x0) * 4, r = S[q], g = S[q + 1], b = S[q + 2];
+          for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+            const o = (y * w + x) * 4; D[o] = r; D[o + 1] = g; D[o + 2] = b;
+          }
+        }
+      }
+    }
+  }
+
+  /* ---------- 5. sincronia: faixas de linhas deslocadas, R e B desalinhados ---------- */
+  function syncStage(S, D, w, h, s, P) {
+    const rng = mulberry32((P.seed | 0) + 7919), hp = Math.ceil(h / s) + 1, shifts = new Int32Array(hp);
+    const prob = P.lineShift > 0 ? P.lineProb / 100 : 0;
+    for (let y = 0; y < hp;) {
+      const bh = 1 + Math.floor(rng() * P.lineBand), hit = rng() < prob, amount = rng() * 2 - 1;
+      const sh = hit ? Math.round(amount * P.lineShift * s) : 0;
+      for (let k = 0; k < bh && y < hp; k++, y++) shifts[y] = sh;
+    }
+    const d = Math.round(P.chan * s);
+    for (let y = 0; y < h; y++) {
+      const sh = shifts[Math.min(hp - 1, (y / s) | 0)], row = y * w;
+      for (let x = 0; x < w; x++) {
+        let xs = (x - sh) % w; if (xs < 0) xs += w;
+        const xr = xs - d < 0 ? 0 : xs - d, xb = xs + d >= w ? w - 1 : xs + d, o = (row + x) * 4;
+        D[o] = S[(row + xr) * 4]; D[o + 1] = S[(row + xs) * 4 + 1]; D[o + 2] = S[(row + xb) * 4 + 2]; D[o + 3] = 255;
+      }
+    }
+  }
+
+  /* ---------- 6. arrasto: cada coluna repete um pixel até o fim ---------- */
+  function smearStage(D, w, h, s, P) {
+    const vertical = P.smearDir === "down" || P.smearDir === "up", rev = P.smearDir === "up" || P.smearDir === "left";
+    const nLines = vertical ? w : h, len = vertical ? h : w, dens = P.smearDensity / 100, seed = (P.seed | 0) + 31337;
+    const idx = vertical ? (i, j) => ((rev ? len - 1 - j : j) * w + i) * 4 : (i, j) => (i * w + (rev ? len - 1 - j : j)) * 4;
+    for (let i = 0; i < nLines; i++) {
+      const band = Math.floor(i / s / P.smearBand);
+      if (hash2(band, 1, seed) >= dens) continue;
+      const start = Math.floor(clamp01(P.smearStart / 100 + ((hash2(band, 2, seed) - 0.5) * P.smearJitter) / 100) * (len - 1));
+      const end = Math.min(len, start + 1 + Math.floor((P.smearLen / 100) * len));
+      const a = idx(i, start), r = D[a], g = D[a + 1], b = D[a + 2];
+      for (let j = start + 1; j < end; j++) { const o = idx(i, j); D[o] = r; D[o + 1] = g; D[o + 2] = b; }
+    }
+  }
+
+  /* ---------- 7. VHS: cor escorrendo, faixa de tracking, falhas na fita ---------- */
+  function vhsStage(D, w, h, s, P) {
+    const seed = (P.seed | 0) + 4242;
+    const rad = P.vhsBleed * s;
+    if (rad > 0) {
+      const k = 1 / (1 + rad);
+      for (let y = 0; y < h; y++) {
+        let cb = 0, cr = 0;
+        for (let x = 0; x < w; x++) {
+          const o = (y * w + x) * 4, R = D[o], G = D[o + 1], B = D[o + 2];
+          const Y = 0.299 * R + 0.587 * G + 0.114 * B;
+          if (x === 0) { cb = B - Y; cr = R - Y; } else { cb += (B - Y - cb) * k; cr += (R - Y - cr) * k; }
+          const r2 = Y + cr, b2 = Y + cb;
+          D[o] = r2; D[o + 2] = b2; D[o + 1] = (Y - 0.299 * r2 - 0.114 * b2) / 0.587;
+        }
+      }
+    }
+    if (P.vhsTrackH > 0) {
+      const y0 = Math.floor((P.vhsTrackPos / 100) * h), bh = Math.max(1, Math.floor((P.vhsTrackH / 100) * h)), row = new Uint8ClampedArray(w * 4);
+      for (let y = y0; y < Math.min(h, y0 + bh); y++) {
+        const yp = Math.floor(y / s), env = Math.sin(((y - y0) / bh) * Math.PI);
+        const sh = Math.round((Math.sin(yp * 0.35) + (hash2(yp, 7, seed) - 0.5) * 2.5) * P.vhsTrackShift * s * env);
+        row.set(D.subarray(y * w * 4, (y + 1) * w * 4));
+        for (let x = 0; x < w; x++) {
+          let xs = (x - sh) % w; if (xs < 0) xs += w;
+          const o = (y * w + x) * 4, q = xs * 4, c = (x / s / 3) | 0;
+          const n = hash2(c, yp, seed + 1) > 1 - 0.35 * env ? 90 + 165 * hash2(c, yp, seed + 2) : 0;
+          D[o] = row[q] + n; D[o + 1] = row[q + 1] + n; D[o + 2] = row[q + 2] + n;
+        }
+      }
+    }
+    const drops = P.vhsDrop | 0;
+    if (drops > 0) {
+      const rng = mulberry32(seed + 3), th = Math.max(1, Math.round(s));
+      for (let k = 0; k < drops; k++) {
+        const y = Math.floor(rng() * h), x = Math.floor(rng() * w), L = Math.max(2, Math.round((15 + rng() * 110) * s));
+        for (let t = 0; t < th && y + t < h; t++) {
+          for (let i = 0; i < L && x + i < w; i++) {
+            const a = (1 - i / L) * (1 - i / L), o = ((y + t) * w + x + i) * 4;
+            D[o] += (255 - D[o]) * a; D[o + 1] += (255 - D[o + 1]) * a; D[o + 2] += (255 - D[o + 2]) * a;
+          }
+        }
+      }
+    }
+  }
+
+  /* ---------- 8. entrelaçado: um campo deslocado e escurecido ---------- */
+  function interlaceStage(D, w, h, s, P) {
+    const t = Math.max(1, Math.round(P.interLine * s)), sh = Math.round(P.interShift * s), dark = 1 - P.interDark / 100;
+    const row = new Uint8ClampedArray(w * 4);
+    for (let y = 0; y < h; y++) {
+      if ((Math.floor(y / t) & 1) === 0) continue;
+      const base = y * w * 4;
+      if (sh) {
+        row.set(D.subarray(base, base + w * 4));
+        for (let x = 0; x < w; x++) {
+          const xs = Math.min(w - 1, Math.max(0, x - sh)), o = base + x * 4, q = xs * 4;
+          D[o] = row[q]; D[o + 1] = row[q + 1]; D[o + 2] = row[q + 2];
+        }
+      }
+      if (dark < 1) for (let x = 0; x < w; x++) { const o = base + x * 4; D[o] *= dark; D[o + 1] *= dark; D[o + 2] *= dark; }
+    }
+  }
+
+  /* ---------- pipeline completo ----------
+     opt.hist: Uint32Array(256) para o histograma do editor de curvas.
+     opt.inPlace: usa o próprio `src` como rascunho (poupa memória na exportação).
+     opt.bufA / opt.bufB: rascunhos reaproveitados entre quadros da pré-visualização.
+     Devolve o array com o resultado, que pode ser `src`, bufA ou bufB. */
+  function run(src, w, h, s, P, L, opt = {}) {
+    const n = w * h * 4, fit = b => (b && b.length === n ? b : null);
+    let cur = opt.inPlace ? src : fit(opt.bufA) || new Uint8ClampedArray(n);
+    let alt = opt.inPlace ? fit(opt.bufA) : fit(opt.bufB);
+    colorStage(src, cur, w, h, s, P, L, opt.hist || null);
+    const through = stage => {
+      if (!alt) alt = new Uint8ClampedArray(n);
+      stage(cur, alt, w, h, s, P);
+      const t = cur; cur = alt; alt = t;
+    };
+    if (P.sortOn) sortStage(cur, w, h, s, P);
+    if (P.moshOn && P.moshAmt > 0) through(moshStage);
+    if (P.blocksOn && P.blocksDensity > 0) through(blocksStage);
+    if (P.syncOn && ((P.lineProb > 0 && P.lineShift > 0) || P.chan > 0)) through(syncStage);
+    if (P.smearOn && P.smearDensity > 0) smearStage(cur, w, h, s, P);
+    if (P.vhsOn) vhsStage(cur, w, h, s, P);
+    if (P.interOn) interlaceStage(cur, w, h, s, P);
+    return cur;
+  }
+
+  return { LUTN, BASE, clamp01, mulberry32, hash2, buildLut, lutsFor, run };
+})();
+
+if (typeof module !== "undefined") module.exports = Engine;

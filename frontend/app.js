@@ -1,0 +1,366 @@
+"use strict";
+/* glitchyPixel: interface. Liga os controles ao estado S e chama o Engine.
+   window.go só existe dentro do app (funções de app.go); aberto direto
+   no navegador, o app guarda predefinições no localStorage e baixa o PNG. */
+(() => {
+  const E = Engine, $ = id => document.getElementById(id);
+  const PREVIEW_LONG = 1200;   // lado maior da pré-visualização; os px dos controles valem nesta escala
+  const native = window.go ? window.go.main.App : null;
+  const clone = o => JSON.parse(JSON.stringify(o));
+  const el = (tag, cls) => { const n = document.createElement(tag); if (cls) n.className = cls; return n; };
+
+  let S = clone(E.BASE);
+  let active = "b:Térmico";      // predefinição marcada: "b:" de fábrica, "u:" do usuário, "" nenhuma
+  let userPresets = [];          // [{name, state}]
+  let ch = "r";
+  let L = E.lutsFor(S);
+
+  /* ---------- fonte e pré-visualização ---------- */
+  const view = $("view"), vctx = view.getContext("2d");
+  const hist = new Uint32Array(256);
+  let source = null, prev = null, bufA = null, bufB = null, showOriginal = false, dirty = true;
+
+  function setSource(elm, w, h, name) {
+    source = { el: elm, w, h, name };
+    const k = Math.min(1, PREVIEW_LONG / Math.max(w, h)), pw = Math.max(1, Math.round(w * k)), ph = Math.max(1, Math.round(h * k));
+    const t = el("canvas"); t.width = pw; t.height = ph;
+    const x = t.getContext("2d", { willReadFrequently: true }); x.drawImage(elm, 0, 0, pw, ph);
+    prev = x.getImageData(0, 0, pw, ph);
+    bufA = new Uint8ClampedArray(pw * ph * 4); bufB = new Uint8ClampedArray(pw * ph * 4);
+    view.width = pw; view.height = ph; dirty = true;
+  }
+  function render() {
+    if (!prev) return;
+    const w = prev.width, h = prev.height;
+    hist.fill(0);
+    const out = E.run(prev.data, w, h, 1, S, L.u, { hist, bufA, bufB });
+    vctx.putImageData(showOriginal ? prev : new ImageData(out, w, h), 0, 0);
+    drawCurve();
+  }
+  function loop() { if (dirty) { dirty = false; render(); } requestAnimationFrame(loop); }
+  function touch(curvesChanged) { if (curvesChanged) L = E.lutsFor(S); dirty = true; }
+
+  /* ---------- editor de curva ---------- */
+  const cv = $("curve"), cctx = cv.getContext("2d"), strip = $("strip"), sctx = strip.getContext("2d");
+  const PAD = 12, COL = { r: "#ff5d5d", g: "#58e07f", b: "#6b93ff" };
+  let drag = null;
+  function sizeCanvas(c) {
+    const d = window.devicePixelRatio || 1, r = c.getBoundingClientRect();
+    const w = Math.max(1, Math.round(r.width * d)), h = Math.max(1, Math.round(r.height * d));
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    return d;
+  }
+  function drawCurve() {
+    const d = sizeCanvas(cv), W = cv.width / d, H = cv.height / d, x = cctx;
+    x.setTransform(d, 0, 0, d, 0, 0); x.clearRect(0, 0, W, H);
+    const iw = W - 2 * PAD, ih = H - 2 * PAD, X = v => PAD + v * iw, Y = v => H - PAD - v * ih;
+    let mx = 1; for (let i = 1; i < 255; i++) if (hist[i] > mx) mx = hist[i];
+    x.fillStyle = "#26272e"; x.beginPath(); x.moveTo(X(0), Y(0));
+    for (let i = 0; i < 256; i++) x.lineTo(X(i / 255), Y(Math.min(1, Math.sqrt(hist[i] / mx)) * 0.92));
+    x.lineTo(X(1), Y(0)); x.fill();
+    x.strokeStyle = "#31333c"; x.lineWidth = 1; x.beginPath();
+    for (let k = 0; k <= 4; k++) { x.moveTo(X(k / 4) + 0.5, Y(0)); x.lineTo(X(k / 4) + 0.5, Y(1)); x.moveTo(X(0), Y(k / 4) + 0.5); x.lineTo(X(1), Y(k / 4) + 0.5); }
+    x.stroke();
+    x.setLineDash([3, 4]); x.beginPath(); x.moveTo(X(0), Y(0)); x.lineTo(X(1), Y(1)); x.stroke(); x.setLineDash([]);
+    for (const c of ["r", "g", "b"].filter(c => c !== ch).concat(ch)) {
+      const f = L.f[c]; x.strokeStyle = COL[c]; x.globalAlpha = c === ch ? 1 : 0.4; x.lineWidth = c === ch ? 2.25 : 1.25; x.lineJoin = "round";
+      x.beginPath();
+      for (let i = 0; i < E.LUTN; i += 2) { const px = X(i / (E.LUTN - 1)), py = Y(f[i]); i ? x.lineTo(px, py) : x.moveTo(px, py); }
+      x.lineTo(X(1), Y(f[E.LUTN - 1])); x.stroke();
+    }
+    x.globalAlpha = 1;
+    S.curves[ch].forEach((p, i) => {
+      x.beginPath(); x.arc(X(p[0]), Y(p[1]), 5, 0, 7);
+      x.fillStyle = i === drag ? COL[ch] : "#0d0d10"; x.fill(); x.lineWidth = 2; x.strokeStyle = COL[ch]; x.stroke();
+    });
+    sizeCanvas(strip);
+    const sw = strip.width, sh = strip.height, img = sctx.createImageData(sw, 1), u = L.u;
+    for (let i = 0; i < sw; i++) {
+      const k = Math.round((i / (sw - 1 || 1)) * (E.LUTN - 1));
+      img.data[i * 4] = u.r[k]; img.data[i * 4 + 1] = u.g[k]; img.data[i * 4 + 2] = u.b[k]; img.data[i * 4 + 3] = 255;
+    }
+    for (let y = 0; y < sh; y++) sctx.putImageData(img, 0, y);
+  }
+  function curvePos(e) {
+    const r = cv.getBoundingClientRect();
+    return [E.clamp01((e.clientX - r.left - PAD) / (r.width - 2 * PAD)), E.clamp01(1 - (e.clientY - r.top - PAD) / (r.height - 2 * PAD)), r];
+  }
+  function nearest(e) {
+    const [x, y, r] = curvePos(e), pts = S.curves[ch]; let best = -1, bd = 14;
+    pts.forEach((p, i) => { const d = Math.hypot((p[0] - x) * (r.width - 2 * PAD), (p[1] - y) * (r.height - 2 * PAD)); if (d < bd) { bd = d; best = i; } });
+    return best;
+  }
+  cv.addEventListener("pointerdown", e => {
+    const pts = S.curves[ch]; let i = nearest(e);
+    if (i < 0) { const [x, y] = curvePos(e); pts.push([x, y]); pts.sort((a, b) => a[0] - b[0]); i = pts.findIndex(p => p[0] === x && p[1] === y); edited(); }
+    drag = i; cv.setPointerCapture(e.pointerId); touch(true);
+  });
+  cv.addEventListener("pointermove", e => {
+    if (drag === null) return;
+    const pts = S.curves[ch], [x, y] = curvePos(e);
+    const lo = drag > 0 ? pts[drag - 1][0] + 0.002 : 0, hi = drag < pts.length - 1 ? pts[drag + 1][0] - 0.002 : 1;
+    pts[drag] = [Math.min(hi, Math.max(lo, x)), y]; edited(); touch(true);
+  });
+  const endDrag = () => { if (drag !== null) { drag = null; dirty = true; } };
+  cv.addEventListener("pointerup", endDrag); cv.addEventListener("pointercancel", endDrag);
+  cv.addEventListener("dblclick", e => { const i = nearest(e), pts = S.curves[ch]; if (i >= 0 && pts.length > 2) { pts.splice(i, 1); edited(); touch(true); } });
+  window.addEventListener("resize", () => { dirty = true; });
+
+  document.querySelectorAll(".tab").forEach(t => t.addEventListener("click", () => {
+    ch = t.dataset.ch; document.querySelectorAll(".tab").forEach(o => o.setAttribute("aria-pressed", o === t)); dirty = true;
+  }));
+  function randCurve() {
+    const n = 3 + Math.floor(Math.random() * 4), xs = [];
+    for (let i = 0; i < n; i++) xs.push(0.06 + Math.random() * 0.88);
+    xs.sort((a, b) => a - b);
+    const yv = () => (Math.random() < 0.72 ? (Math.random() < 0.5 ? 0 : 1) : Math.random());
+    return [[0, Math.random() < 0.8 ? 0 : 1], ...xs.map(x => [x, yv()]), [1, yv()]];
+  }
+  $("btnRandCurves").addEventListener("click", () => { S.curves = { r: randCurve(), g: randCurve(), b: randCurve() }; edited(); touch(true); });
+  $("btnFlip").addEventListener("click", () => { S.curves[ch] = S.curves[ch].map(p => [p[0], 1 - p[1]]); edited(); touch(true); });
+  $("btnLine").addEventListener("click", () => { S.curves[ch] = [[0, 0], [1, 1]]; edited(); touch(true); });
+  for (const id of ["src", "interp"]) $(id).addEventListener("change", e => { S[id] = e.target.value; edited(); touch(true); });
+
+  /* ---------- seções de efeito ----------
+     Cada seção: título, chave do liga/desliga (toggle) e lista de controles.
+     Controle sem `t` é um slider. Para um efeito novo, acrescente uma seção aqui. */
+  const pct = v => v + "%", px = v => v + " px", plain = v => String(v);
+  const DIRS = [["down", "Para baixo"], ["up", "Para cima"], ["right", "Para a direita"], ["left", "Para a esquerda"]];
+  const SECTIONS = [
+    { id: "pre", title: "Antes da curva", controls: [
+      { k: "exposure", label: "Exposição", min: -2, max: 2, step: 0.05, fmt: v => (v > 0 ? "+" : "") + (+v).toFixed(2) + " EV" },
+      { k: "contrast", label: "Contraste", min: -100, max: 100, fmt: v => (v > 0 ? "+" : "") + v },
+      { k: "noise", label: "Ruído", min: 0, max: 100, fmt: pct },
+      { k: "grain", label: "Tamanho do grão", min: 1, max: 8, fmt: px },
+      { k: "noiseColor", t: "check", label: "Ruído colorido (um sorteio por canal)" },
+      { k: "levels", label: "Faixas de brilho", min: 2, max: 33, fmt: v => (v >= 33 ? "contínuo" : v) },
+      { k: "mix", label: "Mistura com o original", min: 0, max: 100, fmt: pct }] },
+    { id: "sort", title: "Pixel sorting", toggle: "sortOn", controls: [
+      { k: "sortDir", t: "select", label: "Direção", options: DIRS },
+      { k: "sortLo", label: "Brilho mínimo do trecho", min: 0, max: 100, fmt: pct },
+      { k: "sortHi", label: "Brilho máximo do trecho", min: 0, max: 100, fmt: pct },
+      { k: "sortMax", label: "Comprimento máximo", min: 10, max: 1200, fmt: px }] },
+    { id: "mosh", title: "Datamosh", toggle: "moshOn", controls: [
+      { k: "moshAmt", label: "Força", min: 0, max: 300, fmt: px },
+      { k: "moshBlock", label: "Tamanho do bloco", min: 4, max: 64, fmt: px },
+      { k: "moshTurb", label: "Tamanho das manchas", min: 1, max: 20, fmt: v => v + " blocos" }] },
+    { id: "blocks", title: "Blocos corrompidos", toggle: "blocksOn", controls: [
+      { k: "blocksDensity", label: "Blocos afetados", min: 0, max: 60, fmt: pct },
+      { k: "blocksSize", label: "Tamanho do bloco", min: 4, max: 128, fmt: px },
+      { k: "blocksShift", label: "Deslocamento máximo", min: 0, max: 400, fmt: px }] },
+    { id: "sync", title: "Sinal fora de sincronia", toggle: "syncOn", controls: [
+      { k: "lineProb", label: "Linhas afetadas", min: 0, max: 100, fmt: pct },
+      { k: "lineShift", label: "Deslocamento máximo", min: 0, max: 400, fmt: px },
+      { k: "lineBand", label: "Altura das faixas", min: 1, max: 80, fmt: px },
+      { k: "chan", label: "Desalinhar R e B", min: 0, max: 40, fmt: px }] },
+    { id: "smear", title: "Arrasto de pixels", toggle: "smearOn", controls: [
+      { k: "smearDir", t: "select", label: "Direção", options: DIRS },
+      { k: "smearDensity", label: "Colunas afetadas", min: 0, max: 100, fmt: pct },
+      { k: "smearStart", label: "Onde começa", min: 0, max: 100, fmt: pct },
+      { k: "smearJitter", label: "Irregularidade do início", min: 0, max: 100, fmt: pct },
+      { k: "smearLen", label: "Comprimento", min: 5, max: 100, fmt: pct },
+      { k: "smearBand", label: "Largura de cada risco", min: 1, max: 40, fmt: px }] },
+    { id: "vhs", title: "Fita VHS", toggle: "vhsOn", controls: [
+      { k: "vhsBleed", label: "Cor escorrendo", min: 0, max: 60, fmt: px },
+      { k: "vhsTrackPos", label: "Posição da faixa de tracking", min: 0, max: 100, fmt: pct },
+      { k: "vhsTrackH", label: "Altura da faixa", min: 0, max: 30, fmt: pct },
+      { k: "vhsTrackShift", label: "Tremor da faixa", min: 0, max: 200, fmt: px },
+      { k: "vhsDrop", label: "Falhas na fita", min: 0, max: 200, fmt: plain }] },
+    { id: "inter", title: "Entrelaçado", toggle: "interOn", controls: [
+      { k: "interLine", label: "Espessura das linhas", min: 1, max: 6, fmt: px },
+      { k: "interShift", label: "Deslocamento dos campos", min: 0, max: 60, fmt: px },
+      { k: "interDark", label: "Escurecer linhas", min: 0, max: 100, fmt: pct }] }
+  ];
+  const SYNC = [];   // funções que copiam S para cada controle
+
+  function buildControl(c, host) {
+    if (c.t === "check") {
+      const lab = el("label", "check"), inp = el("input"), sp = el("span");
+      inp.type = "checkbox"; inp.id = c.k; lab.htmlFor = c.k; sp.textContent = c.label; lab.append(inp, sp); host.append(lab);
+      inp.addEventListener("change", () => { S[c.k] = inp.checked; edited(); touch(false); });
+      SYNC.push(() => { inp.checked = !!S[c.k]; });
+    } else if (c.t === "select") {
+      const f = el("div", "field"), lab = el("label"), sel = el("select");
+      lab.htmlFor = c.k; lab.textContent = c.label; sel.id = c.k;
+      for (const [v, t] of c.options) { const o = el("option"); o.value = v; o.textContent = t; sel.append(o); }
+      f.append(lab, sel); host.append(f);
+      sel.addEventListener("change", () => { S[c.k] = sel.value; edited(); touch(false); });
+      SYNC.push(() => { sel.value = S[c.k]; });
+    } else {
+      const d = el("div", "sl"), lab = el("label"), out = el("output"), inp = el("input");
+      lab.htmlFor = c.k; lab.textContent = c.label; out.htmlFor = c.k; out.id = c.k + "-out";
+      inp.type = "range"; inp.id = c.k; inp.min = c.min; inp.max = c.max; inp.step = c.step || 1;
+      d.append(lab, out, inp); host.append(d);
+      inp.addEventListener("input", () => { S[c.k] = +inp.value; out.textContent = c.fmt(S[c.k]); edited(); touch(false); });
+      SYNC.push(() => { inp.value = S[c.k]; out.textContent = c.fmt(S[c.k]); });
+    }
+  }
+  const secHost = $("sections");
+  for (const sec of SECTIONS) {
+    if (!sec.toggle) {
+      const d = el("div", "sec"), h = el("h2"); h.textContent = sec.title; d.append(h);
+      sec.controls.forEach(c => buildControl(c, d)); secHost.append(d);
+      continue;
+    }
+    const d = el("details", "sec fx"), sm = el("summary"), sw = el("label", "sw"), inp = el("input"), sp = el("span"), body = el("div", "body");
+    d.id = "sec-" + sec.id; inp.type = "checkbox"; inp.id = sec.toggle; sp.textContent = sec.title;
+    sw.append(inp, sp); sm.append(sw); d.append(sm, body);
+    sec.controls.forEach(c => buildControl(c, body)); secHost.append(d);
+    inp.addEventListener("change", () => { S[sec.toggle] = inp.checked; d.classList.toggle("on", inp.checked); if (inp.checked) d.open = true; edited(); touch(false); });
+    SYNC.push(() => { inp.checked = !!S[sec.toggle]; d.classList.toggle("on", inp.checked); d.open = inp.checked; });
+  }
+  $("seed").addEventListener("input", e => { S.seed = Math.max(0, Math.min(999999, Math.floor(+e.target.value || 0))); edited(); touch(false); });
+  $("btnSeed").addEventListener("click", () => { S.seed = Math.floor(Math.random() * 1e6); $("seed").value = S.seed; edited(); touch(false); });
+
+  function syncControls() {
+    SYNC.forEach(f => f());
+    $("src").value = S.src; $("interp").value = S.interp; $("seed").value = S.seed;
+    renderPresets();
+  }
+
+  /* ---------- predefinições ---------- */
+  const presetHost = $("presets"), info = $("info");
+  const Store = native
+    ? { load: () => native.LoadPresets(), save: list => native.SavePresets(list) }
+    : { load: async () => { try { return JSON.parse(localStorage.getItem("glitchypixel.presets") || "[]"); } catch (_) { return []; } },
+        save: async list => { try { localStorage.setItem("glitchypixel.presets", JSON.stringify(list)); } catch (_) { /* sem armazenamento */ } } };
+
+  function renderPresets() {
+    presetHost.textContent = "";
+    const add = (name, key, user) => {
+      const chip = el("span", "chip" + (user ? " user" : "")), b = el("button");
+      chip.dataset.on = String(active === key); b.type = "button"; b.textContent = name;
+      b.addEventListener("click", () => applyPreset(key));
+      chip.append(b);
+      if (user) {
+        const d = el("button", "del"); d.type = "button"; d.textContent = "×"; d.setAttribute("aria-label", "Apagar " + name);
+        d.addEventListener("click", () => {
+          if (d.dataset.armed) { deletePreset(name); return; }
+          d.dataset.armed = "1"; d.textContent = "apagar?";
+          setTimeout(() => { if (d.isConnected) { delete d.dataset.armed; d.textContent = "×"; } }, 2500);
+        });
+        chip.append(d);
+      }
+      presetHost.append(chip);
+    };
+    Object.keys(BUILTIN_PRESETS).forEach(n => add(n, "b:" + n, false));
+    userPresets.forEach(p => add(p.name, "u:" + p.name, true));
+  }
+  function edited() { if (active) { active = ""; renderPresets(); } }
+  function applyPreset(key) {
+    const name = key.slice(2);
+    if (key[0] === "b") { const seed = S.seed; S = Object.assign(clone(E.BASE), clone(BUILTIN_PRESETS[name])); S.seed = seed; }
+    else { const p = userPresets.find(q => q.name === name); if (!p) return; S = Object.assign(clone(E.BASE), clone(p.state)); }
+    active = key; syncControls(); touch(true);
+  }
+  async function savePreset() {
+    const name = $("presetName").value.trim();
+    if (!name) { info.textContent = "Dê um nome à predefinição antes de salvar."; $("presetName").focus(); return; }
+    const entry = { name, state: clone(S) }, i = userPresets.findIndex(p => p.name === name);
+    if (i >= 0) userPresets[i] = entry; else userPresets.push(entry);
+    await Store.save(userPresets);
+    active = "u:" + name; $("presetName").value = ""; renderPresets();
+    info.textContent = (i >= 0 ? "Predefinição atualizada: " : "Predefinição salva: ") + name;
+  }
+  async function deletePreset(name) {
+    userPresets = userPresets.filter(p => p.name !== name);
+    if (active === "u:" + name) active = "";
+    await Store.save(userPresets); renderPresets();
+    info.textContent = "Predefinição apagada: " + name;
+  }
+  $("btnSavePreset").addEventListener("click", savePreset);
+  $("presetName").addEventListener("keydown", e => { if (e.key === "Enter") savePreset(); });
+
+  /* ---------- abrir foto ---------- */
+  const stage = $("stage");
+  async function openFile(file) {
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { info.textContent = "Esse arquivo não abre aqui. Exporte a foto em PNG ou JPEG e tente de novo."; return; }
+    const img = new Image(), url = URL.createObjectURL(file);
+    try { img.src = url; await img.decode(); }
+    catch (_) { info.textContent = "Não consegui ler essa imagem. Exporte de novo em PNG ou JPEG."; URL.revokeObjectURL(url); return; }
+    setSource(img, img.naturalWidth, img.naturalHeight, file.name.replace(/\.[^.]+$/, ""));
+    info.textContent = `${file.name} · ${img.naturalWidth} × ${img.naturalHeight} px`;
+  }
+  async function pickPhoto() {
+    if (!native) { $("file").click(); return; }
+    try {
+      const f = await native.PickPhoto();
+      if (!f) return;
+      const res = await fetch("/api/photo");
+      if (!res.ok) throw new Error(await res.text());
+      await openFile(new File([await res.blob()], f.name, { type: f.type }));
+    } catch (err) { console.error(err); info.textContent = "Não consegui abrir o arquivo."; }
+  }
+  $("btnOpen").addEventListener("click", pickPhoto);
+  $("file").addEventListener("change", e => { openFile(e.target.files[0]); e.target.value = ""; });
+  stage.addEventListener("dragover", e => { e.preventDefault(); stage.classList.add("drop"); });
+  stage.addEventListener("dragleave", () => stage.classList.remove("drop"));
+  stage.addEventListener("drop", e => { e.preventDefault(); stage.classList.remove("drop"); openFile(e.dataTransfer.files[0]); });
+  window.addEventListener("dragover", e => e.preventDefault());
+  window.addEventListener("drop", e => e.preventDefault());
+
+  /* ---------- comparar com o original ---------- */
+  const bo = $("btnOriginal"), hold = v => { if (showOriginal !== v) { showOriginal = v; dirty = true; } };
+  bo.addEventListener("pointerdown", () => hold(true));
+  for (const ev of ["pointerup", "pointerleave", "pointercancel", "blur"]) bo.addEventListener(ev, () => hold(false));
+  bo.addEventListener("keydown", e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); hold(true); } });
+  bo.addEventListener("keyup", () => hold(false));
+
+  /* ---------- exportar em resolução total ---------- */
+  const busy = $("busy"), setBusy = t => { busy.textContent = t || ""; busy.classList.toggle("on", !!t); };
+  let exporting = false;
+  async function exportImage() {
+    if (!source || exporting) return;
+    const base = (source.name || "foto") + "-glitch";
+    let target = null;
+    if (native) {
+      try { target = await native.PickExport(base + ".png"); }
+      catch (err) { console.error(err); info.textContent = "Não consegui abrir a janela de salvar."; return; }
+      if (!target) { info.textContent = "Exportação cancelada."; return; }
+    }
+    exporting = true; $("btnExport").disabled = true;
+    setBusy(`Processando ${source.w} × ${source.h} px…`);
+    await new Promise(r => setTimeout(r, 60));
+    try {
+      const w = source.w, h = source.h, c = el("canvas"); c.width = w; c.height = h;
+      const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(source.el, 0, 0, w, h);
+      const id = x.getImageData(0, 0, w, h);
+      const out = E.run(id.data, w, h, w / prev.width, S, L.u, { inPlace: true });
+      if (out !== id.data) id.data.set(out);
+      x.putImageData(id, 0, 0);
+      const jpeg = !!target && target.type === "image/jpeg";
+      const blob = await new Promise((res, rej) => c.toBlob(b => (b ? res(b) : rej(new Error("encode"))), jpeg ? "image/jpeg" : "image/png", 0.95));
+      if (native) {
+        const res = await fetch("/api/export", { method: "POST", body: await blob.arrayBuffer() });
+        if (!res.ok) throw new Error(await res.text());
+        info.textContent = "Salvo: " + target.name;
+      } else { const a = el("a"); a.href = URL.createObjectURL(blob); a.download = base + ".png"; a.click(); info.textContent = `Salvo: ${base}.png`; }
+    } catch (err) {
+      console.error(err);
+      info.textContent = "A exportação falhou. Confira se dá para gravar nessa pasta; se a foto for muito grande, pode ter faltado memória.";
+    }
+    setBusy(""); exporting = false; $("btnExport").disabled = false;
+  }
+  $("btnExport").addEventListener("click", exportImage);
+
+  /* ---------- atalhos ---------- */
+  window.addEventListener("keydown", e => {
+    const k = e.key.toLowerCase();
+    if ((e.ctrlKey || e.metaKey) && k === "o") { e.preventDefault(); pickPhoto(); }
+    else if ((e.ctrlKey || e.metaKey) && k === "e") { e.preventDefault(); exportImage(); }
+    else if (k === "f11" && native) {
+      e.preventDefault();
+      window.runtime.WindowIsFullscreen().then(on => (on ? window.runtime.WindowUnfullscreen() : window.runtime.WindowFullscreen()));
+    }
+  });
+
+  /* ---------- início ---------- */
+  (async () => {
+    S = Object.assign(clone(E.BASE), clone(BUILTIN_PRESETS["Térmico"]));
+    const demo = makeDemoScene(); setSource(demo, demo.width, demo.height, "exemplo");
+    syncControls(); touch(true); requestAnimationFrame(loop);
+    try { const list = await Store.load(); if (Array.isArray(list)) { userPresets = list.filter(p => p && typeof p.name === "string" && p.state); renderPresets(); } }
+    catch (err) { console.error(err); }
+  })();
+})();
