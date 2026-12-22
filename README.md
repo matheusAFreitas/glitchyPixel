@@ -65,3 +65,7 @@ Todo valor em px precisa ser multiplicado pela escala `s`, e todo sorteio deve u
 ## Fontes
 
 Michroma e Martian Mono, ambas sob a SIL Open Font License 1.1, incluídas em `frontend/fonts/`.
+
+## Licença
+
+[MIT](LICENSE).
