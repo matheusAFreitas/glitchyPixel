@@ -32,7 +32,7 @@ No editor, a roda do mouse aproxima, dois cliques num controle voltam ao padrão
 
 ## Comparar e cortar
 
-**Original** (tecla **\\**) troca entre a foto original e a com glitch. **Lado a lado** (tecla **Y**) mostra as duas, e o zoom vale para ambas.
+**Original** (tecla **\\**) troca entre a foto original e a editada. **Lado a lado** (tecla **Y**) mostra as duas, e o zoom vale para ambas.
 
 **Cortar** (tecla **C**) tem proporções prontas, em pé e deitadas, a da própria foto e o corte livre. O glitch é sempre feito na foto inteira e cortado no fim, então mudar o corte não muda o desenho dele. O corte é da foto e não entra nas predefinições.
 

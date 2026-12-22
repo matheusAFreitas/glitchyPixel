@@ -42,9 +42,9 @@ const Controls = (() => {
       { k: "chan", label: "Desalinhar R e B", min: 0, max: 40, unit: px }] },
     { toggle: "smearOn", title: "Arrasto de pixels", seed: "smearSeed", controls: [
       { k: "smearDir", t: "choice", label: "Direção", options: DIRS },
-      { k: "smearDensity", label: "Colunas afetadas", min: 0, max: 100, unit: pct },
+      { k: "smearDensity", label: "Quantidade de riscos", min: 0, max: 100, unit: pct },
       { k: "smearFrom", t: "choice", label: "Começa em", options: [["flat", "Linha reta"], ["edge", "Contorno"]],
-        title: "Linha reta: todos os riscos começam na mesma altura. Contorno: cada risco nasce na borda do que está na foto, como o alto de um prédio, e não passa por cima dele." },
+        title: "Linha reta: todos os riscos começam na mesma linha. Contorno: cada risco nasce na borda do que está na foto, como o alto de um prédio, e não passa por cima dele." },
       { k: "smearStart", label: "Onde começa", min: 0, max: 100, unit: pct },
       { k: "smearJitter", label: "Início irregular", min: 0, max: 100, unit: pct },
       { k: "smearLen", label: "Comprimento", min: 5, max: 100, unit: pct },
@@ -96,7 +96,7 @@ const Controls = (() => {
 
   const KEYS = [
     ["G", "Fotos"], ["E", "Editar"], ["← →", "Foto anterior e próxima"], ["T", "Tira de fotos"], ["F", "Só a foto, sem os painéis"], ["F11", "Tela cheia"],
-    ["\\", "Ver o original, e voltar"], ["Y", "Original e glitch lado a lado"], ["C", "Cortar"], ["Roda do mouse", "Aproximar"], ["Ctrl 0", "Ajustar à tela"], ["Espaço", "Segurar e arrastar: mover a foto"],
+    ["\\", "Ver o original, e voltar"], ["Y", "Original e editado lado a lado"], ["C", "Cortar"], ["Roda do mouse", "Aproximar"], ["Ctrl 0", "Ajustar à tela"], ["Espaço", "Segurar e arrastar: mover a foto"],
     ["Ctrl Z", "Desfazer"], ["Ctrl Y", "Refazer"], ["Ctrl J", "Duplicar a camada"], ["Ctrl Shift N", "Nova camada"], ["Delete", "Apagar a camada"],
     ["M", "Máscara"], ["I", "Info da foto"], ["X", "Trocar entre proteger e pôr glitch"], ["Shift", "Segurar: o pincel faz o contrário"], ["[ ]", "Tamanho do pincel"],
     ["Ctrl O", "Abrir um arquivo"], ["Ctrl E", "Exportar"], ["Dois cliques", "Num controle: voltar ao padrão"]

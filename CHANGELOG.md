@@ -1,5 +1,10 @@
 # Versões
 
+## 1.1.2
+
+- No lado a lado, as duas fotos agora se chamam "Original" e "Editado".
+- No arrasto de pixels, "Colunas afetadas" virou "Quantidade de riscos", que faz sentido nas quatro direções.
+
 ## 1.1.1
 
 - Cada mudança vai para o disco na hora, sem esperar a imagem ficar pronta. Antes, num computador mais lento, várias mudanças seguidas podiam se perder numa queda de energia.

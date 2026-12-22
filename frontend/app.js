@@ -109,7 +109,7 @@
     const lit = tab === "color" && cur() && input && !draft ? curve.lit() : null, m = tab === "mask" && show.maskShow && !draft && masks[sel];
     vctx.putImageData(how === "photo" ? dress(px, lit) : dress(shown, lit, m), -x, -y);
     if (how === "side") bctx.putImageData(dress(px, lit), -x, -y);
-    $("tag").hidden = !how; $("tag").textContent = how === "photo" ? "Original" : "Com glitch";
+    $("tag").hidden = !how; $("tag").textContent = how === "photo" ? "Original" : "Editado";
     drawMarks();
   }
   // a imagem com as listras da máscara, ou com só os pontos que lit() escolhe acesos
