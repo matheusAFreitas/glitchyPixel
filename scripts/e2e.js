@@ -22,7 +22,7 @@ async function open() {
       await page.waitForSelector("#presets .chip");
       const errors = [];
       page.on("pageerror", e => errors.push(String(e)));
-      page.on("console", m => m.type() === "error" && errors.push(m.text()));
+      page.on("console", m => m.type() === "error" && errors.push(`${m.text()} ${m.location().url}`));
       return { b, page, errors };
     } catch (e) { if (i === 59) throw e; }
   }
