@@ -704,12 +704,24 @@
       if (!l) layers.push(l = makeLayer(cleanFx()));
       const was = l.fx;
       l.fx = { ...clone(E.BASE), ...clone(p.state), smearLine: was.smearLine };      // o contorno desenhado é da foto
-      if (!p.user) for (const k of ["seed", ...SEEDS]) l.fx[k] = was[k];             // as de fábrica mantêm os sorteios da camada
+      if (p.key.startsWith("b:")) for (const k of ["seed", ...SEEDS]) l.fx[k] = was[k];      // as de fábrica mantêm os sorteios da camada
       if (l.auto) l.name = p.name;
       l.preset = p.key; l.on = true; sel = l.id;
     }
     syncAll(); changed();
   }
+  /* Um visual inventado para o pedaço da foto que aparece (ver random.js). Não entra na
+     lista: quem gostar salva, e o Ctrl+Z volta ao anterior. */
+  let explained = false;
+  function invent() {
+    if (!photo || !shown) return;
+    const a = part(), s = Math.min(1, 160 / Math.max(a.w, a.h)), w = Math.max(1, Math.round(a.w * s)), h = Math.max(1, Math.round(a.h * s));
+    applyPreset({ key: "", name: "Aleatória", state: Random.preset({ ...Layers.crop(cur() && input || px.data, px.width, px.height, w, h, a), w, h }) });
+    if (!explained) say("Gostou? Clique em Salvar. O Ctrl+Z volta ao anterior.");
+    explained = true;
+  }
+  $("btnInvent").addEventListener("click", invent);
+
   const single = () => cur() || (layers.length === 1 ? layers[0] : null);   // a camada de "Só esta camada"
   function presetForm(open) {
     $("presetForm").hidden = !open; setSaveAll(false); syncForm();
@@ -1172,6 +1184,7 @@
     if (k === "\\" || k === "y") return run(() => { if (!e.repeat) $(k === "y" ? "btnSide" : "btnOriginal").click(); });
     if (k === "c") return run(openCrop);
     if (k === "delete") return run(deleteLayer);
+    if (k === "r") return run(() => { if (!e.repeat) invent(); });
     if (k === "m") return run(() => setTab(tab === "mask" ? "color" : "mask"));
     if (k === "i") return run(() => setTab(tab === "info" ? "photo" : "info"));
     if (k === "t") return run(() => $("btnFilm").click());

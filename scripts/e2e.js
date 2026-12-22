@@ -190,12 +190,26 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   await page.keyboard.press("Control+z"); await settle();
   assert.equal(await canvas(), both, "Ctrl+Z não desfez o sorteio");
 
+  // predefinição aleatória: cada vez é outra, nenhuma entra na lista e o Ctrl+Z volta uma por uma
+  const tiles = () => page.locator("#presets .name").allTextContents(), saved = await tiles();
+  await page.click("#btnInvent"); await settle();
+  const made = await canvas();
+  await page.keyboard.press("r"); await settle();
+  assert.equal(new Set([both, made, await canvas()]).size, 3, "a aleatória não mudou a imagem");
+  assert.deepEqual([await tiles(), await layers()], [saved, ["Aleatória", "Da 0.5.0", "Foto"]]);
+  await shot("6-aleatoria");
+  await page.keyboard.press("Control+z"); await settle();
+  assert.equal(await canvas(), made, "Ctrl+Z não voltou à aleatória anterior");
+  await page.keyboard.press("Control+z"); await settle();
+  assert.equal(await canvas(), both, "Ctrl+Z não tirou a aleatória");
+
   // arrasto para cima a partir de um contorno desenhado na foto: nada muda abaixo dele
   await page.click("#btnNew"); await page.click("label:has(#smearOn)");
-  await page.click("#smearDir [data-v=up]"); await page.click("#smearFrom [data-v=edge]"); await page.click("#btnDraw");
+  await page.click("#smearDir [data-v=up]"); await page.click("#smearFrom [data-v=edge]"); await page.click("#btnDraw"); await settle();
   const area = await page.locator("#view").boundingBox(), line = area.y + area.height * 0.6;
-  await page.mouse.move(area.x + 1, line); await page.mouse.down();
-  await page.mouse.move(area.x + area.width - 1, line, { steps: 25 }); await page.mouse.up();
+  // o traço começa e acaba fora da foto, para não sobrar na beirada um pedaço do contorno que o app achou
+  await page.mouse.move(area.x - 4, line); await page.mouse.down();
+  await page.mouse.move(area.x + area.width + 4, line, { steps: 25 }); await page.mouse.up();
   await page.click("#btnDraw"); await settle();
   // a primeira e a última linha da imagem que mudaram, de 0 (alto) a 1 (embaixo)
   const [first, end] = await page.evaluate(async was => {
@@ -211,7 +225,7 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   // corte: vale na tela, no arquivo e depois de reabrir, e não mexe no glitch
   const whole = await canvas(), stack = await layers();
   await page.keyboard.press("c"); await page.click('[data-ratio="1:1"]'); await settle();
-  await shot("6-corte");
+  await shot("7-corte");
   await page.click("#btnCropDone"); await settle();
   await opened("foto.jpg", `${H} × ${H}`);
   const square = await canvas();
@@ -232,7 +246,7 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   assert.deepEqual(await layers(), stack, "as camadas não voltaram");
   assert.equal(await canvas(), square, "a edição não voltou igual");
   await until("as predefinições salvas", () => ["u:Da 0.5.0", "u:Teste e2e"].every(k => document.querySelector(`.tile[data-key="${k}"]`)));
-  await shot("7-de-volta");
+  await shot("8-de-volta");
 
   // a mudança vai para o disco sem esperar a imagem: aqui ela nunca fica pronta, o app cai, e nada se perde
   await page.click("#layers li:first-child .name"); await page.click('[data-tab="color"]');
@@ -255,14 +269,14 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   await settle();
   assert.equal(await page.inputValue("#ev"), "1");
   assert.notEqual(await canvas(), plain, "a exposição do RAW não mudou a imagem");
-  await shot("8-raw");
+  await shot("9-raw");
   await page.keyboard.press("Control+z"); await settle();
   assert.equal(await canvas(), plain, "Ctrl+Z não desfez a revelação");
   assert.deepEqual(pngSize(await exportTo("raw.png")), [6240, 4160]);
   await page.keyboard.press("i");
   assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#infoCamera, #infoLens, #infoList dd")].slice(0, 6).map(n => n.textContent)),
     ["Canon EOS RP", "RF35mm F1.8 MACRO IS STM", "35 mm", "1/400 s", "f/1.8", "800"]);
-  await shot("9-info");
+  await shot("10-info");
 
   // pelas janelas do Windows, e soltando o arquivo no app
   await page.keyboard.press("Control+o");

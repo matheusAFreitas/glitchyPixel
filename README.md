@@ -81,6 +81,8 @@ Cada efeito que tem algo de aleatório tem o seu **Sorteio**. O mesmo número fa
 
 Uma predefinição guarda o glitch de uma camada ou a pilha inteira. As de fábrica ficam em `frontend/presets.js`; as que você salva, em `%APPDATA%\glitchyPixel\presets.json`.
 
+**Aleatória** (tecla **R**) inventa um visual para a foto aberta, com curvas e efeitos, e põe na camada escolhida sem salvar nada. As trocas de cor caem onde a foto tem o que mostrar, e cada ideia é testada numa miniatura antes de aparecer: a que sairia apagada ou irreconhecível dá lugar a outra. O **Salvar** guarda a que você gostar, e o Ctrl+Z volta ao que estava.
+
 ## Estrutura
 
 | Arquivo | O que faz |
@@ -106,6 +108,7 @@ Uma predefinição guarda o glitch de uma camada ou a pilha inteira. As de fábr
 | `frontend/stage.js`, `frontend/curve.js` | A foto no meio (zoom, mover, ferramentas) e o editor de curva |
 | `frontend/controls.js`, `frontend/ui.js` | A lista de controles de cada painel e as peças que os desenham |
 | `frontend/presets.js` | Predefinições de fábrica |
+| `frontend/random.js` | Inventa uma predefinição para a foto aberta, também só com funções puras |
 | `frontend/demo.js` | A foto de exemplo |
 | `scripts/` | Compilar e testar: as contas (`*.test.js`, com `node --test`) e o `.exe` num Windows (`e2e.js`, `e2e_update.js`) |
 | `frontend/styles.css`, `frontend/index.html` | Aparência e esqueleto da tela |

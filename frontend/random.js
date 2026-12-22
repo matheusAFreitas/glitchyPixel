@@ -1,0 +1,198 @@
+"use strict";
+/* glitchyPixel: inventa uma predefinição. Funções puras, sem tocar na tela.
+
+   Um visual tem duas partes: as curvas, que dizem que cor cada brilho vira, e os
+   efeitos por cima delas. As trocas de cor caem onde a foto tem o que mostrar: num
+   céu nublado, dentro da faixa estreita das nuvens. E cada ideia é experimentada
+   numa foto pequena antes de valer: se sai apagada, quase igual à foto, ou se os
+   efeitos somem com o que havia nela, vem outra. */
+const Random = (() => {
+  const GROUPS = 10, KINDS = 27;       // em quantos brilhos e em quantas cores os pontos são divididos na hora de comparar
+  const entropy = (counts, n) => counts.reduce((bits, m) => (m ? bits - (m / n) * Math.log2(m / n) : bits), 0);
+
+  /* ---------- a foto ----------
+     at(canal, parte): o valor abaixo do qual fica essa parte dos pontos; o canal 3
+     é o brilho. group: o brilho de cada ponto, em grupos do mesmo tamanho. */
+  function study(data) {
+    const n = data.length / 4, all = [0, 1, 2, 3].map(() => new Float32Array(n));
+    for (let i = 0, o = 0; i < n; i++, o += 4) {
+      for (let c = 0; c < 3; c++) all[c][i] = data[o + c] / 255;
+      all[3][i] = 0.2126 * all[0][i] + 0.7152 * all[1][i] + 0.0722 * all[2][i];
+    }
+    const luma = all[3].slice();
+    for (const a of all) a.sort();
+    const at = (c, part) => all[c][Math.min(n - 1, Math.max(0, Math.floor(part * n)))];
+    const edges = Array.from({ length: GROUPS - 1 }, (_, i) => at(3, (i + 1) / GROUPS)), group = Uint8Array.from(luma, v => edges.filter(e => v > e).length);
+    const size = new Float64Array(GROUPS);
+    for (const g of group) size[g]++;
+    return { data, at, group, bits: entropy(size, n) };
+  }
+
+  /* ---------- o resultado ---------- */
+  // quantos bits a cor de um ponto ainda conta sobre o brilho que ele tinha: perto de 0, a foto sumiu
+  function told({ group, bits }, out) {
+    const both = new Float64Array(GROUPS * KINDS), kinds = new Float64Array(KINDS), n = group.length;
+    for (let i = 0, o = 0; i < n; i++, o += 4) {
+      const k = ((out[o] * 3) >> 8) * 9 + ((out[o + 1] * 3) >> 8) * 3 + ((out[o + 2] * 3) >> 8);
+      both[group[i] * KINDS + k]++; kinds[k]++;
+    }
+    return bits + entropy(kinds, n) - entropy(both, n);
+  }
+  /* As notas de um visual: cada uma passa de 1 quando ele está bom, e a pior é a que
+     vale. plain é a foto só com as cores dele; out, com os efeitos também. */
+  function rate(seen, plain, out) {
+    const { data, bits } = seen, n = out.length / 4, sum = [0, 0, 0], square = [0, 0, 0], need = Math.min(0.95, bits * 0.3);
+    let light = 0, changed = 0;
+    for (let o = 0; o < out.length; o += 4) {
+      let top = 0, far = 0;
+      for (let c = 0; c < 3; c++) {
+        const v = out[o + c] / 255;
+        sum[c] += v; square[c] += v * v; top = Math.max(top, v); far = Math.max(far, Math.abs(data[o + c] / 255 - v));
+      }
+      light += top / n; if (far > 0.16) changed += 1 / n;
+    }
+    const contrast = Math.sqrt(sum.reduce((t, v, c) => t + square[c] / n - (v / n) ** 2, 0)), clean = told(seen, plain);
+    return [clean / need, told(seen, out) / Math.max(need * 0.6, clean * 0.42), contrast / 0.4, light / 0.45, changed / 0.35];
+  }
+
+  /* ---------- as ideias ---------- */
+  function ideas(rnd, { at }) {
+    const chance = p => rnd() < p, between = (a, b) => a + rnd() * (b - a), whole = (a, b) => Math.floor(between(a, b + 1)), one = list => list[Math.floor(rnd() * list.length)];
+    const spread = (a, b) => Math.round(a * Math.pow(b / a, rnd()));      // os valores pequenos saem tanto quanto os grandes
+    const mixed = list => list.map(v => [rnd(), v]).sort((a, b) => a[0] - b[0]).map(p => p[1]);
+    function weighted(list) {
+      let r = rnd() * list.reduce((sum, [p]) => sum + p, 0);
+      return (list.find(([p]) => (r -= p) < 0) || list[list.length - 1])[1];
+    }
+
+    /* n cores, quase sempre do escuro ao claro. Os tons combinam entre si e são
+       puros, o que sobra de um sinal digital quebrado, e as vizinhas nunca se parecem. */
+    const hsv = (h, s, v) => [5, 3, 1].map(n => { const k = (n + h * 6) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); });
+    const HUES = [[0, 0.5], [0, 0.33, 0.67], [0, 0.08, 0.5], [0, 0.17, 0.33], [0, 0.42, 0.58], [0, 0.25, 0.5, 0.75]];
+    function colors(n) {
+      const base = rnd(), hues = mixed(one(HUES)), digital = chance(0.5), list = [];
+      let turn = 0, dark = false;            // uma cor escura por visual: com duas, ele fica encardido
+      const pure = () => { const c = hsv((base + hues[turn++ % hues.length] + between(0.97, 1.03)) % 1, chance(0.75) ? 1 : between(0.6, 0.9), 1); return digital ? c.map(Math.round) : c; };
+      const make = { pure, black: () => [0, 0, 0], white: () => [1, 1, 1], deep: () => { const k = between(0.2, 0.5); return pure().map(v => v * k); }, pale: () => { const k = between(0.25, 0.5); return pure().map(v => 1 - (1 - v) * k); } };
+      const first = [[45, "black"], [30, "deep"], [25, "pure"]], middle = [[65, "pure"], [22, "deep"], [13, "black"]], last = [[60, "pure"], [25, "pale"], [15, "white"]];
+      while (list.length < n) {
+        const near = list[list.length - 1], kinds = (!near ? first : list.length === n - 1 ? last : middle).filter(([, k]) => !(dark && k === "deep"));
+        let c, kind;
+        for (let k = 0; k < 12; k++) { kind = weighted(kinds); c = make[kind](); if (!near || c.some((v, i) => Math.abs(v - near[i]) >= 0.5)) break; }
+        dark = dark || kind === "deep"; list.push(c);
+      }
+      return chance(0.12) ? list.reverse() : list;
+    }
+    // os n - 1 lugares do canal c em que uma parte da foto acaba e a outra começa, todas de tamanho parecido
+    function cuts(n, c) {
+      const GAP = 0.025, parts = Array.from({ length: n }, () => 0.45 + rnd()), sum = parts.reduce((a, b) => a + b), list = [];
+      let seen = 0;
+      for (let i = 0; i < n - 1; i++) { seen += parts[i] / sum; list.push(Math.max(at(c, seen), i ? list[i - 1] + GAP : 0.02)); }
+      return list.map((x, i) => Math.min(x, 0.97 - (n - 2 - i) * GAP));
+    }
+    // uma curva por canal, com os pontos sempre andando para a direita
+    const rgb = f => Object.fromEntries(["r", "g", "b"].map((k, c) => {
+      const pts = [];
+      for (const [x, y] of f(c)) { const u = +Math.max(0, Math.min(1, x)).toFixed(3); if (!pts.length || u > pts[pts.length - 1][0]) pts.push([u, +y.toFixed(3)]); }
+      return [k, pts];
+    }));
+    const HARD = 0.004;                      // meia largura de uma troca seca
+
+    const LOOKS = {
+      // faixas chapadas
+      bands() {
+        const list = colors(weighted([[15, 2], [35, 3], [30, 4], [20, 5]])), t = cuts(list.length, 3), soft = one([HARD, HARD * 2, HARD * 3, 0.03]);
+        return { curves: rgb(c => [[0, list[0][c]], ...t.flatMap((x, i) => (list[i][c] === list[i + 1][c] ? [] : [[Math.max(HARD, x - soft), list[i][c]], [x + soft, list[i + 1][c]]])), [1, list[list.length - 1][c]]]) };
+      },
+      // uma cor passa para a outra aos poucos
+      blend() {
+        const list = colors(whole(3, 5)), t = [0, ...cuts(list.length - 1, 3), 1];
+        return { interp: chance(0.3) ? "smooth" : "linear", curves: rgb(c => list.map((v, i) => [t[i], v[c]])) };
+      },
+      // cada pedaço do brilho sobe do escuro até a sua cor, e o seguinte recomeça
+      ramps() {
+        const list = colors(weighted([[40, 2], [40, 3], [20, 4]])), t = [0, ...cuts(list.length, 3), 1], low = between(0, 0.35);
+        return { curves: rgb(c => list.flatMap((v, i) => [[t[i] + (i ? HARD : 0), v[c] * low], [t[i + 1] - (t[i + 1] < 1 ? HARD : 0), v[c]]])) };
+      },
+      // cada canal estoura e recomeça do zero, como quando o sensor perde um bit
+      bits() {
+        return { src: "chan", curves: rgb(c => {
+          const n = weighted([[35, 1], [40, 2], [25, 3]]), t = [at(c, 0.01), ...cuts(n, c), at(c, 0.99)], [from, to] = chance(0.3) ? [1, 0] : [0, 1], pts = [[0, from]];
+          for (let i = 0; i < n; i++) pts.push([t[i] + HARD, from], [Math.max(t[i + 1] - HARD, t[i] + HARD * 2), to]);
+          return [...pts, [1, to]];
+        }) };
+      },
+      // as cores da foto, com um ou mais canais virados do avesso, cortados ou dobrados
+      channels() {
+        const inside = (c, a, b) => Math.max(0.05, Math.min(0.95, at(c, between(a, b))));
+        const strong = [
+          () => [[0, 1], [1, 0]],
+          c => { const x = inside(c, 0.3, 0.7); return [[0, 0], [x - 0.02, 0], [x + 0.02, 1], [1, 1]]; },
+          c => [[0, 0], [inside(c, 0.35, 0.65), 1], [1, 0]]
+        ];
+        const stretch = c => { const a = inside(c, 0.05, 0.05); return [[0, 0], [a, 0], [Math.max(a + 0.03, inside(c, 0.95, 0.95)), 1], [1, 1]]; }, plain = () => [[0, 0], [1, 1]];
+        const how = mixed([one(strong), one([...strong, stretch]), one([...strong, stretch, plain, plain])]);
+        return { src: "chan", curves: rgb(c => how[c](c)) };
+      },
+      // as cores da foto como elas são: o estrago fica por conta dos efeitos
+      natural: () => ({ src: "chan", contrast: whole(0, 25), noise: whole(0, 12) })
+    };
+
+    // [peso, valores]: dentro dos limites dos controles e longe dos extremos sem graça
+    const EFFECTS = {
+      syncOn: [4, () => ({ lineProb: spread(4, 45), lineShift: spread(12, 220), lineBand: spread(1, 26), chan: chance(0.45) ? 0 : spread(1, 14) })],
+      smearOn: [5, () => {
+        const edge = chance(0.45);           // no contorno, os riscos quase sempre sobem: é em cima que está o céu
+        return { smearFrom: edge ? "edge" : "flat", smearDir: weighted(edge ? [[60, "up"], [18, "left"], [18, "right"], [4, "down"]] : [[40, "down"], [18, "up"], [21, "left"], [21, "right"]]),
+          smearDensity: whole(30, 100), smearStart: whole(35, 80), smearJitter: spread(4, 60), smearLen: chance(0.45) ? 100 : whole(20, 80), smearBand: spread(1, 12) };
+      }],
+      sortOn: [3, () => { const sortLo = whole(0, 55); return { sortDir: one(["down", "down", "up", "left", "right"]), sortLo, sortHi: Math.min(100, sortLo + whole(25, 70)), sortMax: spread(50, 900) }; }],
+      blocksOn: [3, () => ({ blocksDensity: spread(2, 20), blocksSize: spread(8, 80), blocksShift: spread(40, 320) })],
+      // a força acompanha o tamanho das manchas: acima disso, a foto vira confete
+      moshOn: [2.5, () => { const moshBlock = spread(8, 40), moshTurb = spread(4, 14); return { moshBlock, moshTurb, moshAmt: Math.round(Math.min(200, Math.max(25, moshBlock * moshTurb * between(0.35, 1)))) }; }],
+      vhsOn: [1.5, () => ({ vhsBleed: spread(4, 36), vhsTrackPos: whole(5, 92), vhsTrackH: chance(0.35) ? 0 : spread(3, 18), vhsTrackShift: spread(20, 130), vhsDrop: whole(0, 60) })],
+      interOn: [1.5, () => ({ interLine: weighted([[65, 1], [25, 2], [10, 4]]), interShift: whole(0, 24), interDark: whole(0, 40) })]
+    };
+    const HEAVY = ["sortOn", "moshOn", "smearOn"];          // os três juntos não deixam nada da foto
+    function effects(n) {
+      const out = {};
+      for (; n > 0; n--) {
+        const full = HEAVY.filter(k => out[k]).length > 1, k = weighted(Object.keys(EFFECTS).filter(k => !out[k] && !(full && HEAVY.includes(k))).map(k => [EFFECTS[k][0], k]));
+        Object.assign(out, { [k]: true }, EFFECTS[k][1]());
+      }
+      return out;
+    }
+
+    const faint = Math.min(1, 0.25 + 1.5 * (at(3, 0.85) - at(3, 0.15)));      // numa foto de pouco contraste, o mesmo ruído cobriria tudo
+    return function idea() {
+      const look = weighted([[28, "bands"], [22, "blend"], [14, "ramps"], [10, "bits"], [17, "channels"], [9, "natural"]]), calm = look === "natural";
+      const color = {
+        noise: Math.round(faint * weighted([[30, 0], [42, whole(3, 12)], [21, whole(12, 25)], [7, whole(25, 45)]])), noiseColor: chance(0.3), grain: weighted([[70, 1], [18, 2], [8, 3], [4, 5]]),
+        levels: chance(0.12) ? whole(4, 12) : 33, mix: !calm && chance(0.12) ? whole(60, 85) : 100, ...LOOKS[look]()
+      };
+      return { color, damage: effects(calm ? whole(2, 4) : weighted([[8, 0], [27, 1], [37, 2], [21, 3], [7, 4]])) };
+    };
+  }
+
+  /* Devolve só o que difere de Engine.BASE, como as predefinições de fábrica, com um
+     sorteio próprio para cada efeito. `input` é o que a camada recebe, reduzido:
+     { data, w, h, s }, com s em relação à pré-visualização. */
+  function preset({ data, w, h, s }, rnd = Math.random) {
+    const seen = study(data), idea = ideas(rnd, seen), seed = () => Math.floor(rnd() * 1e6), found = {};
+    const find = dir => (dir in found ? found[dir] : (found[dir] = Contour.find(data, w, h, dir)));
+    const run = P => Engine.run(data, w, h, s, P, Engine.lutsFor(P).u);
+    let best = null;
+    for (let k = 0; k < 24; k++) {
+      const { color, damage } = idea(), state = { ...color, ...damage, seed: seed(), moshSeed: seed(), blocksSeed: seed(), syncSeed: seed(), smearSeed: seed(), vhsSeed: seed() };
+      const P = Layers.lined({ ...Engine.BASE, ...state }, find);
+      if (state.smearFrom === "edge" && !P.smearLine) state.smearFrom = "flat";      // não há contorno daquele lado
+      const worth = Math.min(...rate(seen, run({ ...Engine.BASE, ...color, noise: 0 }), run(P)));
+      if (!best || worth > best.worth) best = { worth, state };
+      if (worth >= 1) break;
+    }
+    return best.state;
+  }
+  return { preset, study, rate };
+})();
+
+if (typeof module !== "undefined") module.exports = Random;

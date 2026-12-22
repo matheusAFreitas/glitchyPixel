@@ -167,10 +167,10 @@ const Layers = (() => {
     return { open, frame, small, tile, ready };
   }
 
-  /* recorta o meio da foto na proporção pedida e reduz pela média; s é a escala em
-     relação à foto, e x0 e y0 onde o recorte começa nela */
-  function crop(src, w, h, tw, th) {
-    const s = Math.max(tw / w, th / h), x0 = (w - tw / s) / 2, y0 = (h - th / s) / 2, out = new Uint8ClampedArray(tw * th * 4);
+  /* recorta o meio da foto, ou só do pedaço `from` dela, na proporção pedida e reduz
+     pela média; s é a escala em relação à foto, e x0 e y0 onde o recorte começa nela */
+  function crop(src, w, h, tw, th, from = { x: 0, y: 0, w, h }) {
+    const s = Math.max(tw / from.w, th / from.h), x0 = from.x + (from.w - tw / s) / 2, y0 = from.y + (from.h - th / s) / 2, out = new Uint8ClampedArray(tw * th * 4);
     const n = Math.max(1, Math.min(6, Math.round(1 / s)));      // n × n amostras por ponto
     for (let y = 0, o = 0; y < th; y++) for (let x = 0; x < tw; x++, o += 4) {
       let r = 0, g = 0, b = 0;
@@ -246,7 +246,7 @@ const Layers = (() => {
     };
   }
 
-  return { NEW, MODES, blend, renderer, full, crop, server };
+  return { NEW, MODES, blend, lined, renderer, full, crop, server };
 })();
 
 if (typeof module !== "undefined") module.exports = Layers;

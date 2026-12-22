@@ -1,5 +1,11 @@
 # Versões
 
+## 1.2.0
+
+- Botão "Aleatória" nas predefinições (tecla R): o app inventa um visual novo para a sua foto, com cores e efeitos, sem salvar nada. Cada clique traz outro, o Ctrl+Z volta ao anterior e o "Salvar" guarda o que você gostar.
+- As cores são sorteadas para a foto aberta, e o que sairia apagado, quase igual ao original ou irreconhecível é descartado antes de aparecer.
+- Da 1.1.2, se você pulou: no lado a lado, as duas fotos agora se chamam "Original" e "Editado".
+
 ## 1.1.2
 
 - No lado a lado, as duas fotos agora se chamam "Original" e "Editado".
