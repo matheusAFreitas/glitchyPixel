@@ -29,15 +29,29 @@ async function open() {
 }
 async function close(b) { await b.close().catch(() => {}); proc.kill(); await wait(3000); }
 
-// Digita o caminho na janela nativa que tem esse título e confirma.
+// Preenche o caminho na janela nativa que tem esse título e confirma.
 function answerDialog(title, file) {
   execFileSync("powershell", ["-NoProfile", "-Command", `
-    $s = New-Object -ComObject WScript.Shell
-    $ok = $false
-    foreach ($i in 1..60) { if ($s.AppActivate('${title}')) { $ok = $true; break }; Start-Sleep -Milliseconds 500 }
-    if (-not $ok) { throw 'a janela ${title} nao abriu' }
-    Start-Sleep -Seconds 2
-    $s.SendKeys('^a'); $s.SendKeys('${file}'); Start-Sleep -Milliseconds 700; $s.SendKeys('{ENTER}')`], { stdio: "inherit" });
+    $ErrorActionPreference = 'Stop'
+    Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+    Add-Type -Namespace W -Name U -MemberDefinition '
+      [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindow(string c, string t);
+      [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);'
+    $A = [System.Windows.Automation.AutomationElement]
+    $edit = New-Object System.Windows.Automation.PropertyCondition $A::ControlTypeProperty, ([System.Windows.Automation.ControlType]::Edit)
+    foreach ($i in 1..60) {
+      Start-Sleep -Milliseconds 500
+      $h = [W.U]::FindWindow('#32770', '${title}')
+      if ($h -eq [IntPtr]::Zero) { continue }
+      # campo do nome: 1148 na janela de abrir, 1001 na de salvar
+      $e = $A::FromHandle($h).FindAll('Descendants', $edit) | Where-Object { $_.Current.AutomationId -in '1148', '1001' } | Select-Object -First 1
+      if (-not $e) { continue }
+      $e.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('${file}')
+      Start-Sleep -Milliseconds 700
+      [void][W.U]::PostMessage($h, 0x111, [IntPtr]1, [IntPtr]::Zero)   # WM_COMMAND, IDOK
+      exit 0
+    }
+    throw 'nao consegui usar a janela ${title}'`], { stdio: "inherit" });
 }
 const info = (page, re) => page.waitForFunction(r => new RegExp(r).test(document.getElementById("info").textContent), re, { timeout: 120000 });
 
