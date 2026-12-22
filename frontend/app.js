@@ -131,7 +131,7 @@
       d[o] += (v - d[o]) * a; d[o + 1] += (v - d[o + 1]) * a; d[o + 2] += (v - d[o + 2]) * a;
     }
   }
-  function settled() { Edits.write(); tiles(); }
+  function settled() { Edits.finish(); tiles(); }
 
   /* ---------- desfazer e refazer ----------
      Toda mudança chama changed(), que agenda um passo. Um arrasto vira um passo
@@ -150,7 +150,7 @@
       if (pos >= 0 && same(steps[pos], n)) { buttons(); return; }
       steps.length = pos + 1; steps.push(n);
       while (steps.length > MAX || new Set(steps.flatMap(p => Object.values(p.m))).size > MAX_MASKS) steps.shift();
-      pos = steps.length - 1; buttons(); Edits.later();
+      pos = steps.length - 1; buttons(); Edits.save();
     }
     function later() { clearTimeout(timer); timer = down ? 0 : setTimeout(commit, 500); buttons(); }
     function buttons() {
@@ -165,7 +165,7 @@
       pos += d; [layers, D, crop] = JSON.parse(to.s); masks = { ...to.m }; reveal();
       // mostra a camada que o passo mudou
       sel = [d < 0 ? from.sel : to.sel, to.sel].find(id => id === 0 || layers.some(l => l.id === id)) ?? 0;
-      syncAll(); touch(); buttons(); Edits.later();
+      syncAll(); touch(); buttons(); Edits.save();
     }
     window.addEventListener("pointerdown", e => {
       // o número que está sendo digitado vale para a camada de agora, não para a que este clique vai escolher
@@ -192,12 +192,15 @@
   function endTyping(which = "input[type=text]") { const a = document.activeElement; if (a && a.matches(which)) a.blur(); }
 
   /* ---------- edição guardada de cada foto ----------
-     Cada passo do histórico vai para o disco assim que a imagem dele fica pronta,
-     com uma miniatura do resultado. A foto em si nunca é alterada. O que o disco
-     recusar espera aqui e é tentado de novo, mesmo que a pessoa troque de foto. */
+     Cada passo do histórico vai para o disco na hora, sem esperar a imagem dele: uma
+     queda de energia leva no máximo a mudança que ainda não virou passo. A miniatura
+     do resultado vai atrás, quando a tela alcança a edição. A foto em si nunca é
+     alterada. O que o disco recusar espera aqui e é tentado de novo, mesmo que a
+     pessoa troque de foto. */
   const Edits = (() => {
-    let saved = "", due = false, queue = Promise.resolve(), retry = 0, failed = false;
-    const waiting = new Map();             // foto -> [edição, miniatura] que ainda não chegaram ao disco
+    let saved = "", step = null, due = false;       // o último passo da foto aberta e se falta a miniatura dele
+    let queue = Promise.resolve(), drawing = queue, retry = 0, failed = false;
+    const waiting = new Map();             // foto -> o passo mais novo dela que ainda não chegou ao disco
     const packs = new WeakMap();           // máscara -> ela comprimida, para não comprimir de novo a cada passo
     const state = () => JSON.stringify([layers, D, crop, Object.entries(masks).map(([id, m]) => [id, m.v])]);
     const base64 = blob => new Promise((yes, no) => { const f = new FileReader(); f.onload = () => yes(f.result.slice(f.result.indexOf(",") + 1)); f.onerror = no; f.readAsDataURL(blob); });
@@ -206,38 +209,52 @@
       if (!packs.has(m)) packs.set(m, through(m.data, new CompressionStream("deflate")).blob().then(base64));
       return packs.get(m);
     }
-    function write() {
-      if (!due) return queue;
-      due = false;
-      const id = state();
-      if (!native || !photo || !photo.key || !shown || id === saved) return queue;
-      saved = id;
-      const { key } = photo, { width: w, height: h } = shown, blank = isBlank();
-      const doc = { v: 1, layers: clone(layers), dev: { ...D }, crop, sel, masks: {} }, all = Object.entries(masks);
-      const thumb = blank ? "" : work.ask({ do: "small", long: 400, ...part() }).then(base64).catch(err => { console.error(err); return ""; });   // sem a miniatura, a edição vai mesmo assim
-      return queue = queue.then(async () => {
-        for (const [i, m] of all) if (layerIn(doc, i)) doc.masks[i] = { w, h, z: await pack(m) };
-        waiting.set(key, [blank ? "" : JSON.stringify(doc), await thumb]);
-        await flush();
-      }).catch(err => { console.error(err); saved = ""; say("Não consegui guardar a edição desta foto.", { bad: true }); });
+    const take = () => ({ key: photo.key, w: px.width, h: px.height, all: Object.entries(masks),
+      doc: isBlank() ? null : { v: 1, layers: clone(layers), dev: { ...D }, crop, sel, masks: {} } });
+    // o passo como ele vai para o disco; stale: a miniatura guardada ainda não é a dele
+    async function text({ doc, all, w, h }, thumb) {
+      if (!doc) return "";
+      for (const [id, m] of all) if (doc.layers.some(l => String(l.id) === id)) doc.masks[id] = { w, h, z: await pack(m) };
+      return JSON.stringify(thumb ? doc : { ...doc, stale: true });
     }
+
+    function save() {
+      const id = state();
+      if (!native || !photo || !photo.key || id === saved) return;
+      saved = id; step = take(); due = !!step.doc; put(step);
+      if (!flying && !dirty) finish();
+    }
+    // a tela alcançou a edição: falta a miniatura. Termina quando tudo chegou ao disco
+    function finish() {
+      if (due && shown && state() === saved) {
+        const s = step; due = false;
+        drawing = work.ask({ do: "small", long: 400, ...part() }).then(base64).catch(err => { console.error(err); return ""; })
+          .then(thumb => { if (s === step) { s.thumb = thumb; put(s); } });      // se já há outro passo, ele traz a sua
+      }
+      return drawing.then(() => queue);
+    }
+    function put(s) { waiting.set(s.key, s); write(); }
+    function write() { queue = queue.then(flush).catch(err => console.error(err)); }
     async function flush() {
       clearTimeout(retry);
       let refused = 0;
-      for (const [key, what] of waiting) {
+      for (const [key, s] of waiting) {
         if (refused === 2) break;            // o problema não é de um arquivo só: não adianta insistir agora
-        try { library.edited(key, await native.SaveEdit(key, ...what)); waiting.delete(key); }
-        catch (err) { console.error(err); refused++; }
+        const { thumb } = s;
+        try {
+          const at = await native.SaveEdit(key, await text(s, thumb), thumb || "");
+          if (waiting.get(key) === s && s.thumb === thumb) waiting.delete(key);      // senão, chegou coisa mais nova enquanto gravava
+          if (!s.doc || thumb !== undefined) library.edited(key, at);
+        } catch (err) { console.error(err); refused++; }
       }
-      if (waiting.size) {
+      if (refused) {
         say("Não consegui guardar a edição. Vou continuar tentando; confira se o disco está cheio.", { bad: true });
-        retry = setTimeout(() => { queue = queue.then(flush); }, 5000);
+        retry = setTimeout(write, 5000);
       } else if (failed) say("Pronto, a edição foi guardada.");
-      failed = waiting.size > 0;
+      failed = refused > 0;
     }
-    const layerIn = (doc, id) => doc.layers.some(l => String(l.id) === String(id));
 
-    // traz de volta o que write() guardou; w e h são os da pré-visualização
+    // traz de volta o que text() escreveu; w e h são os da pré-visualização
     async function read(text, w, h) {
       const doc = JSON.parse(text), found = {};
       for (const [id, m] of Object.entries(doc.masks || {})) {
@@ -248,9 +265,9 @@
           (_, p) => data[(((((p / w) | 0) + 0.5) * m.h / h) | 0) * m.w + (((p % w) + 0.5) * m.w / w | 0)]) };
       }
       return { layers: doc.layers.map(l => renamed({ ...Layers.NEW, name: "Camada", auto: false, preset: "", ...l, fx: { ...clone(E.BASE), ...l.fx } })),
-        masks: found, D: { ...R.NEUTRAL, ...doc.dev }, crop: doc.crop, sel: doc.sel };
+        masks: found, D: { ...R.NEUTRAL, ...doc.dev }, crop: doc.crop, sel: doc.sel, stale: doc.stale };
     }
-    return { read, write, waiting, later() { due = true; if (!flying && !dirty) write(); }, opened() { saved = state(); due = false; } };
+    return { read, text, save, finish, waiting, opened(stale) { saved = state(); step = take(); due = !!stale; } };
   })();
 
   /* ---------- palco ---------- */
@@ -849,10 +866,10 @@
     try {
       await leave();
       const p = await native.OpenPhoto(path);
+      if (Edits.waiting.has(p.key)) p.edit = await Edits.text(Edits.waiting.get(p.key));
       if (turn !== opening) return;
       if (p.type === "folder") { back(); await library.show(p.path); setView("photos"); return; }
       if (!p.type) throw new Error("tipo");
-      if (Edits.waiting.has(p.key)) p.edit = Edits.waiting.get(p.key)[0];
       if (again && p.edit) p.hello = "De volta à última foto, com a edição do jeito que estava.";
       library.mark(p); placeholder(p);
       if (p.type === "image/x-canon-cr3") say("Revelando o RAW…", { stay: true });
@@ -883,7 +900,7 @@
   // antes de trocar de foto: guarda a edição e lembra as camadas para a próxima
   async function leave() {
     if (!photo) return;
-    History.commit(); await idle(); await Edits.write();
+    History.commit(); await idle(); await Edits.finish();
     if (!isBlank()) lastLook = layers.map(portable);
   }
   // enquanto a foto grande carrega, a miniatura dela já aparece
@@ -965,7 +982,7 @@
     if (tab === "mask") tab = "color";
     if (compare === "photo") setCompare("");
     setErase(false); setPulling(false); setDrawing(false); presetForm(false);
-    History.reset(); Edits.opened(); showInfo(); say(trouble || hello, { bad: !!trouble });
+    Edits.opened(old && old.stale); History.reset(); showInfo(); say(trouble || hello, { bad: !!trouble });
     touch(); renderPresets(); syncAll();
     await idle();
     if (now === opening) ready();

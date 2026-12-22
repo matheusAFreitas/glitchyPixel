@@ -234,6 +234,18 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   await until("as predefinições salvas", () => ["u:Da 0.5.0", "u:Teste e2e"].every(k => document.querySelector(`.tile[data-key="${k}"]`)));
   await shot("7-de-volta");
 
+  // a mudança vai para o disco sem esperar a imagem: aqui ela nunca fica pronta, o app cai, e nada se perde
+  await page.click("#layers li:first-child .name"); await page.click('[data-tab="color"]');
+  const contrast = () => page.inputValue("#contrast"), from = await contrast();
+  await page.evaluate(() => { Worker.prototype.postMessage = () => {}; });
+  await page.focus("#contrast");
+  for (let i = 0; i < 5; i++) await page.keyboard.press(+from > 0 ? "ArrowLeft" : "ArrowRight");
+  const to = await contrast();
+  assert.notEqual(to, from);
+  await settle(); await crash(); await start();
+  await opened("foto.jpg", `${H} × ${H}`);
+  assert.equal(await contrast(), to, "a última mudança se perdeu na queda");
+
   // RAW: abrir pela tira, revelar, desfazer e exportar na resolução total
   await pick("film", "IMG_0001.CR3");
   await opened("IMG_0001.CR3", "6240 × 4160, EOS RP");

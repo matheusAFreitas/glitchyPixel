@@ -1,5 +1,10 @@
 # Versões
 
+## 1.1.1
+
+- Cada mudança vai para o disco na hora, sem esperar a imagem ficar pronta. Antes, num computador mais lento, várias mudanças seguidas podiam se perder numa queda de energia.
+- Vem com tudo da 1.1.0: corte com proporções prontas, lado a lado, "Original" que liga e desliga, arrasto que começa no contorno, um sorteio por efeito, a barra com as cores da foto e a aba Info.
+
 ## 1.1.0
 
 - Cortar: proporções prontas (1:1, 4:5, 3:4, 2:3, 9:16 e as mesmas deitadas), a da própria foto ou livre. O corte não muda o desenho do glitch, e dá para voltar e mudar quando quiser.
