@@ -35,10 +35,14 @@ jobs:
       - name: Compilar
         shell: cmd
         run: scripts\build.bat
-      - name: Usar o app (abrir, exportar, predefinições)
+      - name: Usar o app (abrir, revelar RAW, exportar, predefinições)
         run: |
           npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" playwright-core@1.63.0
-          NODE_PATH="$RUNNER_TEMP/pw/node_modules" node scripts/e2e.js glitchyPixel.exe "$RUNNER_TEMP/e2e"
+          # CR3 de teste em domínio público (CC0)
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/foto.cr3" \
+            https://raw.githubusercontent.com/jensgoemaere/lightcraft-cr3-samples/ccb18a63b1b2ce3b10ea1a7c1954d43ecf320dc7/raw/cr3-canon-rp-barn-clipped.cr3
+          echo "d6e2ce58540e6f3bda1a95bb208948d9bcf875aa21a39e50a5ba079f93103be7 *$RUNNER_TEMP/foto.cr3" | sha256sum -c
+          NODE_PATH="$RUNNER_TEMP/pw/node_modules" node scripts/e2e.js glitchyPixel.exe "$RUNNER_TEMP/e2e" "$RUNNER_TEMP/foto.cr3"
       - name: Atualizar de uma versão antiga para esta
         run: |
           mkdir -p "$RUNNER_TEMP/antiga"

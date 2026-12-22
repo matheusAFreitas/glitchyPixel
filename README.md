@@ -2,7 +2,7 @@
 
 Editor de fotos feito só para glitch: o visual de câmera circuit-bent, sem a câmera.
 
-Você abre uma foto já revelada (PNG, JPEG ou WebP), mexe nas curvas e nos efeitos vendo o resultado ao vivo e exporta na resolução total do arquivo.
+Você abre uma foto (CR3 direto da câmera, PNG, JPEG ou WebP), mexe nas curvas e nos efeitos vendo o resultado ao vivo e exporta na resolução total do arquivo.
 
 ## Baixar
 
@@ -18,11 +18,19 @@ Atalhos: **Ctrl+O** abre, **Ctrl+E** exporta, **Ctrl+Z** desfaz, **Ctrl+Y** refa
 
 Precisa do [Go](https://go.dev) (a versão está no `go.mod`). No Windows, `scripts\build.bat` gera o `glitchyPixel.exe`.
 
-Para mexer só na interface ou nos efeitos, abra `frontend/index.html` no navegador: funciona sem compilar nada.
+Para mexer só na interface ou nos efeitos, abra `frontend/index.html` no navegador: funciona sem compilar nada. Só o CR3 precisa de um servidor local, por exemplo `python -m http.server -d frontend`.
+
+O leitor de RAW já vem compilado em `frontend/raw/`. Para refazê-lo, `raw/build.sh`, com o [Emscripten](https://emscripten.org) instalado.
 
 ## Publicar uma versão
 
 Escreva as novidades no `CHANGELOG.md`, mude o número em `version.go` e mande para o `main`. O GitHub Actions testa, compila e publica o `.exe` em Releases.
+
+## Revelação do RAW
+
+Ao abrir um CR3, aparece a seção **Revelação do RAW**, que age antes de todos os efeitos: exposição, temperatura, matiz, contraste, altas luzes, sombras e redução de ruído. Ela parte do brilho do JPEG que a câmera guarda dentro do arquivo e do balanço de branco da câmera. Os ajustes são da foto: não entram nas predefinições e voltam a zero na próxima.
+
+Correção de lente, perfis de cor e ajustes locais não existem aqui.
 
 ## Efeitos
 
@@ -51,6 +59,9 @@ As de fábrica ficam em `frontend/presets.js`. As que você salva pelo app ficam
 | `app.go` | Diálogos de abrir e salvar, leitura e gravação das fotos, arquivo de predefinições |
 | `update.go` | Procurar e instalar a versão nova |
 | `version.go` | Número da versão |
+| `frontend/develop.js` | A revelação do RAW: também funções puras, usadas na tela e na exportação |
+| `frontend/raw/` | Leitor de RAW (LibRaw em WebAssembly) e o worker que o roda fora da tela |
+| `raw/` | A ponte em C++ com o LibRaw e o script que a compila |
 | `frontend/engine.js` | Os efeitos: funções puras sobre os pixels, sem interface |
 | `frontend/app.js` | Interface: controles, editor de curva, pré-visualização, exportação |
 | `frontend/presets.js` | Predefinições de fábrica |
@@ -71,4 +82,4 @@ Michroma e Martian Mono, ambas sob a SIL Open Font License 1.1, incluídas em `f
 
 ## Licença
 
-[MIT](LICENSE).
+[MIT](LICENSE). O [LibRaw](https://www.libraw.org) 0.22.3, embutido sem mudanças para ler o RAW, é usado sob a [CDDL 1.0](frontend/raw/LICENSE.CDDL); o código-fonte dele está em https://github.com/LibRaw/LibRaw.

@@ -77,4 +77,7 @@ func TestPhoto(t *testing.T) {
 	if w.Body.String() != "jpg" || w.Header().Get("Content-Type") != "image/jpeg" {
 		t.Fatalf("%q %v", w.Body, w.Header())
 	}
+	if p := a.setPhoto("IMG_0001.CR3"); p.Type != "image/x-canon-cr3" {
+		t.Fatalf("CR3: %q", p.Type)
+	}
 }

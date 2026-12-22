@@ -1,6 +1,6 @@
 // Abre o .exe de verdade no Windows e usa o app como uma pessoa usaria,
 // inclusive as janelas nativas de abrir e salvar. Roda no CI:
-//   node scripts/e2e.js glitchyPixel.exe pasta-de-saida
+//   node scripts/e2e.js glitchyPixel.exe pasta-de-saida foto.cr3
 const { chromium } = require("playwright-core");
 const { spawn, execFileSync } = require("node:child_process");
 const assert = require("node:assert");
@@ -103,6 +103,29 @@ async function info(page, re) {
   answerDialog("Exportar", jpg);
   await info(page, "Salvo: saida.jpg$");
   assert.equal(fs.readFileSync(jpg).readUInt16BE(0), 0xffd8, "o .jpg não é JPEG");
+
+  // RAW: abrir, revelar, desfazer e exportar na resolução total
+  await page.keyboard.press("Control+o");
+  answerDialog("Abrir foto", path.resolve(process.argv[4]));
+  await info(page, "6240 × 4160 px · EOS RP");
+  const shot = () => page.evaluate(() => document.getElementById("view").toDataURL());
+  await page.waitForTimeout(1000);
+  const plain = await shot();
+  await page.focus("#ev");
+  for (let i = 0; i < 20; i++) await page.keyboard.press("ArrowRight");
+  await page.waitForTimeout(1500);
+  assert.equal(await page.inputValue("#ev"), "1");
+  assert.notEqual(await shot(), plain, "a exposição do RAW não mudou a imagem");
+  await page.screenshot({ path: path.join(out, "3-raw.png") });
+  await page.keyboard.press("Control+z");
+  await page.waitForTimeout(1000);
+  assert.equal(await shot(), plain, "Ctrl+Z não desfez a revelação");
+  const rawPng = path.join(out, "raw.png");
+  await page.click("#btnExport");
+  answerDialog("Exportar", rawPng);
+  await info(page, "Salvo: raw.png");
+  const q = fs.readFileSync(rawPng);
+  assert.deepEqual([q.readUInt32BE(16), q.readUInt32BE(20)], [6240, 4160]);
 
   assert.deepEqual(errors, []);
   await close(b);

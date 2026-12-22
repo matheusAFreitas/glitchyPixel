@@ -3,13 +3,14 @@
    window.go só existe dentro do app (funções de app.go); aberto direto
    no navegador, o app guarda predefinições no localStorage e baixa o PNG. */
 (() => {
-  const E = Engine, $ = id => document.getElementById(id);
+  const E = Engine, R = Develop, $ = id => document.getElementById(id);
   const PREVIEW_LONG = 1200;   // lado maior da pré-visualização; os px dos controles valem nesta escala
   const native = window.go ? window.go.main.App : null;
   const clone = o => JSON.parse(JSON.stringify(o));
   const el = (tag, cls) => { const n = document.createElement(tag); if (cls) n.className = cls; return n; };
 
   let S = clone(E.BASE);
+  let D = clone(R.NEUTRAL);      // revelação do RAW: é da foto, não entra nas predefinições
   let active = "b:Térmico";      // predefinição marcada: "b:" de fábrica, "u:" do usuário, "" nenhuma
   let userPresets = [];          // [{name, state}]
   let ch = "r";
@@ -18,20 +19,34 @@
   /* ---------- fonte e pré-visualização ---------- */
   const view = $("view"), vctx = view.getContext("2d");
   const hist = new Uint32Array(256);
-  let source = null, prev = null, bufA = null, bufB = null, showOriginal = false, dirty = true;
+  let source = null, prev = null, bufA = null, bufB = null, showOriginal = false, dirty = true, devDirty = false;
 
   function setSource(elm, w, h, name) {
     source = { el: elm, w, h, name };
     const k = Math.min(1, PREVIEW_LONG / Math.max(w, h)), pw = Math.max(1, Math.round(w * k)), ph = Math.max(1, Math.round(h * k));
     const t = el("canvas"); t.width = pw; t.height = ph;
     const x = t.getContext("2d", { willReadFrequently: true }); x.drawImage(elm, 0, 0, pw, ph);
-    prev = x.getImageData(0, 0, pw, ph);
+    usePreview(x.getImageData(0, 0, pw, ph));
+    $("develop").hidden = true; D = clone(R.NEUTRAL); History.forget();
+  }
+  /* RAW: `raw` guarda o arquivo e a versão reduzida, em 16 bits, de onde a
+     pré-visualização é revelada de novo a cada ajuste. */
+  function setRawSource(raw, name) {
+    source = { raw, w: raw.fullW, h: raw.fullH, name };
+    D = clone(R.NEUTRAL); History.forget();
+    usePreview(new ImageData(raw.w, raw.h));
+    devDirty = true; $("develop").hidden = false; syncControls();
+  }
+  function usePreview(img) {
+    const pw = img.width, ph = img.height;
+    prev = img;
     bufA = new Uint8ClampedArray(pw * ph * 4); bufB = new Uint8ClampedArray(pw * ph * 4);
     view.width = pw; view.height = ph; dirty = true;
   }
   function render() {
     if (!prev) return;
     const w = prev.width, h = prev.height;
+    if (devDirty) { devDirty = false; if (source.raw) R.preview(source.raw, D, prev.data); }
     hist.fill(0);
     const out = E.run(prev.data, w, h, 1, S, L.u, { hist, bufA, bufB });
     vctx.putImageData(showOriginal ? prev : new ImageData(out, w, h), 0, 0);
@@ -39,17 +54,19 @@
   }
   function loop() { if (dirty) { dirty = false; render(); } requestAnimationFrame(loop); }
   function touch(curvesChanged) { if (curvesChanged) L = E.lutsFor(S); dirty = true; History.later(); }
+  function touchDevelop() { devDirty = true; touch(false); }
 
   /* ---------- desfazer e refazer ----------
-     Toda mudança em S passa por touch(), que agenda um passo. Um arrasto vira
+     Toda mudança em S ou D passa por touch(), que agenda um passo. Um arrasto vira
      um passo só (nada é gravado com o botão do mouse apertado) e cada clique
      fecha o passo anterior antes de começar o dele. */
   const History = (() => {
-    const steps = [], MAX = 300;   // [{s: S em JSON, active}]
+    const steps = [], MAX = 300;   // [{s: S e D em JSON, active}]
+    const now = () => JSON.stringify([S, D]);
     let pos = -1, timer = 0, down = false;
     function commit() {
       clearTimeout(timer); timer = 0;
-      const s = JSON.stringify(S);
+      const s = now();
       if (pos >= 0 && steps[pos].s === s) return;
       steps.length = pos + 1; steps.push({ s, active });
       if (steps.length > MAX) steps.shift();
@@ -60,20 +77,31 @@
       buttons();
     }
     function buttons() {
-      $("btnUndo").disabled = pos <= 0 && (pos < 0 || steps[pos].s === JSON.stringify(S));
+      $("btnUndo").disabled = pos <= 0 && (pos < 0 || steps[pos].s === now());
       $("btnRedo").disabled = pos >= steps.length - 1;
     }
     function go(d) {
       if (down) return;
       commit();
       if (!steps[pos + d]) return;
-      pos += d; S = JSON.parse(steps[pos].s); active = steps[pos].active;
+      pos += d; [S, D] = JSON.parse(steps[pos].s); devDirty = true; active = steps[pos].active;
       syncControls(); L = E.lutsFor(S); dirty = true; buttons();
+    }
+    // foto nova: a revelação da anterior não vale para ela, só o glitch continua desfazível
+    function forget() {
+      if (pos < 0) return;
+      const seen = steps.splice(0).map(p => ({ s: JSON.stringify([JSON.parse(p.s)[0], D]), active: p.active }));
+      let at = 0;
+      seen.forEach((p, i) => {
+        if (!steps.length || steps[steps.length - 1].s !== p.s) steps.push(p);
+        if (i === pos) at = steps.length - 1;
+      });
+      pos = at; buttons();
     }
     window.addEventListener("pointerdown", () => { if (pos >= 0) commit(); down = true; }, true);
     for (const ev of ["pointerup", "pointercancel"]) window.addEventListener(ev, () => { down = false; if (pos >= 0) later(); }, true);
     window.addEventListener("keydown", e => { if (pos >= 0 && (e.key === "Enter" || e.key === " ")) commit(); }, true);
-    return { commit, later, undo: () => go(-1), redo: () => go(1) };
+    return { commit, later, forget, undo: () => go(-1), redo: () => go(1) };
   })();
   $("btnUndo").addEventListener("click", History.undo);
   $("btnRedo").addEventListener("click", History.redo);
@@ -209,9 +237,20 @@
       { k: "interShift", label: "Deslocamento dos campos", min: 0, max: 60, fmt: px },
       { k: "interDark", label: "Escurecer linhas", min: 0, max: 100, fmt: pct }] }
   ];
-  const SYNC = [];   // funções que copiam S para cada controle
+  const signed = v => (v > 0 ? "+" : "") + v;
+  const DEVELOP = [
+    { k: "ev", label: "Exposição do RAW", min: -4, max: 4, step: 0.05, fmt: v => (v > 0 ? "+" : "") + (+v).toFixed(2) + " EV" },
+    { k: "temp", label: "Temperatura (frio, quente)", min: -100, max: 100, fmt: signed },
+    { k: "tint", label: "Matiz (verde, magenta)", min: -100, max: 100, fmt: signed },
+    { k: "devContrast", label: "Contraste do RAW", min: -100, max: 100, fmt: signed },
+    { k: "highlights", label: "Altas luzes", min: -100, max: 100, fmt: signed },
+    { k: "shadows", label: "Sombras", min: -100, max: 100, fmt: signed },
+    { k: "nrLuma", label: "Reduzir ruído", min: 0, max: 100, fmt: pct },
+    { k: "nrColor", label: "Reduzir ruído de cor", min: 0, max: 100, fmt: pct }
+  ];
+  const SYNC = [];   // funções que copiam S e D para cada controle
 
-  function buildControl(c, host) {
+  function buildControl(c, host, dev) {
     if (c.t === "check") {
       const lab = el("label", "check"), inp = el("input"), sp = el("span");
       inp.type = "checkbox"; inp.id = c.k; lab.htmlFor = c.k; sp.textContent = c.label; lab.append(inp, sp); host.append(lab);
@@ -229,10 +268,16 @@
       lab.htmlFor = c.k; lab.textContent = c.label; out.htmlFor = c.k; out.id = c.k + "-out";
       inp.type = "range"; inp.id = c.k; inp.min = c.min; inp.max = c.max; inp.step = c.step || 1;
       d.append(lab, out, inp); host.append(d);
-      inp.addEventListener("input", () => { S[c.k] = +inp.value; out.textContent = c.fmt(S[c.k]); edited(); touch(false); });
-      SYNC.push(() => { inp.value = S[c.k]; out.textContent = c.fmt(S[c.k]); });
+      const state = () => (dev ? D : S);
+      inp.addEventListener("input", () => {
+        state()[c.k] = +inp.value; out.textContent = c.fmt(+inp.value);
+        if (dev) touchDevelop(); else { edited(); touch(false); }
+      });
+      SYNC.push(() => { inp.value = state()[c.k]; out.textContent = c.fmt(state()[c.k]); });
     }
   }
+  DEVELOP.forEach(c => buildControl(c, $("developControls"), true));
+  $("btnDevReset").addEventListener("click", () => { D = clone(R.NEUTRAL); syncControls(); touchDevelop(); });
   const secHost = $("sections");
   for (const sec of SECTIONS) {
     if (!sec.toggle) {
@@ -311,12 +356,54 @@
 
   /* ---------- abrir foto ---------- */
   const stage = $("stage");
+  let opening = 0;   // só a última foto pedida entra na tela
+  /* Cada pedido usa um worker novo, para a memória do leitor de RAW voltar inteira. */
+  function rawWorker(msg) {
+    return new Promise((res, rej) => {
+      const w = new Worker("raw/worker.js");
+      const end = (f, v) => { w.terminate(); f(v); };
+      w.onmessage = e => (e.data.error ? end(rej, new Error(e.data.error)) : end(res, e.data));
+      w.onerror = e => end(rej, new Error(e.message || "worker"));
+      w.postMessage(msg);
+    });
+  }
+  async function openRaw(file) {
+    const turn = ++opening;
+    setBusy("Revelando o RAW…");
+    try {
+      const raw = await rawWorker({ file, long: PREVIEW_LONG });
+      raw.file = file;
+      raw.base = R.baseExposure(raw, raw.thumb ? await thumbLuma(raw.thumb) : null);
+      delete raw.thumb;
+      if (turn !== opening) return;
+      setRawSource(raw, file.name.replace(/\.[^.]+$/, ""));
+      info.textContent = `${file.name} · ${raw.fullW} × ${raw.fullH} px · ${raw.model}`;
+    } catch (err) {
+      console.error(err);
+      if (turn === opening) info.textContent = "Não consegui ler esse RAW. O arquivo pode estar incompleto.";
+    } finally { if (turn === opening && !exporting) setBusy(""); }
+  }
+  // brilho médio (0 a 255) do JPEG que a câmera fez, para partir dele
+  async function thumbLuma(jpeg) {
+    try {
+      const bmp = await createImageBitmap(new Blob([jpeg], { type: "image/jpeg" }), { resizeWidth: 96, resizeHeight: 64, resizeQuality: "medium" });
+      const c = el("canvas"); c.width = 96; c.height = 64;
+      const x = c.getContext("2d"); x.drawImage(bmp, 0, 0); bmp.close();
+      const d = x.getImageData(0, 0, 96, 64).data; let sum = 0;
+      for (let i = 0; i < d.length; i += 4) sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+      return sum / (96 * 64);
+    } catch (_) { return null; }
+  }
   async function openFile(file) {
-    if (!file) return;
-    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { info.textContent = "Esse arquivo não abre aqui. Exporte a foto em PNG ou JPEG e tente de novo."; return; }
+    if (!file || exporting) return;
+    if (/\.cr3$/i.test(file.name)) { await openRaw(file); return; }
+    const turn = ++opening;
+    setBusy("");
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { info.textContent = "Esse arquivo não abre aqui. Use CR3, PNG, JPEG ou WebP."; return; }
     const img = new Image(), url = URL.createObjectURL(file);
     try { img.src = url; await img.decode(); }
     catch (_) { info.textContent = "Não consegui ler essa imagem. Exporte de novo em PNG ou JPEG."; URL.revokeObjectURL(url); return; }
+    if (turn !== opening) { URL.revokeObjectURL(url); return; }
     setSource(img, img.naturalWidth, img.naturalHeight, file.name.replace(/\.[^.]+$/, ""));
     info.textContent = `${file.name} · ${img.naturalWidth} × ${img.naturalHeight} px`;
   }
@@ -358,13 +445,21 @@
       if (!target) { info.textContent = "Exportação cancelada."; return; }
     }
     exporting = true; $("btnExport").disabled = true;
-    setBusy(`Processando ${source.w} × ${source.h} px…`);
+    // a edição pode mudar enquanto o RAW é revelado: vale a do momento do clique
+    const src = source, state = clone(S), dev = clone(D), luts = L, pw = prev.width;
+    setBusy(`${src.raw ? "Revelando" : "Processando"} ${src.w} × ${src.h} px…`);
     await new Promise(r => setTimeout(r, 60));
     try {
-      const w = source.w, h = source.h, c = el("canvas"); c.width = w; c.height = h;
-      const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(source.el, 0, 0, w, h);
-      const id = x.getImageData(0, 0, w, h);
-      const out = E.run(id.data, w, h, w / prev.width, S, L.u, { inPlace: true });
+      let id = null;
+      if (src.raw) {
+        const { file, base, w, h, clip, matrix, lin } = src.raw;
+        const full = await rawWorker({ file, D: dev, preview: { base, w, h, clip, matrix, lin } });
+        id = new ImageData(full.data, full.w, full.h);
+      }
+      const w = id ? id.width : src.w, h = id ? id.height : src.h, c = el("canvas"); c.width = w; c.height = h;
+      const x = c.getContext("2d", { willReadFrequently: true });
+      if (!id) { x.drawImage(src.el, 0, 0, w, h); id = x.getImageData(0, 0, w, h); }
+      const out = E.run(id.data, w, h, w / pw, state, luts.u, { inPlace: true });
       if (out !== id.data) id.data.set(out);
       x.putImageData(id, 0, 0);
       const jpeg = !!target && target.type === "image/jpeg";

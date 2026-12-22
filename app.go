@@ -17,6 +17,7 @@ import (
 
 var mimeTypes = map[string]string{
 	".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp",
+	".cr3": "image/x-canon-cr3",
 }
 
 // App reúne as funções que a interface chama (window.go.main.App) e serve as
@@ -65,7 +66,7 @@ func (a *App) PickPhoto() (*Picked, error) {
 	file, err := runtime.OpenFileDialog(a.ctx, runtime.OpenDialogOptions{
 		Title:            "Abrir foto",
 		DefaultDirectory: a.startDir(),
-		Filters:          []runtime.FileFilter{{DisplayName: "Imagens", Pattern: "*.png;*.jpg;*.jpeg;*.webp"}},
+		Filters:          []runtime.FileFilter{{DisplayName: "Imagens", Pattern: "*.png;*.jpg;*.jpeg;*.webp;*.cr3"}},
 	})
 	if err != nil || file == "" {
 		return nil, err

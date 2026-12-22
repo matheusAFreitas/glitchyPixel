@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self'; script-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; style-src 'self'; script-src 'self'; worker-src 'self'">
 <title>glitchyPixel</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="styles.css">
@@ -24,7 +24,7 @@
       <button class="btn" id="btnOriginal" type="button" title="Segure para comparar">Segurar: ver original</button>
       <button class="btn" id="btnOpen" type="button" title="Ctrl+O">Abrir foto</button>
       <button class="btn primary" id="btnExport" type="button" title="Ctrl+E">Exportar</button>
-      <input type="file" id="file" accept="image/png,image/jpeg,image/webp" hidden>
+      <input type="file" id="file" accept="image/png,image/jpeg,image/webp,.cr3" hidden>
     </div>
   </div>
 </header>
@@ -36,6 +36,14 @@
   </section>
 
   <aside class="rack" aria-label="Controles">
+    <div class="sec" id="develop" hidden>
+      <h2>Revelação do RAW</h2>
+      <div id="developControls"></div>
+      <div class="btnrow">
+        <button class="btn" id="btnDevReset" type="button">Zerar revelação</button>
+      </div>
+    </div>
+
     <div class="sec">
       <h2>Predefinições</h2>
       <div class="chips" id="presets"></div>
@@ -92,6 +100,7 @@
   </div>
 </dialog>
 
+<script src="develop.js"></script>
 <script src="engine.js"></script>
 <script src="presets.js"></script>
 <script src="demo.js"></script>
