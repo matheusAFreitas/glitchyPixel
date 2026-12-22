@@ -68,6 +68,27 @@ async function info(page, re) {
   await page.waitForTimeout(1000);
   await page.screenshot({ path: path.join(out, "2-foto.png") });
 
+  // desfazer: uma edição à mão, depois predefinição e sorteio por cima dela
+  const undoState = () => page.evaluate(() => [document.getElementById("contrast").value,
+    document.getElementById("strip").toDataURL(), document.querySelector('#presets .chip[data-on="true"]')?.textContent ?? ""]);
+  await page.focus("#contrast");
+  for (let i = 0; i < 5; i++) await page.keyboard.press("ArrowRight");
+  await page.waitForTimeout(800);
+  const mine = await undoState();
+  await page.click("#presets >> text=Galhos");
+  await page.click("#btnRandCurves"); await page.click("#btnRandCurves");   // cliques seguidos: um passo cada
+  await page.waitForTimeout(200);
+  const last = await undoState();
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Control+z");
+  await page.waitForTimeout(200);
+  assert.deepEqual(await undoState(), mine, "Ctrl+Z não voltou à edição");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Control+y");
+  await page.waitForTimeout(200);
+  assert.deepEqual(await undoState(), last, "Ctrl+Y não refez");
+  for (let i = 0; i < 4; i++) await page.click("#btnUndo");                  // as 5 setas são um passo só
+  await page.waitForTimeout(200);
+  assert.equal((await undoState())[2], "Derretido", "o botão não voltou à predefinição");
+
   const png = path.join(out, "saida.png");
   await page.click("#btnExport");
   answerDialog("Exportar", png);

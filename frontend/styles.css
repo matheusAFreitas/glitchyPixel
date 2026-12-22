@@ -37,6 +37,9 @@ button, select, input { font: inherit; color: inherit; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: #1a0610; font-weight: 600; }
 .btn.primary:hover { filter: brightness(1.1); }
 .btn[disabled] { opacity: .5; cursor: default; }
+.pair { display: flex; gap: 4px; }
+.pair .btn { padding: 7px 9px; display: grid; place-items: center; }
+.pair svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ---------- palco e rack ---------- */
 main { display: grid; grid-template-columns: minmax(0, 1fr) 392px; min-height: 0; }

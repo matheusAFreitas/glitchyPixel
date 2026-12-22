@@ -12,7 +12,7 @@ O arquivo não tem assinatura digital, então o SmartScreen pode avisar na prime
 
 Para atualizar, clique em **Procurar atualização**: o app baixa a versão nova, confere o SHA-256 e troca o próprio `.exe`, na mesma pasta. O arquivo baixado com a versão no nome vira `glitchyPixel.exe` na primeira vez. Ao abrir, ele também olha se há versão nova, mas nada é baixado sem confirmar.
 
-Atalhos: **Ctrl+O** abre, **Ctrl+E** exporta, **F11** tela cheia.
+Atalhos: **Ctrl+O** abre, **Ctrl+E** exporta, **Ctrl+Z** desfaz, **Ctrl+Y** refaz, **F11** tela cheia.
 
 ## Compilar
 

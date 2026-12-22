@@ -38,7 +38,45 @@
     drawCurve();
   }
   function loop() { if (dirty) { dirty = false; render(); } requestAnimationFrame(loop); }
-  function touch(curvesChanged) { if (curvesChanged) L = E.lutsFor(S); dirty = true; }
+  function touch(curvesChanged) { if (curvesChanged) L = E.lutsFor(S); dirty = true; History.later(); }
+
+  /* ---------- desfazer e refazer ----------
+     Toda mudança em S passa por touch(), que agenda um passo. Um arrasto vira
+     um passo só (nada é gravado com o botão do mouse apertado) e cada clique
+     fecha o passo anterior antes de começar o dele. */
+  const History = (() => {
+    const steps = [], MAX = 300;   // [{s: S em JSON, active}]
+    let pos = -1, timer = 0, down = false;
+    function commit() {
+      clearTimeout(timer); timer = 0;
+      const s = JSON.stringify(S);
+      if (pos >= 0 && steps[pos].s === s) return;
+      steps.length = pos + 1; steps.push({ s, active });
+      if (steps.length > MAX) steps.shift();
+      pos = steps.length - 1; buttons();
+    }
+    function later() {
+      clearTimeout(timer); timer = down ? 0 : setTimeout(commit, 500);
+      buttons();
+    }
+    function buttons() {
+      $("btnUndo").disabled = pos <= 0 && (pos < 0 || steps[pos].s === JSON.stringify(S));
+      $("btnRedo").disabled = pos >= steps.length - 1;
+    }
+    function go(d) {
+      if (down) return;
+      commit();
+      if (!steps[pos + d]) return;
+      pos += d; S = JSON.parse(steps[pos].s); active = steps[pos].active;
+      syncControls(); L = E.lutsFor(S); dirty = true; buttons();
+    }
+    window.addEventListener("pointerdown", () => { if (pos >= 0) commit(); down = true; }, true);
+    for (const ev of ["pointerup", "pointercancel"]) window.addEventListener(ev, () => { down = false; if (pos >= 0) later(); }, true);
+    window.addEventListener("keydown", e => { if (pos >= 0 && (e.key === "Enter" || e.key === " ")) commit(); }, true);
+    return { commit, later, undo: () => go(-1), redo: () => go(1) };
+  })();
+  $("btnUndo").addEventListener("click", History.undo);
+  $("btnRedo").addEventListener("click", History.redo);
 
   /* ---------- editor de curva ---------- */
   const cv = $("curve"), cctx = cv.getContext("2d"), strip = $("strip"), sctx = strip.getContext("2d");
@@ -387,9 +425,16 @@
 
   /* ---------- atalhos ---------- */
   window.addEventListener("keydown", e => {
-    const k = e.key.toLowerCase();
-    if ((e.ctrlKey || e.metaKey) && k === "o") { e.preventDefault(); pickPhoto(); }
-    else if ((e.ctrlKey || e.metaKey) && k === "e") { e.preventDefault(); exportImage(); }
+    const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+    if (mod && (k === "z" || k === "y")) {
+      // no nome da predefinição, Ctrl+Z desfaz o texto digitado
+      if ((e.target.id === "presetName" && e.target.value) || $("updDialog").open) return;
+      e.preventDefault();
+      if (k === "y" || e.shiftKey) History.redo(); else History.undo();
+      return;
+    }
+    if (mod && k === "o") { e.preventDefault(); pickPhoto(); }
+    else if (mod && k === "e") { e.preventDefault(); exportImage(); }
     else if (k === "f11" && native) {
       e.preventDefault();
       window.runtime.WindowIsFullscreen().then(on => (on ? window.runtime.WindowUnfullscreen() : window.runtime.WindowFullscreen()));
@@ -400,7 +445,7 @@
   (async () => {
     S = Object.assign(clone(E.BASE), clone(BUILTIN_PRESETS["Térmico"]));
     const demo = makeDemoScene(); setSource(demo, demo.width, demo.height, "exemplo");
-    syncControls(); touch(true); requestAnimationFrame(loop);
+    syncControls(); touch(true); History.commit(); requestAnimationFrame(loop);
     try { const list = await Store.load(); if (Array.isArray(list)) { userPresets = list.filter(p => p && typeof p.name === "string" && p.state); renderPresets(); } }
     catch (err) { console.error(err); }
   })();

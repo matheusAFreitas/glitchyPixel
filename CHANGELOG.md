@@ -1,5 +1,9 @@
 # Versões
 
+## 0.3.0
+
+- Desfazer e refazer: Ctrl+Z e Ctrl+Y, ou as setas no topo. Vale para tudo que muda a edição, inclusive trocar de predefinição e sortear curvas.
+
 ## 0.2.0
 
 - Botão "Procurar atualização": baixa a versão nova, confere o arquivo e troca o programa sozinho.
