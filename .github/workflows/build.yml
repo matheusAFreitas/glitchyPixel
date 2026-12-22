@@ -39,6 +39,9 @@ jobs:
         run: |
           npm install --no-save --no-audit --no-fund --prefix "$RUNNER_TEMP/pw" playwright-core@1.63.0
           NODE_PATH="$RUNNER_TEMP/pw/node_modules" node scripts/e2e.js glitchyPixel.exe "$RUNNER_TEMP/e2e"
+      - if: always()
+        shell: pwsh
+        run: scripts/dump.ps1 "$env:RUNNER_TEMP/e2e"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
