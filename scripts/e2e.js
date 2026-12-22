@@ -29,16 +29,9 @@ async function open() {
 }
 async function close(b) { await b.close().catch(() => {}); proc.kill(); await wait(3000); }
 
-// Digita o caminho na janela nativa que tem esse título e confirma.
-function answerDialog(title, file) {
-  execFileSync("powershell", ["-NoProfile", "-Command", `
-    $s = New-Object -ComObject WScript.Shell
-    $ok = $false
-    foreach ($i in 1..60) { if ($s.AppActivate('${title}')) { $ok = $true; break }; Start-Sleep -Milliseconds 500 }
-    if (-not $ok) { throw 'a janela ${title} nao abriu' }
-    Start-Sleep -Seconds 2
-    $s.SendKeys('^a'); $s.SendKeys('${file}'); Start-Sleep -Milliseconds 700; $s.SendKeys('{ENTER}')`], { stdio: "inherit" });
-}
+// Preenche o caminho na janela nativa que tem esse título e confirma.
+const answerDialog = (title, file) => execFileSync("pwsh",
+  ["-NoProfile", "-File", path.join(__dirname, "dialog.ps1"), title, file], { stdio: "inherit" });
 const info = (page, re) => page.waitForFunction(r => new RegExp(r).test(document.getElementById("info").textContent), re, { timeout: 120000 });
 
 (async () => {
