@@ -5,6 +5,7 @@
    é a chave do sorteio próprio do efeito, para os que têm algo de aleatório. */
 const Controls = (() => {
   const DIRS = [["down", "Para baixo", "down"], ["up", "Para cima", "up"], ["right", "Para a direita", "right"], ["left", "Para a esquerda", "left"]];
+  const HUES = ["Vermelho", "Amarelo", "Verde", "Ciano", "Azul", "Magenta", "Branco, cinza e preto"].map((name, i) => [Engine.HUES[i], name, "dot"]);
   const px = " px", pct = "%";
   const LOOSE = 35;      // a imprecisão de quem escolhe o contorno; em Engine.BASE ela é 0, para as edições antigas continuarem iguais
 
@@ -26,6 +27,8 @@ const Controls = (() => {
   const EFFECTS = [
     { toggle: "sortOn", title: "Pixel sorting", controls: [
       { k: "sortDir", t: "choice", label: "Direção", options: DIRS },
+      { k: "sortSkip", t: "choice", label: "Cores afetadas", options: HUES, on: (skip, hue) => !skip.includes(hue),
+        title: "Clique numa cor para o efeito não mexer nela. Dois cliques: ele mexe só nela. Com o mouse na foto, a cor debaixo dele fica marcada aqui." },
       { k: "sortLo", label: "Do brilho", min: 0, max: 100, unit: pct, title: "Só os trechos entre estes dois brilhos são ordenados" },
       { k: "sortHi", label: "Até o brilho", min: 0, max: 100, unit: pct, title: "Só os trechos entre estes dois brilhos são ordenados" },
       { k: "sortMax", label: "Comprimento", min: 10, max: 1200, unit: px }] },
@@ -86,6 +89,7 @@ const Controls = (() => {
   ];
 
   const BRUSH = [
+    { k: "maskShow", t: "toggle", label: "Listras na área protegida", title: "Aparecem só na tela, e não na foto exportada (tecla O)" },
     { k: "size", label: "Tamanho", min: 4, max: 400, unit: px, base: 60, title: "Teclas [ e ]" },
     { k: "soft", label: "Borda macia", min: 0, max: 100, unit: pct, base: 20 },
     { k: "edges", t: "toggle", label: "Não passar das bordas", title: "O pincel só pega cores parecidas com a que está no centro dele" },
@@ -94,14 +98,14 @@ const Controls = (() => {
   const MASK = [
     { k: "keep", t: "choice", label: "Na área protegida fica", options: [["below", "O de baixo"], ["color", "Só a cor"]],
       title: "Só a cor: as curvas desta camada valem, mas a destruição não" },
-    { k: "maskShow", t: "toggle", label: "Listras na área protegida", title: "Aparecem só na tela" }
+    { k: "hold", t: "toggle", label: "Não escorrer para fora", title: "O Pixel sorting para na borda da área protegida, e não leva para fora o que está dentro dela" }
   ];
 
   const KEYS = [
     ["G", "Fotos"], ["E", "Editar"], ["← →", "Foto anterior e próxima"], ["T", "Tira de fotos"], ["F", "Só a foto, sem os painéis"], ["F11", "Tela cheia"],
     ["\\", "Ver o original, e voltar"], ["Y", "Original e editado lado a lado"], ["C", "Cortar"], ["Roda do mouse", "Aproximar"], ["Ctrl 0", "Ajustar à tela"], ["Espaço", "Segurar e arrastar: mover a foto"],
     ["Ctrl Z", "Desfazer"], ["Ctrl Y", "Refazer"], ["Ctrl J", "Duplicar a camada"], ["Ctrl Shift N", "Nova camada"], ["Delete", "Apagar a camada"], ["R", "Predefinição aleatória"],
-    ["M", "Máscara"], ["I", "Info da foto"], ["X", "Trocar entre proteger e pôr glitch"], ["Shift", "Segurar: o pincel faz o contrário"], ["[ ]", "Tamanho do pincel"],
+    ["M", "Máscara"], ["I", "Info da foto"], ["X", "Trocar entre proteger e pôr glitch"], ["O", "Listras na área protegida"], ["Shift", "Segurar: o pincel faz o contrário"], ["[ ]", "Tamanho do pincel"],
     ["Ctrl O", "Abrir um arquivo"], ["Ctrl E", "Exportar"], ["L", "Legenda do Instagram"], ["Dois cliques", "Num controle: voltar ao padrão"],
     ["Arrastar na foto", "Em Efeitos: mover a faixa da VHS ou onde os riscos começam"]
   ];

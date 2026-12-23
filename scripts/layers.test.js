@@ -123,14 +123,14 @@ test("mil mudanças ao acaso: tela, cálculo do zero e exportação concordam", 
     else if (r < 0.4) l.opacity = pick([0, 35, 100, 100]);
     else if (r < 0.5) l.mode = pick([...modes, "normal", "normal"]);
     else if (r < 0.6) l.over = pick(["below", "photo"]);
-    else if (r < 0.65) l.keep = pick(["below", "color"]);
+    else if (r < 0.65) { l.keep = pick(["below", "color"]); l.hold = rng() < 0.5; }
     else if (r < 0.8) { if (masks[l.id] && rng() < 0.4) delete masks[l.id]; else masks[l.id] = { v: v++, data: mask(rng) }; }
     else if (r < 0.9) { list.splice(list.indexOf(l), 1); list.splice((rng() * (list.length + 1)) | 0, 0, l); }
-    else l.fx = { ...l.fx, exposure: rng() * 2 - 1 };
+    else l.fx = { ...l.fx, exposure: rng() * 2 - 1, sortOn: rng() < 0.6, sortSkip: pick(["", "", "r", "gb", "n"]) };
     const sel = rng() < 0.8 && list.length ? pick(list).id : 0, res = frame(R, list, masks, sel);
     if (res.image) shown = res.image;
     if (i % 5) continue;
-    const what = `passo ${i}: ${JSON.stringify(list.map(o => [o.on, o.opacity, o.mode, o.over, o.keep, !!masks[o.id]]))}`;
+    const what = `passo ${i}: ${JSON.stringify(list.map(o => [o.on, o.opacity, o.mode, o.over, o.keep, o.hold, o.fx.sortOn, o.fx.sortSkip, !!masks[o.id]]))}`;
     same(shown, fresh(list, masks), "guardado, " + what);
     same(shown, whole(list, masks), "exportação, " + what);
     if (sel) assert.equal(res.hist.reduce((a, b) => a + b), 3 * W * H, "histograma, " + what);

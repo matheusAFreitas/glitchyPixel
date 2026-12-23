@@ -1,5 +1,13 @@
 # Versões
 
+## 1.7.0
+
+- No Pixel sorting, "Cores afetadas" escolhe em que cores o efeito mexe. Clique no vermelho, por exemplo, e tudo que é vermelho fica inteiro: não sai do lugar, e nada passa por cima. Dois cliques numa cor fazem o contrário, e o efeito mexe só nela.
+- Passe o mouse na foto, com a aba Efeitos aberta, e a cor que está debaixo dele fica marcada na lista. Assim dá para saber qual apagar.
+- Na aba Máscara, as listras que mostram a área protegida agora aparecem sozinhas enquanto você pinta, também com a camada escondida ou com o original na tela. Elas estão mais finas, para a foto aparecer entre elas, e a tecla O desliga.
+- O Pixel sorting para na borda da área protegida. O que está dentro dela não aparece mais do lado de fora, seja qual for a ordem das camadas. Para voltar ao jeito antigo, desligue "Não escorrer para fora".
+- As edições que você já tinha abrem iguais. Se uma camada delas já tinha máscara, ligue "Não escorrer para fora" para a máscara segurar o efeito.
+
 ## 1.6.0
 
 - No arrasto de pixels, os riscos podem ir para mais de um lado ao mesmo tempo. Em "Direções", cada seta liga e desliga sozinha: com ↓ e ↑ ligadas, eles saem por baixo e por cima de uma passarela, e ela fica inteira no meio.

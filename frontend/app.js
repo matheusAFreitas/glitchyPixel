@@ -106,30 +106,18 @@
     if (resized) for (const c of [view, before]) { c.width = w; c.height = h; }
     stage.origin(x, y); stage.split(how === "side");
     if (resized) stage.reset();
-    const lit = tab === "color" && cur() && input && !draft ? curve.lit() : null, m = tab === "mask" && show.maskShow && !draft && masks[sel];
-    vctx.putImageData(how === "photo" ? dress(px, lit) : dress(shown, lit, m), -x, -y);
+    const lit = tab === "color" && cur() && input && !draft ? curve.lit() : null;
+    vctx.putImageData(dress(how === "photo" ? px : shown, lit), -x, -y);
     if (how === "side") bctx.putImageData(dress(px, lit), -x, -y);
     $("tag").hidden = !how; $("tag").textContent = how === "photo" ? "Original" : "Editado";
     drawMarks();
   }
-  // a imagem com as listras da máscara, ou com só os pontos que lit() escolhe acesos
-  function dress(img, lit, m) {
-    if (!lit && !m) return img;
-    const t = new ImageData(new Uint8ClampedArray(img.data), img.width, img.height);
-    if (lit) fog(t.data, lit); else stripes(t.data, m.data, t.width);
-    return t;
-  }
-  function fog(d, lit) {
+  // a imagem com só os pontos que lit() escolhe acesos
+  function dress(img, lit) {
+    if (!lit) return img;
+    const t = new ImageData(new Uint8ClampedArray(img.data), img.width, img.height), d = t.data;
     for (let o = 0; o < d.length; o += 4) if (!lit(input[o], input[o + 1], input[o + 2])) { d[o] = d[o] * 0.2 + 48; d[o + 1] = d[o + 1] * 0.2 + 48; d[o + 2] = d[o + 2] * 0.2 + 48; }
-  }
-  // listras claras e escuras: aparecem em cima de qualquer cor de glitch
-  function stripes(d, m, w) {
-    for (let p = 0, o = 0; p < m.length; p++, o += 4) {
-      const a = (255 - m[p]) / 255 * 0.55;
-      if (!a) continue;
-      const v = ((p % w) + Math.floor(p / w)) % 16 < 8 ? 255 : 0;
-      d[o] += (v - d[o]) * a; d[o + 1] += (v - d[o + 1]) * a; d[o + 2] += (v - d[o + 2]) * a;
-    }
+    return t;
   }
   function settled() { Edits.finish(); tiles(); }
 
@@ -264,7 +252,7 @@
         found[id] = { v: ++maskV, data: m.w === w && m.h === h ? data : data.constructor.from({ length: w * h },
           (_, p) => data[(((((p / w) | 0) + 0.5) * m.h / h) | 0) * m.w + (((p % w) + 0.5) * m.w / w | 0)]) };
       }
-      return { layers: doc.layers.map(l => renamed({ ...Layers.NEW, name: "Camada", auto: false, preset: "", ...l, fx: Layers.renewed({ ...clone(E.BASE), ...l.fx }) })),
+      return { layers: doc.layers.map(l => renamed({ ...Layers.NEW, hold: !found[l.id], name: "Camada", auto: false, preset: "", ...l, fx: Layers.renewed({ ...clone(E.BASE), ...l.fx }) })),
         masks: found, D: { ...R.NEUTRAL, ...doc.dev }, crop: doc.crop, sel: doc.sel, stale: doc.stale };
     }
     return { read, text, save, finish, waiting, opened(stale) { saved = state(); step = take(); due = !!stale; } };
@@ -276,8 +264,9 @@
     box: $("stage"), main: { node: $("paneAfter"), canvas: view }, twin: { node: $("paneBefore"), canvas: before },
     tool: () => (!photo || !shown ? null : draft ? cropTool : painting() ? brushTool : drawing ? lineTool : pulling && tab === "color" && cur() ? pullTool : grip && gripsNow().length ? gripTool : null),
     hover(x, y, e) {
-      pointer = x === null ? null : { x, y, shift: e.shiftKey }; drawMarks();
+      pointer = x === null ? null : { x, y, shift: e.shiftKey }; if (!stroke) drawMarks();
       if (draft) cropTool.hover(x, y); else if (tab === "color") curve.draw(); else gripTool.hover(x, y);
+      markHue();
     },
     changed() { $("btnFit").textContent = stage.zoomed === 1 ? "Ajustar" : stage.zoomed.toFixed(1).replace(".", ",") + "×"; drawMarks(); }
   });
@@ -306,13 +295,14 @@
   $("btnSide").addEventListener("click", () => setCompare(compare === "side" ? "" : "side"));
 
   /* ---------- marcas por cima da foto ----------
-     A moldura do corte, o círculo do pincel, a linha do contorno ou o que dá para
-     agarrar, em cada quadro. */
+     A moldura do corte, as listras da máscara e o círculo do pincel, a linha do
+     contorno ou o que dá para agarrar, em cada quadro. */
   const box = $("stage"), marks = $("marks"), g = marks.getContext("2d");
   let marked = false;
   function drawMarks() {
+    const striped = painting() && brush.maskShow && !!masks[sel], round = painting() && !!pointer && !box.classList.contains("hand");
     const what = !shown || body.classList.contains("loading") ? null : draft ? frameMark
-      : painting() && pointer && !box.classList.contains("hand") ? ringMark : lineSeen() ? lineMark : gripsNow().length && (gripTool.from || onPhoto()) ? gripMark : null;
+      : striped || round ? () => { if (striped) stripes(); if (round) ringMark(); } : lineSeen() ? lineMark : gripsNow().length && (gripTool.from || onPhoto()) ? gripMark : null;
     if (!what && !marked) return;
     const d = window.devicePixelRatio || 1, w = Math.round(box.clientWidth * d), h = Math.round(box.clientHeight * d);
     if (marks.width !== w || marks.height !== h) { marks.width = w; marks.height = h; }
@@ -324,6 +314,33 @@
   function outline(color, width = 1.5) {
     g.lineJoin = "round"; g.strokeStyle = "#000"; g.lineWidth = width + 2; g.stroke();
     g.strokeStyle = color; g.lineWidth = width; g.stroke();
+  }
+  /* A área protegida, com listras claras e escuras, que aparecem em cima de qualquer
+     cor e deixam a foto à mostra entre elas. Desenhadas aqui, e não na imagem, elas
+     seguem o pincel sem esperar o efeito. */
+  const veil = { v: 0, shape: el("canvas"), tile: el("canvas") };
+  function stripes() {
+    const { width: w, height: h } = shown, m = masks[sel], d = window.devicePixelRatio || 1, n = Math.round(20 * d), { shape, tile } = veil;
+    if (veil.v !== m.v || shape.width !== w || shape.height !== h) {
+      const img = new ImageData(w, h), dots = new Uint32Array(img.data.buffer);
+      for (let p = 0; p < dots.length; p++) dots[p] = (255 - m.data[p]) << 24;      // preto, tão opaco quanto o ponto é protegido
+      shape.width = w; shape.height = h; shape.getContext("2d").putImageData(img, 0, 0); veil.v = m.v;
+    }
+    if (tile.width !== n) {
+      tile.width = tile.height = n;
+      const t = tile.getContext("2d"); t.lineWidth = n * 0.175;
+      for (const [at, color] of [[0.125, "#fff"], [0.375, "#000"]]) {
+        t.beginPath(); for (let k = at * n; k < 3 * n; k += n) { t.moveTo(k + n, -n); t.lineTo(k - 2 * n, 2 * n); }
+        t.strokeStyle = color; t.stroke();
+      }
+    }
+    const c = part(), s = stage.scale, from = stage.spots(c.x, c.y).pop(), to = stage.spots(c.x + c.w, c.y + c.h).pop();      // no lado a lado, só na editada
+    const hatch = g.createPattern(tile, "repeat"); hatch.setTransform(new DOMMatrix([1 / d, 0, 0, 1 / d, from.x, from.y]));      // contadas do canto da foto, para andarem com ela
+    g.save(); g.beginPath(); g.rect(from.left, 0, from.right - from.left, box.clientHeight); g.clip();
+    g.beginPath(); g.rect(from.x, from.y, to.x - from.x, to.y - from.y); g.clip();
+    g.drawImage(shape, from.x - c.x * s, from.y - c.y * s, w * s, h * s);
+    g.globalCompositeOperation = "source-in"; g.globalAlpha = 0.7; g.fillStyle = hatch; g.fillRect(from.left, 0, from.right - from.left, box.clientHeight);
+    g.restore();
   }
   function ringMark() {
     for (const s of stage.spots(pointer.x, pointer.y)) {
@@ -371,7 +388,6 @@
 
   /* ---------- painéis de ajuste ---------- */
   const SYNC = [];                          // funções que levam o estado para cada controle
-  const show = { maskShow: false };         // opções que valem só para a tela
   function place(host, list, get, set) {
     for (const c of list) { const k = control(c, () => get()[c.k], v => set(c.k, v)); $(host).append(k.node); SYNC.push(k.sync); }
   }
@@ -379,7 +395,7 @@
   function setFx(k, v) {
     const f = cur().fx, was = { ...f };
     if (v === "edge" && f.smearFrom !== v) f.smearLoose ||= Controls.LOOSE;
-    f[k] = k === "smearDir" ? E.turn(f, v) : v; f.smearLine = Layers.sought(was, f); editedFx();
+    f[k] = k === "smearDir" ? E.turn(f, v) : k === "sortSkip" ? E.spare(f[k], v) : v; f.smearLine = Layers.sought(was, f); editedFx();
   }
   /* Cada curva tem o seu traçado: a linha "Traçado" mostra e muda o do canal escolhido,
      e o desenho no botão de cada canal é o dele. */
@@ -430,6 +446,26 @@
     for (const e of Controls.EFFECTS) if (e.seed) f[e.seed] = f[e.toggle] ? random() : E.seedOf(f, e.seed);
     f.seed = random(); syncControls(); editedFx();
   });
+
+  /* ---------- cores que o pixel sorting afeta ----------
+     Uma cor apagada fica inteira. Dois cliques deixam só ela acesa, e outros dois
+     acendem todas de novo. */
+  $("sortSkip").addEventListener("dblclick", e => {
+    const hue = e.target.closest("button")?.dataset.v, rest = E.HUES.replace(hue, "");
+    if (hue) { cur().fx.sortSkip = fx().sortSkip === rest ? "" : rest; syncControls(); editedFx(); }
+  });
+  // a cor da foto debaixo do mouse, como as curvas a deixam: a mais comum em 7 × 7 pontos
+  function hueAt(x, y) {
+    const { width: w, height: h } = shown, around = [-3, -2, -1, 0, 1, 2, 3], count = new Array(E.HUES.length).fill(0);
+    const at = around.flatMap(j => around.flatMap(i => { const o = (Math.min(h - 1, Math.max(0, y + j)) * w + Math.min(w - 1, Math.max(0, x + i))) * 4; return [input[o], input[o + 1], input[o + 2], 255]; }));
+    const out = E.colorsOf(Uint8ClampedArray.from(at), fx(), luts.u);
+    for (let o = 0; o < out.length; o += 4) count[E.hueOf(out[o], out[o + 1], out[o + 2])]++;
+    return E.HUES[count.indexOf(Math.max(...count))];
+  }
+  function markHue() {
+    const hue = tab === "fx" && cur() && fx().sortOn && input && onPhoto() ? hueAt(Math.floor(pointer.x), Math.floor(pointer.y)) : "";
+    for (const b of $("sortSkip").children) b.classList.toggle("under", b.dataset.v === hue);
+  }
 
   /* ---------- contorno do arrasto ----------
      Com "Começa em: Contorno", os riscos nascem na borda do que está na foto, e cada
@@ -574,6 +610,7 @@
     $("btnDuplicate").disabled = $("btnDelete").disabled = !l;
     $("layerControls").hidden = !l; syncForm();
     $("over").parentNode.classList.toggle("off", !!l && layers[0] === l);     // embaixo de todas, as duas opções dão no mesmo
+    $("hold").closest(".row").classList.toggle("off", !fx().sortOn);
     if (tab === "photo") tab = "color";       // "Revelação" é da foto; numa camada, o primeiro painel é a cor
     for (const b of $("tabs").children) b.hidden = b.dataset.tab !== "info" && (b.dataset.tab === "photo") === !!l;
     $("tab-photo").hidden = $("tab-info").hidden = !photo; $("develop").hidden = !(photo && photo.raw); $("noDevelop").hidden = !$("develop").hidden;
@@ -711,14 +748,12 @@
 
   /* ---------- máscara ---------- */
   const brush = {}; for (const c of Controls.BRUSH) brush[c.k] = c.base;
-  brush.edges = true;                       // o pincel é ferramenta, não edição: fica fora do desfazer
+  brush.edges = brush.maskShow = true;      // o pincel é ferramenta, não edição: fica fora do desfazer
   let erase = false;                        // false: protege a foto; true: devolve o glitch
-  let stroke = null;
+  let stroke = null, soon = 0;
   const painting = () => tab === "mask" && !!cur();
   place("brushControls", Controls.BRUSH, () => brush, (k, v) => { brush[k] = v; syncBrush(); });
-  place("maskControls", Controls.MASK, () => ({ keep: cur() ? cur().keep : "below", ...show }), (k, v) => {
-    if (k === "keep") { cur().keep = v; changed(); } else { show[k] = v; paint(); }
-  });
+  place("maskControls", Controls.MASK, () => cur() || Layers.NEW, (k, v) => { cur()[k] = v; changed(); });
 
   function setMask(data) {
     const { [sel]: old, ...rest } = masks;
@@ -729,20 +764,22 @@
   function setErase(on) { erase = on; syncBrush(); }
   function syncBrush() {
     press($("brushTool").children, b => (b.dataset.tool === "reveal") === erase);
-    $("maskHint").textContent = cur() && !cur().on ? "Esta camada está escondida: a pintura só aparece quando você mostrar a camada de novo."
-      : erase ? "Pinte na foto onde o glitch desta camada entra." : "Pinte na foto o que deve ficar livre desta camada.";
+    const seen = masks[sel] && brush.maskShow;
+    $("maskHint").textContent = erase && !masks[sel] ? "O glitch desta camada já entra na foto toda. Para escolher onde, clique em “Proteger tudo” e pinte."
+      : (erase ? "Pinte na foto onde o glitch desta camada entra." : "Pinte na foto o que deve ficar livre desta camada.") + (seen ? " O que está listrado já está protegido." : "")
+        + (cur() && !cur().on ? " Ela está escondida: clique no olho dela para ver o resultado." : "");
     $("tol").closest(".row").classList.toggle("off", !brush.edges);
     $("btnMaskInvert").disabled = $("btnMaskClear").disabled = !masks[sel];
     $("stage").classList.toggle("painting", painting()); stage.cursor(); drawMarks();
   }
   const brushTool = {
     down(x, y, e) {
-      reveal();
+      if (!brush.maskShow) reveal();        // as listras aparecem também em cima do original
       stroke = M.stroke(masks[sel] && masks[sel].data, px.data, px.width, px.height,
         { value: erase !== e.shiftKey ? 255 : 0, size: brush.size, soft: brush.soft, tol: brush.edges ? brush.tol : null });
       this.move(x, y);
     },
-    move(x, y) { stroke.to(x, y); masks = { ...masks, [sel]: { v: ++maskV, data: stroke.mask } }; touch(); },
+    move(x, y) { stroke.to(x, y); masks = { ...masks, [sel]: { v: ++maskV, data: stroke.mask } }; touch(); soon ||= requestAnimationFrame(() => { soon = 0; drawMarks(); }); },
     up() { stroke = null; renderLayers(); syncControls(); syncBrush(); History.later(); }
   };
   for (const b of $("brushTool").children) b.addEventListener("click", () => setErase(b.dataset.tool === "reveal"));
@@ -1329,6 +1366,7 @@
     if (k === "escape") { if (body.classList.contains("bare")) return run(() => { body.classList.remove("bare"); stage.place(); }); if (tab === "color" && curve.free()) return; if (pulling) setPulling(false); else if (drawing) setDrawing(""); else if (painting()) setTab("color"); else if (compare) setCompare(""); return; }
     if (k === "shift" && pointer) { pointer.shift = true; drawMarks(); }
     if (painting() && k === "x") return run(() => setErase(!erase));
+    if (painting() && k === "o") return run(() => $("maskShow").click());
     if (painting() && (k === "[" || k === "]")) run(() => biggerBrush(k === "]"));
   });
   window.addEventListener("keyup", e => {

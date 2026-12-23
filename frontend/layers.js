@@ -8,9 +8,11 @@
    Uma camada: { id, on, opacity: 0 a 100, mode: chave de MODES,
      over: "below" (as de baixo) ou "photo" (a foto original),
      keep: "below" ou "color", o que aparece onde a máscara protege,
+     hold: o pixel sorting para na borda da máscara, em vez de levar para fora dela o
+       que está protegido. Uma camada com máscara de até a 1.6.0 não tem isto ligado,
      fx: o estado do Engine } */
 const Layers = (() => {
-  const NEW = { on: true, opacity: 100, mode: "normal", over: "below", keep: "below" };
+  const NEW = { on: true, opacity: 100, mode: "normal", over: "below", keep: "below", hold: true };
 
   /* ---------- modos de mistura ----------
      b: valor de baixo, t: valor da camada, de 0 a 255. "color" e "luma" não são
@@ -60,6 +62,7 @@ const Layers = (() => {
     return out;
   }
   const isPlain = (l, mask) => l.mode === "normal" && l.opacity === 100 && !mask;
+  const isHeld = (l, mask) => !!mask && l.hold && l.fx.sortOn;
 
   /* ---------- contorno para o arrasto ----------
      smearLine diz de onde vem o contorno de cada direção: a lista de posições, quando a
@@ -90,9 +93,10 @@ const Layers = (() => {
 
   /* ---------- pré-visualização ----------
      Guarda o resultado de cada camada: mexer numa só refaz ela e as de cima, e
-     mexer em opacidade, mistura ou máscara não refaz o glitch. Cada imagem
-     calculada ganha um número (os campos que terminam em V), e é por ele que
-     uma camada sabe se o que está embaixo dela mudou. */
+     mexer em opacidade, mistura ou máscara não refaz o glitch, a não ser que o
+     pixel sorting pare na máscara. Cada imagem calculada ganha um número (os campos
+     que terminam em V), e é por ele que uma camada sabe se o que está embaixo dela
+     mudou. */
   function renderer() {
     let raw = null, photo = null, w = 0, h = 0, photoV = 0, devKey = "", stamp = 0, spare = null;
     let last = null;            // a imagem do último quadro
@@ -130,16 +134,16 @@ const Layers = (() => {
       for (const id of kept.keys()) if (!layers.some(l => l.id === id)) kept.delete(id);
       let below = photo, belowV = photoV;
       for (const l of layers) {
-        const m = masks[l.id] || null, tint = !!m && l.keep === "color";
+        const m = masks[l.id] || null, tint = !!m && l.keep === "color", held = isHeld(l, m);
         const src = l.over === "photo" ? photo : below, srcV = l.over === "photo" ? photoV : belowV;
         if (l.id === sel && srcV !== sent.input) { sent.input = srcV; res.input = src.slice(); }
         if (!l.on && l.id !== sel) continue;       // a escolhida é calculada mesmo escondida, por causa do histograma
         if (!kept.has(l.id)) kept.set(l.id, { out: new Uint8ClampedArray(w * h * 4) });
-        const c = kept.get(l.id), outKey = srcV + (tint ? " color " : " ") + JSON.stringify(l.fx);
+        const c = kept.get(l.id), outKey = srcV + (tint ? " color " : " ") + (held ? m.v + " " : "") + JSON.stringify(l.fx);
         if (c.outKey !== outKey) {
           c.outKey = outKey; c.outV = ++stamp; c.hist = new Uint32Array(3 * 256);
           c.color = tint ? c.color || new Uint8ClampedArray(w * h * 4) : null;
-          const fx = lined(l.fx, find), out = Engine.run(src, w, h, 1, fx, Engine.lutsFor(fx).u, { hist: c.hist, bufA: c.out, bufB: spare, color: c.color });
+          const fx = lined(l.fx, find), out = Engine.run(src, w, h, 1, fx, Engine.lutsFor(fx).u, { hist: c.hist, bufA: c.out, bufB: spare, color: c.color, stop: held ? m.data : null });
           c.line = fx.smearLine;
           if (out === spare) { spare = c.out; c.out = out; }
         }
@@ -223,9 +227,10 @@ const Layers = (() => {
         acc = out; return;
       }
       const tint = masked.get(l) && l.keep === "color" ? take() : null, a = take(), b = take();
-      const out = Engine.run(src, w, h, s, l.fx, luts, { bufA: a, bufB: b, color: tint });
+      const held = isHeld(l, masked.get(l)) ? maskFor(l) : null;
+      const out = Engine.run(src, w, h, s, l.fx, luts, { bufA: a, bufB: b, color: tint, stop: held });
       pool.push(out === a ? b : a);
-      let mask = maskFor(l);
+      let mask = held || maskFor(l);
       if (tint) { Mask.blend(out, tint, out, mask); mask = null; pool.push(tint); }
       blend(out, acc, out, l.mode, l.opacity, mask);
       drop(acc); acc = out;

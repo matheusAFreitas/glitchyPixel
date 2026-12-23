@@ -126,7 +126,18 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   await settle();
   const masked = await canvas();
   assert.notEqual(masked, before, "o pincel não mudou a imagem");
+  // as listras mostram sozinhas o que está protegido, sem entrar na imagem, e a tecla O desliga
+  const striped = () => page.evaluate(([x, y]) => [y, y - 150].map(v => {
+    const m = document.getElementById("marks"), r = m.getBoundingClientRect(), k = m.width / r.width;
+    return m.getContext("2d").getImageData((x - r.left - 10) * k, (v - r.top - 10) * k, 20 * k, 20 * k).data.some(n => n > 0);
+  }), [mx, my]);
+  await page.mouse.move(5, 5);
+  assert.deepEqual(await striped(), [true, false], "as listras deviam estar só onde o pincel passou");
   await shot("3-mascara");
+  await page.keyboard.press("o");
+  assert.ok(!await page.isChecked("#maskShow")); assert.deepEqual(await striped(), [false, false], "as listras não desligaram");
+  await page.keyboard.press("o");
+  assert.equal(await canvas(), masked, "as listras entraram na imagem");
   await page.keyboard.press("Control+z"); await settle();
   assert.equal(await canvas(), before, "Ctrl+Z não desfez o traço");
   await page.keyboard.press("Control+y"); await settle();
@@ -237,6 +248,31 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   assert.equal(await canvas(), both, "Ctrl+Z não desfez o traçado");
   await page.click("#layers li:first-child .name"); await page.click("[data-tab=fx]");
 
+  // pixel sorting: a cor que mais se mexia fica no lugar quando é poupada, e o Ctrl+Z volta atrás
+  await page.click("#btnNew"); await page.click("label:has(#sortOn)"); await settle();
+  const sorted = await canvas();
+  // para cada cor da imagem que a camada recebe, quantos pontos mudaram
+  const stirred = () => page.evaluate(async was => {
+    const old = new Image(), v = document.getElementById("view"), c = document.createElement("canvas"); old.src = was; await old.decode();
+    c.width = v.width; c.height = v.height;
+    const x = c.getContext("2d", { willReadFrequently: true }), n = Object.fromEntries([...Engine.HUES].map(h => [h, 0]));
+    x.drawImage(old, 0, 0); const a = x.getImageData(0, 0, c.width, c.height).data; x.drawImage(v, 0, 0); const b = x.getImageData(0, 0, c.width, c.height).data;
+    for (let o = 0; o < a.length; o += 4) if (a[o] !== b[o] || a[o + 1] !== b[o + 1] || a[o + 2] !== b[o + 2]) n[Engine.HUES[Engine.hueOf(a[o], a[o + 1], a[o + 2])]]++;
+    return n;
+  }, both);
+  const count = await stirred(), hue = Object.keys(count).reduce((a, b) => (count[b] > count[a] ? b : a));
+  assert.ok(count[hue] > 1000, "o pixel sorting não mexeu na foto");
+  await page.click(`#sortSkip [data-v=${hue}]`); await settle();
+  await shot("9-cores");
+  const less = await stirred();
+  // os pontos soltos no meio de outras cores ainda se mexem
+  assert.ok(less[hue] < count[hue] / 5, `a cor ${hue} continua se mexendo: de ${count[hue]} pontos para ${less[hue]}`);
+  await page.keyboard.press("Control+z"); await settle();
+  assert.equal(await canvas(), sorted, "Ctrl+Z não devolveu a cor");
+  for (let i = 0; i < 2; i++) await page.keyboard.press("Control+z");
+  await settle();
+  assert.equal(await canvas(), both);
+
   // arrasto para cima e para baixo, cada um a partir do contorno desenhado com o lápis dele: o meio fica inteiro
   await page.click("#btnNew"); await page.click("label:has(#smearOn)");
   await page.click("#smearFrom [data-v=edge]"); await page.click("#smearDir [data-v=up]"); await settle();
@@ -269,7 +305,7 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   await page.click("label:has(#vhsOn)"); await settle();
   const tape = await canvas(), where = () => page.inputValue("#vhsTrackPos-num");
   assert.equal(await where(), "82%");
-  await page.mouse.move(...spot(0.5, 0.86)); await page.mouse.down(); await page.mouse.move(...spot(0.55, 0.5), { steps: 12 }); await shot("9-agarrar"); await page.mouse.up(); await settle();
+  await page.mouse.move(...spot(0.5, 0.86)); await page.mouse.down(); await page.mouse.move(...spot(0.55, 0.5), { steps: 12 }); await shot("10-agarrar"); await page.mouse.up(); await settle();
   assert.equal(await where(), "46%"); assert.notEqual(await canvas(), tape);
   await page.keyboard.press("Control+z"); await settle();
   assert.equal(await where(), "82%"); assert.equal(await canvas(), tape, "Ctrl+Z não devolveu a faixa");
@@ -277,7 +313,7 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   // corte: vale na tela, no arquivo e depois de reabrir, e não mexe no glitch
   const whole = await canvas(), stack = await layers();
   await page.keyboard.press("c"); await page.click('[data-ratio="1:1"]'); await settle();
-  await shot("10-corte");
+  await shot("11-corte");
   await page.click("#btnCropDone"); await settle();
   await opened("foto.jpg", `${H} × ${H}`);
   const square = await canvas();
@@ -298,7 +334,7 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   assert.deepEqual(await layers(), stack, "as camadas não voltaram");
   assert.equal(await canvas(), square, "a edição não voltou igual");
   await until("as predefinições salvas", () => ["u:Da 0.5.0", "u:Teste e2e"].every(k => document.querySelector(`.tile[data-key="${k}"]`)));
-  await shot("11-de-volta");
+  await shot("12-de-volta");
 
   // a mudança vai para o disco sem esperar a imagem: aqui ela nunca fica pronta, o app cai, e nada se perde
   await page.click("#layers li:first-child .name"); await page.click('[data-tab="color"]');
@@ -321,14 +357,14 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   await settle();
   assert.equal(await page.inputValue("#ev"), "1");
   assert.notEqual(await canvas(), plain, "a exposição do RAW não mudou a imagem");
-  await shot("12-raw");
+  await shot("13-raw");
   await page.keyboard.press("Control+z"); await settle();
   assert.equal(await canvas(), plain, "Ctrl+Z não desfez a revelação");
   assert.deepEqual(pngSize(await exportTo("raw.png")), [6240, 4160]);
   await page.keyboard.press("i");
   assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#infoCamera, #infoLens, #infoList dd")].slice(0, 6).map(n => n.textContent)),
     ["Canon EOS RP", "RF35mm F1.8 MACRO IS STM", "35 mm", "1/400 s", "f/1.8", "800"]);
-  await shot("13-info");
+  await shot("14-info");
 
   // o texto do post vai para a área de transferência do Windows, com os dados da foto
   await page.keyboard.press("l");
@@ -338,7 +374,7 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   const clip = execFileSync("pwsh", ["-NoProfile", "-Command", "[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Get-Clipboard -Raw)))"]);
   assert.equal(Buffer.from(clip.toString(), "base64").toString().replace(/\r/g, "").trim(),
     "ᵗᵉˢᵗⁱⁿᵍ ᵃ ⁿᵉʷ ᵃᵖᵖ\nf / 1.8\n35 mm\nISO 800\n-------------\n#photography #glitchcore #glitch");
-  await shot("14-legenda");
+  await shot("15-legenda");
   await page.keyboard.press("Escape"); await settle();
   const memo = JSON.parse(fs.readFileSync(path.join(data, "settings.json"))).post;
   assert.equal(memo.posts[0][1].phrase, "testing a new app", "a frase não ficou guardada");

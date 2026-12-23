@@ -261,6 +261,13 @@ button.wide { width: 100%; }
 .seed input { width: 74px; height: 100%; border: 0; border-radius: 0; background: transparent; text-align: right; font-variant-numeric: tabular-nums; }
 .seed input:hover { background: #37373a; }
 .seed button { height: 100%; border-radius: 0 4px 4px 0; background: #39393c; }
+/* as cores que o pixel sorting afeta: a poupada fica só no contorno */
+#sortSkip button { padding: 0 3px; }
+#sortSkip button[aria-pressed=true] svg { fill: currentColor; }
+#sortSkip button[aria-pressed=false] svg { opacity: .7; }
+#sortSkip [data-v=r] svg { color: #ff4338; } #sortSkip [data-v=y] svg { color: #ffd92e; } #sortSkip [data-v=g] svg { color: #3fd64a; }
+#sortSkip [data-v=c] svg { color: #2fd8e6; } #sortSkip [data-v=b] svg { color: #4470ff; } #sortSkip [data-v=m] svg { color: #f04be0; } #sortSkip [data-v=n] svg { color: #cfcfd2; }
+#sortSkip .under { box-shadow: inset 0 0 0 1.5px #ffe14d; }
 #edgeTools { flex-wrap: wrap; margin-bottom: 3px; }
 #edgeTools button { flex: 1 1 40%; }
 #edgeTools [aria-pressed=true] { background: #ffe14d; color: #221c00; }
@@ -322,5 +329,6 @@ kbd { font: inherit; font-size: 12px; background: var(--fill); border-radius: 3p
   #editor { grid-template-columns: 240px minmax(0, 1fr) 280px; }
   [data-view=edit] h1 { font-size: 0; margin-right: 0; }
   #interp button { padding: 0 6px; }
+  #sortSkip button { padding: 0 2px; }
   [data-view=edit] #btnUpdate:not(.news) { display: none; }
 }

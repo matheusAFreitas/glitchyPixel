@@ -41,7 +41,7 @@ const Engine = (() => {
     exposure: 0, contrast: 0, noise: 0, grain: 1, levels: 33, mix: 100, noiseColor: false,
     src: "luma", interp: "linear",             // um traçado para as três curvas, ou um para cada: { r, g, b }
     curves: { r: [[0, 0], [1, 1]], g: [[0, 0], [1, 1]], b: [[0, 0], [1, 1]] },
-    sortOn: false, sortDir: "down", sortLo: 25, sortHi: 80, sortMax: 300,
+    sortOn: false, sortDir: "down", sortLo: 25, sortHi: 80, sortMax: 300, sortSkip: "",      // sortSkip: ver HUES
     moshOn: false, moshAmt: 60, moshBlock: 16, moshTurb: 6,
     blocksOn: false, blocksDensity: 8, blocksSize: 24, blocksShift: 120,
     syncOn: false, lineProb: 10, lineShift: 60, lineBand: 4, chan: 0,
@@ -138,28 +138,69 @@ const Engine = (() => {
     return out;
   }
 
-  /* ---------- 2. pixel sorting: ordena por brilho os trechos dentro da faixa ---------- */
-  function sortStage(D, w, h, s, P) {
+  /* ---------- famílias de cor ----------
+     Uma letra para cada: vermelho, amarelo, verde, ciano, azul, magenta e, sem cor,
+     branco, cinza e preto. hueOf() devolve a posição dela em HUES. */
+  const HUES = "rygcbmn";
+  function hueOf(r, g, b) {
+    const most = Math.max(r, g, b), c = most - Math.min(r, g, b);
+    if (c < 28 || c < 0.18 * most) return 6;
+    return Math.round(most === r ? (g - b) / c + 6 : most === g ? (b - r) / c + 2 : (r - g) / c + 4) % 6;
+  }
+  // põe uma família entre as poupadas, ou tira. Uma sempre sobra, senão o efeito não teria em que mexer
+  function spare(skip, hue) {
+    const now = [...HUES].filter(c => skip.includes(c) !== (c === hue)).join("");
+    return now === HUES ? skip : now;
+  }
+  /* Onde a foto tem as cores poupadas. O mapa é do tamanho da pré-visualização, para a
+     exportação decidir igual à tela. Um ponto é poupado se ao menos um quarto do quadrado
+     de 7 × 7 em volta dele for dessas cores: o ruído solto não conta, e a beira de um
+     objeto, onde a cor dele já se mistura com a do fundo, fica com ele. */
+  function sparedMap(D, w, h, s, skip) {
+    const k = Math.max(1, s), mw = Math.max(1, Math.round(w / k)), mh = Math.max(1, Math.round(h / k)), R = Math.round(3 * Math.min(1, s));
+    const col = Int32Array.from({ length: w }, (_, x) => (x * mw / w) | 0), row = Int32Array.from({ length: h }, (_, y) => ((y * mh / h) | 0) * mw);
+    let small = D;
+    if (mw !== w || mh !== h) {
+      const sum = new Uint32Array(mw * mh * 4);
+      for (let y = 0, o = 0; y < h; y++) for (let x = 0; x < w; x++, o += 4) { const q = (row[y] + col[x]) * 4; sum[q] += D[o]; sum[q + 1] += D[o + 1]; sum[q + 2] += D[o + 2]; sum[q + 3]++; }
+      small = new Uint8ClampedArray(sum.length);
+      for (let q = 0; q < sum.length; q += 4) for (let c = 0; c < 3; c++) small[q + c] = sum[q + c] / sum[q + 3];
+    }
+    // quantos pontos dessas cores há acima e à esquerda de cada canto
+    const off = [...HUES].map(c => skip.includes(c)), W = mw + 1, seen = new Uint32Array(W * (mh + 1)), map = new Uint8Array(mw * mh), need = (2 * R + 1) ** 2 / 4;
+    for (let y = 0, o = 0; y < mh; y++) for (let x = 0, n = 0; x < mw; x++, o += 4) { if (off[hueOf(small[o], small[o + 1], small[o + 2])]) n++; seen[(y + 1) * W + x + 1] = seen[y * W + x + 1] + n; }
+    for (let y = 0; y < mh; y++) {
+      const a = Math.max(0, y - R) * W, b = Math.min(mh, y + R + 1) * W;
+      for (let x = 0; x < mw; x++) { const c = Math.max(0, x - R), d = Math.min(mw, x + R + 1); map[y * mw + x] = seen[b + d] - seen[b + c] - seen[a + d] + seen[a + c] >= need ? 1 : 0; }
+    }
+    return vertical => (i, j) => map[vertical ? row[j] + col[i] : row[i] + col[j]];
+  }
+
+  /* ---------- 2. pixel sorting: ordena por brilho os trechos dentro da faixa ----------
+     Um trecho acaba onde o brilho sai da faixa, ou onde começa uma cor poupada ou a
+     área protegida da máscara `stop`: nada passa por cima delas, e elas não saem do lugar. */
+  const HELD = 230;                          // da máscara: daqui para baixo, o ponto conta como protegido
+  function sortStage(D, w, h, s, P, stop) {
     const vertical = P.sortDir === "down" || P.sortDir === "up", desc = P.sortDir === "up" || P.sortDir === "left";
     const nLines = vertical ? w : h, len = vertical ? h : w, stride = vertical ? w * 4 : 4;
     const lo = (Math.min(P.sortLo, P.sortHi) / 100) * 255, hi = (Math.max(P.sortLo, P.sortHi) / 100) * 255;
     const maxLen = Math.min(60000, Math.max(2, Math.round(P.sortMax * s)));
-    const keys = new Uint32Array(len), tmp = new Uint8ClampedArray(len * 4);
+    const spared = P.sortSkip ? sparedMap(D, w, h, s, P.sortSkip)(vertical) : null;
+    const keys = new Uint32Array(len), tmp = new Uint8ClampedArray(len * 4), bright = new Float64Array(len);      // bright: -1 onde não se mexe
     for (let i = 0; i < nLines; i++) {
       const base = vertical ? i * 4 : i * w * 4;
+      for (let j = 0, o = base; j < len; j++, o += stride) {
+        const Y = 0.2126 * D[o] + 0.7152 * D[o + 1] + 0.0722 * D[o + 2];
+        bright[j] = Y < lo || Y > hi || (spared && spared(i, j)) || (stop && stop[o >> 2] < HELD) ? -1 : Y;
+      }
       let j = 0;
       while (j < len) {
-        let o = base + j * stride;
-        let Y = 0.2126 * D[o] + 0.7152 * D[o + 1] + 0.0722 * D[o + 2];
-        if (Y < lo || Y > hi) { j++; continue; }
+        if (bright[j] < 0) { j++; continue; }
         const start = j; let n = 0;
-        while (j < len && n < maxLen) {
-          o = base + j * stride;
-          Y = 0.2126 * D[o] + 0.7152 * D[o + 1] + 0.0722 * D[o + 2];
-          if (Y < lo || Y > hi) break;
-          keys[n] = ((Y * 4) | 0) * 65536 + n;
+        for (; j < len && n < maxLen && bright[j] >= 0; j++, n++) {
+          const o = base + j * stride;
+          keys[n] = ((bright[j] * 4) | 0) * 65536 + n;
           tmp[n * 4] = D[o]; tmp[n * 4 + 1] = D[o + 1]; tmp[n * 4 + 2] = D[o + 2];
-          n++; j++;
         }
         if (n > 1) {
           const sub = keys.subarray(0, n); sub.sort();
@@ -385,6 +426,7 @@ const Engine = (() => {
      opt.inPlace: usa o próprio `src` como rascunho (poupa memória na exportação).
      opt.bufA / opt.bufB: rascunhos reaproveitados entre quadros da pré-visualização.
      opt.color: recebe uma cópia da etapa de cor, antes da destruição (para a máscara).
+     opt.stop: a máscara que o pixel sorting respeita, ou null.
      Devolve o array com o resultado, que pode ser `src`, bufA ou bufB. */
   function run(src, w, h, s, P, L, opt = {}) {
     const n = w * h * 4, fit = b => (b && b.length === n ? b : null);
@@ -397,7 +439,7 @@ const Engine = (() => {
       stage(cur, alt, w, h, s, P);
       const t = cur; cur = alt; alt = t;
     };
-    if (P.sortOn) sortStage(cur, w, h, s, P);
+    if (P.sortOn) sortStage(cur, w, h, s, P, opt.stop);
     if (P.moshOn && P.moshAmt > 0) through(moshStage);
     if (P.blocksOn && P.blocksDensity > 0) through(blocksStage);
     if (P.syncOn && ((P.lineProb > 0 && P.lineShift > 0) || P.chan > 0)) through(syncStage);
@@ -407,7 +449,7 @@ const Engine = (() => {
     return cur;
   }
 
-  return { LUTN, BASE, seedOf, clamp01, mulberry32, hash2, slopes, buildLut, wayOf, lutsFor, preTable, snap, colorsOf, upright, dirsOf, turn, run };
+  return { LUTN, BASE, seedOf, clamp01, mulberry32, hash2, slopes, buildLut, wayOf, lutsFor, preTable, snap, colorsOf, HUES, hueOf, spare, upright, dirsOf, turn, run };
 })();
 
 if (typeof module !== "undefined") module.exports = Engine;

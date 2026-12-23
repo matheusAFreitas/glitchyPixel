@@ -68,14 +68,16 @@ Cada camada tem a sua. Na aba **Máscara**, escolha **Proteger** e pinte na foto
 
 Com **Não passar das bordas**, o pincel só pega cores parecidas com a que está no centro dele: passe o centro por cima do poste e o céu em volta fica de fora. Se escapar, diminua a tolerância.
 
-A máscara é da foto e não entra nas predefinições. Ela é aplicada no fim da camada, então o glitch ainda pode arrastar pixels da área protegida para fora dela.
+Com a aba aberta, listras claras e escuras mostram o que já está protegido, também com a camada escondida ou com o original na tela. Elas não vão para a foto exportada, e a tecla **O** desliga.
+
+A máscara é da foto e não entra nas predefinições. O pixel sorting para na borda da área protegida e não leva para fora o que está dentro dela, a não ser que você desligue **Não escorrer para fora**. Os outros efeitos ainda podem trazer pixels de lá, porque a máscara só é aplicada no fim da camada.
 
 ## Efeitos
 
 Dentro de uma camada, eles são aplicados nesta ordem:
 
 1. **Cor**: exposição, contraste, ruído e as curvas R, G e B, que podem subir e descer à vontade. Elas leem o brilho da foto, que é pintada por cima, ou cada canal separado, o que mexe nas cores que ela já tem.
-2. **Pixel sorting**: ordena por brilho os trechos de cada coluna ou linha.
+2. **Pixel sorting**: ordena por brilho os trechos de cada coluna ou linha. Em **Cores afetadas**, um clique numa cor faz o efeito não mexer nela: o que é dessa cor fica no lugar, e nada passa por cima. Dois cliques fazem o contrário, e ele mexe só nela. Com o mouse na foto, a cor debaixo dele fica marcada na lista.
 3. **Datamosh**: blocos arrastados por um campo de vetores, como vídeo com quadros perdidos.
 4. **Blocos corrompidos**: blocos copiados de outro lugar, esticados ou com canais trocados, como um JPEG quebrado.
 5. **Fora de sincronia**: faixas de linhas deslocadas e canais R e B desalinhados.
