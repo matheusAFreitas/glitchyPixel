@@ -171,7 +171,7 @@ Em `frontend/styles.js`, acrescente uma entrada em `TEXT_STYLES`, com as frases 
 
 ## Créditos
 
-Ideia, direção e testes: [matheusAFreitas](https://github.com/matheusAFreitas).
+Ideia, direção e testes: [matheusAFreitas](https://github.com/matheusAFreitas). Boa parte do app saiu dos pedidos dele, com o app em uso: as camadas, as fotos escolhidas dentro do app, o corte, um traçado para cada curva, o trecho marcado na barra, agarrar os efeitos na própria foto, o limite de cada efeito e os textos.
 
 ## Fontes
 
