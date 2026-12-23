@@ -1,5 +1,12 @@
 # Versões
 
+## 1.5.0
+
+- Cada curva agora tem o seu "Traçado": dá para deixar o verde reto, o azul suave e o vermelho em degraus. Escolha o canal em cima e clique em Reto, Suave ou Degrau: só a curva dele muda.
+- O desenho no botão de cada canal mostra o traçado que ele está usando. Quando eles são diferentes, aparece o botão "Nas três", que leva o do canal escolhido para as outras duas curvas.
+- As edições e as predefinições que você já tinha abrem iguais.
+- Da 1.4.0, se você pulou: o botão "Legenda" (tecla L) escreve o texto do post para o Instagram, com a sua frase, os dados da foto e as hashtags.
+
 ## 1.4.0
 
 - Botão "Legenda" (tecla L): escreve o texto do post para o Instagram. Você digita a frase, escolhe as letras, e o app junta abertura, distância focal, ISO e as hashtags. É só copiar e colar.

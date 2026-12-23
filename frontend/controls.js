@@ -11,7 +11,8 @@ const Controls = (() => {
   const CURVE = [
     { k: "src", t: "choice", label: "A curva lê", options: [["luma", "O brilho"], ["chan", "Cada canal"]],
       title: "O brilho: a foto vira tons de cinza e as curvas pintam por cima. Cada canal: as curvas mexem nas cores da foto." },
-    { k: "interp", t: "choice", label: "Traçado", options: [["linear", "Reto"], ["smooth", "Suave"], ["step", "Degrau"]] }
+    { k: "interp", t: "choice", label: "Traçado", options: [["linear", "Reto"], ["smooth", "Suave"], ["step", "Degrau"]],
+      title: "Como a curva liga os pontos. Só muda a do canal escolhido." }
   ];
   const COLOR = [
     { k: "exposure", label: "Exposição", min: -2, max: 2, step: 0.05, unit: " EV" },

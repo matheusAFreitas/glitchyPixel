@@ -6,8 +6,8 @@
    curva, `pixel` é a cor da foto debaixo do mouse, que aparece na curva, na faixa e na
    legenda, e `input` a foto que a curva lê, { data, w, area }. changed(): a curva
    mudou. pointed(): o mouse passou pela faixa, ou saiu dela, e o que lit() devolve
-   mudou. */
-function makeCurve({ get, changed, pointed }) {
+   mudou. picked(): outro canal foi escolhido. */
+function makeCurve({ get, changed, pointed, picked }) {
   const { $, el, press, palette, say } = UI, E = Engine;
   const cv = $("curve"), x = cv.getContext("2d"), strip = $("strip"), ramp = el("canvas");
   const NAMES = { r: "vermelho", g: "verde", b: "azul" }, tones = el("canvas");
@@ -260,7 +260,7 @@ function makeCurve({ get, changed, pointed }) {
   // os pontos da curva, cortados nas beiradas do trecho quando há um; `x` diz qual deles procurar
   function own(x) {
     const { fx } = get(), r = range();
-    if (r) fx.curves[ch] = Span.cut(fx.curves[ch], r, fx.interp);
+    if (r) fx.curves[ch] = Span.cut(fx.curves[ch], r, E.wayOf(fx, ch));
     return fx.curves[ch].findIndex(p => p[0] === x);
   }
   const fresh = i => { const pts = get().fx.curves[ch], r = range(); if (r) Span.settle(pts, r); else Span.ease(pts, i); changed(); };
@@ -282,7 +282,7 @@ function makeCurve({ get, changed, pointed }) {
   }
   // leva o trecho para cima ou para baixo a partir de como ele estava, para o caminho de volta não perder a forma
   function lift() {
-    const { fx } = get(), r = range(), pts = Span.cut(fx.curves[ch], r, fx.interp);
+    const { fx } = get(), r = range(), pts = Span.cut(fx.curves[ch], r, E.wayOf(fx, ch));
     return d => { fx.curves[ch] = Span.shift(pts, r, d); changed(); };
   }
   let held = null, over = false;             // o mouse apertado num trecho marcado, { m, x, by, on }: nada muda até ele andar. over: ele está em cima do trecho
@@ -343,7 +343,7 @@ function makeCurve({ get, changed, pointed }) {
   }
 
   const tabs = [...$("channels").children];
-  function channel(c) { ch = c; press(tabs, b => b.dataset.ch === c); draw(); }
+  function channel(c) { ch = c; press(tabs, b => b.dataset.ch === c); draw(); picked(); }
   for (const b of tabs) b.addEventListener("click", () => channel(b.dataset.ch));
   press(tabs, b => b.dataset.ch === ch);
   new ResizeObserver(draw).observe(cv);

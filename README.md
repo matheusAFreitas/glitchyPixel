@@ -28,6 +28,8 @@ Cada camada é um glitch completo, com as suas curvas, os seus efeitos e a sua m
 
 A barra embaixo da curva mostra as cores que ela produz. Quando a curva lê o brilho, é uma faixa só. Quando lê cada canal, são quatro: uma para cada canal e, embaixo, a soma das três, com as cores que estão na foto. Passe o mouse nas barras para acender na foto só o que aquele ponto da curva controla. Com o mouse em cima da foto é o contrário: a curva e a barra marcam onde aquela cor cai e o que ela vira.
 
+Cada curva tem o seu **Traçado**, que é como ela liga os pontos: **Reto**, **Suave** ou **Degrau**. A escolha vale só para o canal escolhido em cima, o desenho no botão de cada canal mostra o dele, e **Nas três** leva esse traçado para as outras duas curvas.
+
 Para mexer só numa parte das cores, arraste na barra e marque um trecho. No gráfico, arrastar para cima ou para baixo leva o trecho inteiro, um clique nele põe um ponto, e **Sortear**, **Inverter** e **Zerar** também ficam só ali; o resto da curva não muda. As beiradas do trecho podem ser puxadas. **Esc** ou um clique fora dele devolve a curva inteira. Quando a curva lê cada canal, trocar de canal leva o trecho para onde estão as mesmas cores da foto.
 
 No editor, a roda do mouse aproxima, dois cliques num controle voltam ao padrão e o **?** no topo mostra todos os atalhos.

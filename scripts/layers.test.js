@@ -41,6 +41,17 @@ test("uma camada só sai igual ao que as versões sem camadas faziam", () => {
   }
 });
 
+test("cada curva tem o seu traçado, e um nome só vale para as três", () => {
+  const P = { ...fxOf("Derretido"), src: "chan" }, WAYS = ["linear", "smooth", "step"], luts = interp => Engine.lutsFor({ ...P, interp });
+  assert.equal(new Set(WAYS.map(w => String(luts(w).u.g))).size, 3);
+  for (const r of WAYS) for (const g of WAYS) for (const b of WAYS) {
+    const mix = luts({ r, g, b });
+    assert.deepEqual([mix.u.r, mix.u.g, mix.u.b], [luts(r).u.r, luts(g).u.g, luts(b).u.b], [r, g, b].join());
+    if (r === g && g === b) assert.deepEqual(mix, luts(r));
+  }
+  const list = [layer(1, { ...P, interp: { r: "step", g: "linear", b: "smooth" } })];
+  same(fresh(list), whole(list), "a exportação difere da tela");
+});
 test("cada efeito tem o seu sorteio, e sem ele vale o da camada", () => {
   const KEYS = { moshOn: "moshSeed", blocksOn: "blocksSeed", syncOn: "syncSeed", smearOn: "smearSeed", vhsOn: "vhsSeed" };
   for (const [on, key] of Object.entries(KEYS)) {

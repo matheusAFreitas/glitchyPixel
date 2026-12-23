@@ -331,7 +331,7 @@
   const curve = makeCurve({
     get: () => ({ fx: cur() && cur().fx, of: sel, luts, hist, pixel: pullTool.hand ? pullTool.from : pixel(), input: input && shown && { data: input, w: shown.width, area: part() } }),
     changed() { editedFx(); },
-    pointed: paint
+    pointed: paint, picked: () => syncWays()
   });
   const pullTool = {
     hand: null, from: null, y: 0,
@@ -354,8 +354,8 @@
   }
   // os três botões valem para a curva inteira ou só para o trecho marcado na faixa
   function reshape(channels, whole, piece) {
-    const { curves, interp } = cur().fx;
-    for (const c of channels) { const r = curve.range(c); curves[c] = r ? piece(Span.cut(curves[c], r, interp), r) : whole(curves[c]); }
+    const { curves } = cur().fx;
+    for (const c of channels) { const r = curve.range(c); curves[c] = r ? piece(Span.cut(curves[c], r, wayOf(c)), r) : whole(curves[c]); }
     editedFx();
   }
   $("btnRandCurves").addEventListener("click", () => reshape(["r", "g", "b"], randomCurve, (pts, r) => Span.fill(pts, r, randomPiece(r))));
@@ -374,7 +374,23 @@
     if (v === "edge" && f.smearFrom !== v) f.smearLoose ||= Controls.LOOSE;
     f[k] = v; editedFx();
   }
-  place("curveControls", Controls.CURVE, fx, setFx);
+  /* Cada curva tem o seu traçado: a linha "Traçado" mostra e muda o do canal escolhido,
+     e o desenho no botão de cada canal é o dele. */
+  const wayOf = c => E.wayOf(fx(), c);
+  function setWay(v, all) {
+    const ways = Object.fromEntries(["r", "g", "b"].map(c => [c, all || c === curve.channel ? v : wayOf(c)]));
+    setFx("interp", Object.values(ways).every(w => w === v) ? v : ways); syncWays();
+  }
+  place("curveControls", Controls.CURVE, () => ({ ...fx(), interp: wayOf(curve.channel) }), (k, v) => (k === "interp" ? setWay(v) : setFx(k, v)));
+  const btnWays = button("", "Nas três", () => setWay(wayOf(curve.channel), true));
+  btnWays.id = "btnWays"; btnWays.title = "Usar este traçado nas três curvas"; $("interp").before(btnWays);
+  function syncWays() {
+    const now = wayOf(curve.channel), tabs = [...$("channels").children], names = Object.fromEntries(Controls.CURVE.find(c => c.k === "interp").options);
+    for (const b of tabs) { const w = wayOf(b.dataset.ch); b.querySelector("use").setAttribute("href", "#i-" + w); b.title = "Traçado: " + names[w]; }
+    press($("interp").children, b => b.dataset.v === now); $("interp").dataset.ch = curve.channel;
+    btnWays.hidden = tabs.every(b => wayOf(b.dataset.ch) === now);
+  }
+  SYNC.push(syncWays);
   place("colorControls", Controls.COLOR, fx, setFx);
   const developed = () => { touch(); History.later(); };       // aparece também no original, então não sai dele
   place("developControls", Controls.DEVELOP, () => D, (k, v) => { D[k] = v; developed(); });

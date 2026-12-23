@@ -39,7 +39,7 @@ const Engine = (() => {
   /* ---------- estado padrão ---------- */
   const BASE = {
     exposure: 0, contrast: 0, noise: 0, grain: 1, levels: 33, mix: 100, noiseColor: false,
-    src: "luma", interp: "linear",
+    src: "luma", interp: "linear",             // um traçado para as três curvas, ou um para cada: { r, g, b }
     curves: { r: [[0, 0], [1, 1]], g: [[0, 0], [1, 1]], b: [[0, 0], [1, 1]] },
     sortOn: false, sortDir: "down", sortLo: 25, sortHi: 80, sortMax: 300,
     moshOn: false, moshAmt: 60, moshBlock: 16, moshTurb: 6,
@@ -84,11 +84,11 @@ const Engine = (() => {
     }
     return out;
   }
+  const wayOf = (P, c) => P.interp[c] || P.interp;       // o traçado da curva de um canal
   function lutsFor(P) {
-    const f = { r: buildLut(P.curves.r, P.interp), g: buildLut(P.curves.g, P.interp), b: buildLut(P.curves.b, P.interp) };
-    const u = {};
+    const f = {}, u = {};
     for (const c of "rgb") {
-      u[c] = new Uint8Array(LUTN);
+      f[c] = buildLut(P.curves[c], wayOf(P, c)); u[c] = new Uint8Array(LUTN);
       for (let i = 0; i < LUTN; i++) u[c][i] = Math.round(f[c][i] * 255);
     }
     return { f, u };
@@ -385,7 +385,7 @@ const Engine = (() => {
     return cur;
   }
 
-  return { LUTN, BASE, seedOf, clamp01, mulberry32, hash2, slopes, buildLut, lutsFor, preTable, snap, colorsOf, run };
+  return { LUTN, BASE, seedOf, clamp01, mulberry32, hash2, slopes, buildLut, wayOf, lutsFor, preTable, snap, colorsOf, run };
 })();
 
 if (typeof module !== "undefined") module.exports = Engine;
