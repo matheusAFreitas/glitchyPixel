@@ -354,8 +354,8 @@
   }
   // os três botões valem para a curva inteira ou só para o trecho marcado na faixa
   function reshape(channels, whole, piece) {
-    const { curves } = cur().fx;
-    for (const c of channels) { const r = curve.range(c); curves[c] = r ? piece(Span.cut(curves[c], r, wayOf(c)), r) : whole(curves[c]); }
+    const { curves } = cur().fx, r = curve.range();
+    for (const c of channels) curves[c] = r ? piece(Span.cut(curves[c], r, wayOf(c)), r) : whole(curves[c]);
     editedFx();
   }
   $("btnRandCurves").addEventListener("click", () => reshape(["r", "g", "b"], randomCurve, (pts, r) => Span.fill(pts, r, randomPiece(r))));

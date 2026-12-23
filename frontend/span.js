@@ -60,24 +60,7 @@ const Span = (() => {
   // sem trecho marcado: a inclinação guardada num ponto deixa de valer quando ele ou um vizinho muda
   function ease(pts, i) { for (const k of [i - 1, i, i + 1]) if (pts[k] && pts[k].length > 2) lean(pts, k); return pts; }
 
-  /* O pedaço do eixo que mais tem os pontos marcados e menos tem os outros. `some` e
-     `all` contam, em cada valor do eixo, os marcados e todos; null se são poucos demais. */
-  function match(some, all) {
-    const n = some.length, M = [0], T = [0];
-    for (let i = 0; i < n; i++) { M.push(M[i] + some[i]); T.push(T[i] + all[i]); }
-    if (M[n] < 20) return null;
-    let best = 0, a = 0, b = n;
-    for (let i = 0; i < n; i++) for (let j = i + 1; j <= n; j++) {
-      const score = (M[j] - M[i]) / (M[n] + T[j] - T[i]);
-      if (score > best) { best = score; a = i; b = j; }
-    }
-    const few = (M[b] - M[a]) * 0.01, [from, to] = [M[a], M[b]];
-    while (M[a + 1] - from < few) a++;                       // sem esticar por onde quase não há nada
-    while (to - M[b - 1] < few) b--;
-    return [a / (n - 1), (b - 1) / (n - 1)];
-  }
-
-  return { EDGE, within, cut, shift, flip, fill, line, settle, ease, match };
+  return { EDGE, within, cut, shift, flip, fill, line, settle, ease };
 })();
 
 if (typeof module !== "undefined") module.exports = Span;

@@ -1,5 +1,12 @@
 # Versões
 
+## 1.5.1
+
+- O trecho marcado na barra agora fica no mesmo lugar quando você troca entre vermelho, verde e azul, ou muda o que a curva lê. Antes ele ia atrás das mesmas cores da foto, e por isso escorregava.
+- As beiradas do trecho atravessam as quatro barras, e dá para puxá-las em qualquer uma.
+- Da 1.5.0, se você pulou: cada curva tem o seu "Traçado". Escolha o canal em cima e clique em Reto, Suave ou Degrau; "Nas três" leva esse traçado para as outras duas curvas.
+- Da 1.4.0, se você pulou: o botão "Legenda" (tecla L) escreve o texto do post para o Instagram, com a sua frase, os dados da foto e as hashtags.
+
 ## 1.5.0
 
 - Cada curva agora tem o seu "Traçado": dá para deixar o verde reto, o azul suave e o vermelho em degraus. Escolha o canal em cima e clique em Reto, Suave ou Degrau: só a curva dele muda.

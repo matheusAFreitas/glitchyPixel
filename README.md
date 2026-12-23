@@ -30,7 +30,7 @@ A barra embaixo da curva mostra as cores que ela produz. Quando a curva lê o br
 
 Cada curva tem o seu **Traçado**, que é como ela liga os pontos: **Reto**, **Suave** ou **Degrau**. A escolha vale só para o canal escolhido em cima, o desenho no botão de cada canal mostra o dele, e **Nas três** leva esse traçado para as outras duas curvas.
 
-Para mexer só numa parte das cores, arraste na barra e marque um trecho. No gráfico, arrastar para cima ou para baixo leva o trecho inteiro, um clique nele põe um ponto, e **Sortear**, **Inverter** e **Zerar** também ficam só ali; o resto da curva não muda. As beiradas do trecho podem ser puxadas. **Esc** ou um clique fora dele devolve a curva inteira. Quando a curva lê cada canal, trocar de canal leva o trecho para onde estão as mesmas cores da foto.
+Para mexer só numa parte das cores, arraste na barra e marque um trecho. No gráfico, arrastar para cima ou para baixo leva o trecho inteiro, um clique nele põe um ponto, e **Sortear**, **Inverter** e **Zerar** também ficam só ali; o resto da curva não muda. As beiradas do trecho podem ser puxadas. **Esc** ou um clique fora dele devolve a curva inteira. O trecho fica no mesmo lugar quando você troca de canal.
 
 No editor, a roda do mouse aproxima, dois cliques num controle voltam ao padrão e o **?** no topo mostra todos os atalhos.
 

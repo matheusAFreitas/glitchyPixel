@@ -28,27 +28,13 @@ function makeCurve({ get, changed, pointed, picked }) {
 
   /* ---------- trecho marcado ----------
      Arrastar na faixa marca um trecho, e tudo o que mexe na curva passa a mexer só
-     nele (ver span.js). Ele não faz parte da edição: some quando a camada, a foto ou o
-     que a curva lê muda. at guarda onde ele fica no eixo de cada canal, a partir do
-     canal em que foi marcado; quando um brilho só decide as três cores, é um lugar só. */
-  let span = null;                           // { of, src, first, at: { canal: [de, até] } }
-  const axis = (fx, c) => (fx.src === "luma" ? "all" : c);
-  function range(c = ch) {
+     nele (ver span.js). É um lugar do eixo, o mesmo nos três canais. Ele não faz parte
+     da edição: some quando a camada ou a foto muda. */
+  let span = null;                           // { of, at: [de, até] }
+  function range() {
     const { fx, of } = get();
-    if (span && (!fx || span.src !== fx.src || span.of !== of)) span = null;
-    return span && (span.at[axis(fx, c)] ||= carry(fx, c));
-  }
-  /* Com cada canal lido separado, a mesma cor cai num lugar diferente de cada curva.
-     Em outro canal, o trecho vai para onde estão os pontos da foto que ele marcou. */
-  function carry(fx, to) {
-    const { input } = get(), from = span.at[span.first], pre = E.preTable(fx), i = RGB.indexOf(span.first), k = RGB.indexOf(to), some = new Uint32Array(256), all = new Uint32Array(256);
-    if (input) sample(input);
-    for (let o = 0; few && o < few.length; o += 4) {
-      const v = E.snap(fx, pre[few[o + i]]), u = Math.round(E.snap(fx, pre[few[o + k]]) * 255);
-      all[u]++; if (v >= from[0] && v <= from[1]) some[u]++;
-    }
-    const best = Span.match(some, all);
-    return best ? sized(...best) : from;
+    if (span && (!fx || span.of !== of)) span = null;
+    return span && span.at;
   }
   // um trecho que dá para pegar com o mouse, e que vai até a ponta do eixo quando chega perto dela
   function sized(a, b) {
@@ -129,16 +115,18 @@ function makeCurve({ get, changed, pointed, picked }) {
       rows.push({ c: ch, top, high: room - top });
       drawTones(fx, luts, input); g.drawImage(tones, left, top, wide, room - top);
     }
+    const tick = (v, top, high) => {
+      const px = left + Math.round(v * wide);
+      g.fillStyle = "#000"; g.fillRect(px - 2 * one, top, 4 * one, high); g.fillStyle = "#fff"; g.fillRect(px - one, top, 2 * one, high);
+    };
+    if (r) {
+      const [a, b] = r.map(v => Math.round(v * wide));
+      g.fillStyle = VEIL; g.fillRect(left, 0, a, room); g.fillRect(left + b, 0, wide - b, room);
+      for (const v of r) tick(v, 0, room);
+    }
     for (const { c, top, high } of rows) {
       if (split) { g.fillStyle = COL[c]; g.fillRect(left - 5 * one, top, 3 * one, high); }
-      if (r && c === ch) {
-        const [a, b] = r.map(v => left + Math.round(v * wide));
-        g.fillStyle = VEIL; g.fillRect(left, top, a - left, high); g.fillRect(b, top, left + wide - b, high);
-        for (const px of [a, b]) { g.fillStyle = "#000"; g.fillRect(px - 2 * one, top, 4 * one, high); g.fillStyle = "#fff"; g.fillRect(px - one, top, 2 * one, high); }
-      }
-      if (!at) continue;
-      const px = left + Math.round(at[RGB.indexOf(c)] * wide);
-      g.fillStyle = "#000"; g.fillRect(px - 2 * one, top, 4 * one, high); g.fillStyle = "#fff"; g.fillRect(px - one, top, 2 * one, high);
+      if (at) tick(at[RGB.indexOf(c)], top, high);
     }
   }
 
@@ -199,7 +187,7 @@ function makeCurve({ get, changed, pointed, picked }) {
      foto piscar. */
   let resting = 0, awake = false;
   // o mouse está dentro do trecho marcado, ou marcando
-  const inside = () => { const r = range(); return !!r && !!aim && aim.c === ch && (!!(mark && mark.on) || (aim.at >= r[0] && aim.at <= r[1])); };
+  const inside = () => { const r = range(); return !!r && !!aim && (!!(mark && mark.on) || (aim.at >= r[0] && aim.at <= r[1])); };
   function lit() {
     const { fx } = get();
     if (!aim || !awake || !fx) return null;
@@ -213,8 +201,8 @@ function makeCurve({ get, changed, pointed, picked }) {
     return { c: (rows.findLast(k => y >= k.top) || { c: ch }).c, at: E.clamp01((e.clientX - r.left - PAD) / wide), wide };
   }
   // qual das duas beiradas do trecho está debaixo do mouse, ou -1
-  function brink({ c, at, wide }) {
-    const far = c === ch && range() ? range().map(v => Math.abs(v - at) * wide) : [99, 99], i = far[0] < far[1] ? 0 : 1;
+  function brink({ at, wide }) {
+    const r = range(), far = r ? r.map(v => Math.abs(v - at) * wide) : [99, 99], i = far[0] < far[1] ? 0 : 1;
     return far[i] < 6 ? i : -1;
   }
   let mark = null;                           // a marcação em andamento: { c, from, by, on }; `from` é a beirada que fica parada
@@ -224,10 +212,9 @@ function makeCurve({ get, changed, pointed, picked }) {
       aim.c = mark.c;
       if (Math.abs(aim.at - mark.from) * aim.wide > 4) mark.on = true;
       if (mark.on) {
-        const { fx, of } = get(), v = E.clamp01(aim.at + mark.by);
+        const v = E.clamp01(aim.at + mark.by);
         if (ch !== mark.c) channel(mark.c);
-        const k = axis(fx, ch); span = { of, src: fx.src, first: k, at: { [k]: sized(Math.min(v, mark.from), Math.max(v, mark.from)) } };
-        awake = true;
+        span = { of: get().of, at: sized(Math.min(v, mark.from), Math.max(v, mark.from)) }; awake = true;
       }
     }
     strip.classList.toggle("brink", mark ? !!mark.edge : brink(aim) >= 0);
