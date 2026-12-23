@@ -329,7 +329,7 @@
   const NO_LUTS = E.lutsFor(E.BASE);
   let luts = NO_LUTS;
   const curve = makeCurve({
-    get: () => ({ fx: cur() && cur().fx, luts, hist, pixel: pullTool.hand ? pullTool.from : pixel(), input: input && shown && { data: input, w: shown.width, area: part() } }),
+    get: () => ({ fx: cur() && cur().fx, of: sel, luts, hist, pixel: pullTool.hand ? pullTool.from : pixel(), input: input && shown && { data: input, w: shown.width, area: part() } }),
     changed() { editedFx(); },
     pointed: paint
   });
@@ -347,9 +347,20 @@
     xs.sort((a, b) => a - b);
     return [[0, Math.random() < 0.8 ? 0 : 1], ...xs.map(x => [x, y()]), [1, y()]];
   }
-  $("btnRandCurves").addEventListener("click", () => { cur().fx.curves = { r: randomCurve(), g: randomCurve(), b: randomCurve() }; editedFx(); });
-  $("btnFlip").addEventListener("click", () => { const c = cur().fx.curves; c[curve.channel] = c[curve.channel].map(p => [p[0], 1 - p[1]]); editedFx(); });
-  $("btnLine").addEventListener("click", () => { cur().fx.curves[curve.channel] = [[0, 0], [1, 1]]; editedFx(); });
+  // um pedaço ao acaso para o trecho marcado: quanto mais estreito, menos pontos
+  function randomPiece([a, b]) {
+    const n = Math.floor(Math.random() * (1 + Math.min(4, (b - a) * 12))), y = () => (Math.random() < 0.6 ? (Math.random() < 0.5 ? 0 : 1) : Math.random());
+    return [[0, y()], ...Array.from({ length: n }, () => 0.1 + Math.random() * 0.8).sort((p, q) => p - q).map(t => [t, y()]), [1, y()]];
+  }
+  // os três botões valem para a curva inteira ou só para o trecho marcado na faixa
+  function reshape(channels, whole, piece) {
+    const { curves, interp } = cur().fx;
+    for (const c of channels) { const r = curve.range(c); curves[c] = r ? piece(Span.cut(curves[c], r, interp), r) : whole(curves[c]); }
+    editedFx();
+  }
+  $("btnRandCurves").addEventListener("click", () => reshape(["r", "g", "b"], randomCurve, (pts, r) => Span.fill(pts, r, randomPiece(r))));
+  $("btnFlip").addEventListener("click", () => reshape([curve.channel], pts => Span.flip(pts, [0, 1]), Span.flip));
+  $("btnLine").addEventListener("click", () => reshape([curve.channel], () => [[0, 0], [1, 1]], (pts, r) => Span.fill(pts, r, Span.line(r))));
 
   /* ---------- painéis de ajuste ---------- */
   const SYNC = [];                          // funções que levam o estado para cada controle
@@ -357,7 +368,12 @@
   function place(host, list, get, set) {
     for (const c of list) { const k = control(c, () => get()[c.k], v => set(c.k, v)); $(host).append(k.node); SYNC.push(k.sync); }
   }
-  const fx = () => (cur() ? cur().fx : E.BASE), setFx = (k, v) => { cur().fx[k] = v; editedFx(); };
+  const fx = () => (cur() ? cur().fx : E.BASE);
+  function setFx(k, v) {
+    const f = cur().fx;
+    if (v === "edge" && f.smearFrom !== v) f.smearLoose ||= Controls.LOOSE;
+    f[k] = v; editedFx();
+  }
   place("curveControls", Controls.CURVE, fx, setFx);
   place("colorControls", Controls.COLOR, fx, setFx);
   const developed = () => { touch(); History.later(); };       // aparece também no original, então não sai dele
@@ -407,7 +423,13 @@
   function syncEdge() {
     const on = edged();
     $("edgeTools").hidden = !on; $("btnFind").disabled = !fx().smearLine;
-    $("smearStart").closest(".row").hidden = on && !!lineNow();       // sem contorno nenhum, os riscos partem da reta
+    // sem contorno nenhum, os riscos partem da reta. No contorno, quem espalha o início é a imprecisão, e o outro controle só escolhe a cor
+    const free = !(on && lineNow()), row = k => $(k).closest(".row"), name = row("smearJitter").querySelector("label"), called = free ? "Início irregular" : "Variação de cor";
+    row("smearStart").hidden = !free; row("smearLoose").hidden = free;
+    if (name.textContent !== called) {
+      name.textContent = called; $("smearJitter-num").setAttribute("aria-label", called + ", valor");
+      row("smearJitter").title = free ? "" : "De onde cada risco tira a cor: da beira do contorno ou de mais longe";
+    }
     if (drawing && !(on && tab === "fx")) setDrawing(false);
   }
   function setLine(at) { cur().fx.smearLine = at && { axis: axis(), at: Array.from(at, v => +v.toFixed(4)) }; editedFx(); syncEdge(); drawMarks(); }
@@ -418,7 +440,7 @@
     clearTimeout(flash); flash = setTimeout(() => { flash = 0; drawMarks(); }, 2500); drawMarks();
     say(lineNow() ? "Contorno achado. Se algum pedaço ficou errado, desenhe por cima da foto." : "Não achei um contorno nesta foto. Desenhe nela por onde os riscos devem começar.");
   }
-  $("smearFrom").addEventListener("click", () => { syncEdge(); if (edged()) showEdge(); });
+  $("smearFrom").addEventListener("click", () => { syncControls(); if (edged()) showEdge(); });
   $("btnDraw").addEventListener("click", () => setDrawing(!drawing));
   $("btnFind").addEventListener("click", () => { setLine(null); showEdge(); });
   for (const [ev, on] of [["pointerenter", true], ["pointerleave", false]]) $("edgeTools").addEventListener(ev, () => { peek = on; drawMarks(); });
@@ -695,6 +717,7 @@
 
   function applyPreset(p) {
     if (!photo) return;
+    curve.free();
     if (p.layers) {
       layers = p.layers.map(l => makeLayer(l.fx, renamed({ ...clone(l), preset: p.key }))); masks = {};
       sel = layers.length ? layers[layers.length - 1].id : 0;
@@ -993,7 +1016,7 @@
     work.ask({ do: "open", photo: open }).catch(err => console.error(err));
     if (tab === "mask") tab = "color";
     if (compare === "photo") setCompare("");
-    setErase(false); setPulling(false); setDrawing(false); presetForm(false);
+    setErase(false); setPulling(false); setDrawing(false); presetForm(false); curve.free();
     Edits.opened(old && old.stale); History.reset(); showInfo(); say(trouble || hello, { bad: !!trouble });
     touch(); renderPresets(); syncAll();
     await idle();
@@ -1189,7 +1212,7 @@
     if (k === "i") return run(() => setTab(tab === "info" ? "photo" : "info"));
     if (k === "t") return run(() => $("btnFilm").click());
     if (k === "f") return run(() => { body.classList.toggle("bare"); stage.place(); });
-    if (k === "escape") { if (body.classList.contains("bare")) return run(() => { body.classList.remove("bare"); stage.place(); }); if (pulling) setPulling(false); else if (drawing) setDrawing(false); else if (painting()) setTab("color"); else if (compare) setCompare(""); return; }
+    if (k === "escape") { if (body.classList.contains("bare")) return run(() => { body.classList.remove("bare"); stage.place(); }); if (tab === "color" && curve.free()) return; if (pulling) setPulling(false); else if (drawing) setDrawing(false); else if (painting()) setTab("color"); else if (compare) setCompare(""); return; }
     if (k === "shift" && pointer) { pointer.shift = true; drawMarks(); }
     if (painting() && k === "x") return run(() => setErase(!erase));
     if (painting() && (k === "[" || k === "]")) run(() => biggerBrush(k === "]"));

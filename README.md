@@ -28,6 +28,8 @@ Cada camada é um glitch completo, com as suas curvas, os seus efeitos e a sua m
 
 A barra embaixo da curva mostra as cores que ela produz. Quando a curva lê o brilho, é uma faixa só. Quando lê cada canal, são quatro: uma para cada canal e, embaixo, a soma das três, com as cores que estão na foto. Passe o mouse nas barras para acender na foto só o que aquele ponto da curva controla. Com o mouse em cima da foto é o contrário: a curva e a barra marcam onde aquela cor cai e o que ela vira.
 
+Para mexer só numa parte das cores, arraste na barra e marque um trecho. No gráfico, arrastar para cima ou para baixo leva o trecho inteiro, um clique nele põe um ponto, e **Sortear**, **Inverter** e **Zerar** também ficam só ali; o resto da curva não muda. As beiradas do trecho podem ser puxadas. **Esc** ou um clique fora dele devolve a curva inteira. Quando a curva lê cada canal, trocar de canal leva o trecho para onde estão as mesmas cores da foto.
+
 No editor, a roda do mouse aproxima, dois cliques num controle voltam ao padrão e o **?** no topo mostra todos os atalhos.
 
 ## Comparar e cortar
@@ -71,7 +73,7 @@ Dentro de uma camada, eles são aplicados nesta ordem:
 3. **Datamosh**: blocos arrastados por um campo de vetores, como vídeo com quadros perdidos.
 4. **Blocos corrompidos**: blocos copiados de outro lugar, esticados ou com canais trocados, como um JPEG quebrado.
 5. **Fora de sincronia**: faixas de linhas deslocadas e canais R e B desalinhados.
-6. **Arrasto de pixels**: cada coluna repete um pixel até o fim do quadro. Com **Começa em: Contorno**, os riscos nascem na borda do que está na foto, como o alto de um prédio, e não passam por cima dele. O app acha essa borda sozinho; onde ele errar, use **Desenhar na foto**.
+6. **Arrasto de pixels**: cada coluna repete um pixel até o fim do quadro. Com **Começa em: Contorno**, os riscos nascem na borda do que está na foto, como o alto de um prédio, e não passam por cima dele. O app acha essa borda sozinho; onde ele errar, use **Desenhar na foto**. A **Imprecisão** diz quanto cada risco erra a borda, para eles não saírem todos exatamente da mesma linha.
 7. **Fita VHS**: cor escorrendo, faixa de tracking e falhas na fita.
 8. **Entrelaçado**: um campo de linhas deslocado e escurecido.
 

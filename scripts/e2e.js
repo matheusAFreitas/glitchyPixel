@@ -203,9 +203,30 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   await page.keyboard.press("Control+z"); await settle();
   assert.equal(await canvas(), both, "Ctrl+Z não tirou a aleatória");
 
-  // arrasto para cima a partir de um contorno desenhado na foto: nada muda abaixo dele
+  // um trecho marcado na barra: marcar não é uma mudança, levar o trecho para cima não toca no resto, e o Ctrl+Z volta
+  await page.click("#layers li:nth-child(2) .name"); await page.click("[data-tab=color]"); await settle();
+  await page.evaluate(() => { document.getElementById("tab-color").scrollTop = 0; });
+  const strip = await page.locator("#strip").boundingBox(), curve = await page.locator("#curve").boundingBox(), at = v => strip.x + 9 + v * (strip.width - 18);
+  // as cores da barra de 0 a 1, com o mouse longe
+  const bar = () => page.evaluate(() => { const c = document.getElementById("strip"), k = c.width / c.clientWidth, g = c.getContext("2d"); return Array.from({ length: 101 }, (_, i) => g.getImageData(Math.round((9 + (i / 100) * (c.clientWidth - 18)) * k), 10, 1, 1).data.join()); });
+  const drag = async (x0, y0, x1, y1) => { await page.mouse.move(x0, y0); await page.mouse.down(); await page.mouse.move(x1, y1, { steps: 8 }); await page.mouse.up(); };
+  await drag(at(0.3), strip.y + 10, at(0.6), strip.y + 10); await page.mouse.move(5, 5); await settle();
+  assert.equal(await canvas(), both, "marcar o trecho mudou a foto"); assert.ok(await page.isVisible("#btnSpan"));
+  const whole0 = await bar();
+  await drag(at(0.45), curve.y + 160, at(0.45), curve.y + 40); await page.mouse.move(5, 5); await settle();
+  await shot("7-trecho");
+  const lifted = await bar(), off = lifted.flatMap((c, i) => (c === whole0[i] ? [] : [i]));
+  assert.ok(off.length > 20 && off.every(i => i >= 30 && i <= 60), "o que mudou na barra, de 0 a 100: " + off);
+  assert.notEqual(await canvas(), both, "o trecho não mudou a foto");
+  await page.keyboard.press("Control+z"); await settle();
+  assert.equal(await canvas(), both, "Ctrl+Z não desfez o trecho");
+  await page.keyboard.press("Escape"); assert.ok(await page.isHidden("#btnSpan"), "o Esc não desmarcou");
+  await page.click("#layers li:first-child .name"); await page.click("[data-tab=fx]");
+
+  // arrasto para cima a partir de um contorno desenhado na foto: nada muda abaixo dele, fora a imprecisão
   await page.click("#btnNew"); await page.click("label:has(#smearOn)");
   await page.click("#smearDir [data-v=up]"); await page.click("#smearFrom [data-v=edge]"); await page.click("#btnDraw"); await settle();
+  assert.equal(await page.inputValue("#smearLoose"), "35");
   const area = await page.locator("#view").boundingBox(), line = area.y + area.height * 0.6;
   // o traço começa e acaba fora da foto, para não sobrar na beirada um pedaço do contorno que o app achou
   await page.mouse.move(area.x - 4, line); await page.mouse.down();
@@ -225,7 +246,7 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   // corte: vale na tela, no arquivo e depois de reabrir, e não mexe no glitch
   const whole = await canvas(), stack = await layers();
   await page.keyboard.press("c"); await page.click('[data-ratio="1:1"]'); await settle();
-  await shot("7-corte");
+  await shot("8-corte");
   await page.click("#btnCropDone"); await settle();
   await opened("foto.jpg", `${H} × ${H}`);
   const square = await canvas();
@@ -246,7 +267,7 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   assert.deepEqual(await layers(), stack, "as camadas não voltaram");
   assert.equal(await canvas(), square, "a edição não voltou igual");
   await until("as predefinições salvas", () => ["u:Da 0.5.0", "u:Teste e2e"].every(k => document.querySelector(`.tile[data-key="${k}"]`)));
-  await shot("8-de-volta");
+  await shot("9-de-volta");
 
   // a mudança vai para o disco sem esperar a imagem: aqui ela nunca fica pronta, o app cai, e nada se perde
   await page.click("#layers li:first-child .name"); await page.click('[data-tab="color"]');
@@ -269,14 +290,14 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   await settle();
   assert.equal(await page.inputValue("#ev"), "1");
   assert.notEqual(await canvas(), plain, "a exposição do RAW não mudou a imagem");
-  await shot("9-raw");
+  await shot("10-raw");
   await page.keyboard.press("Control+z"); await settle();
   assert.equal(await canvas(), plain, "Ctrl+Z não desfez a revelação");
   assert.deepEqual(pngSize(await exportTo("raw.png")), [6240, 4160]);
   await page.keyboard.press("i");
   assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#infoCamera, #infoLens, #infoList dd")].slice(0, 6).map(n => n.textContent)),
     ["Canon EOS RP", "RF35mm F1.8 MACRO IS STM", "35 mm", "1/400 s", "f/1.8", "800"]);
-  await shot("10-info");
+  await shot("11-info");
 
   // pelas janelas do Windows, e soltando o arquivo no app
   await page.keyboard.press("Control+o");

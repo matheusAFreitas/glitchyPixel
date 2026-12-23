@@ -143,8 +143,8 @@
         <button class="tool" id="btnPull" type="button" aria-pressed="false" title="Puxar na foto: aponte um lugar da foto e arraste para cima ou para baixo" aria-label="Puxar a curva na foto"><svg aria-hidden="true"><use href="#i-pull"/></svg></button>
       </div>
       <canvas id="curve" aria-label="Curva do canal. Clique para criar um ponto, arraste para mover, dois cliques para apagar."></canvas>
-      <canvas id="strip" aria-hidden="true"></canvas>
-      <div class="cap"><span id="capFrom">escuro</span><span id="capWhat">a cor que cada brilho vira</span><span id="capPixel" hidden><i></i>vira<i></i></span><span id="capTo">claro</span></div>
+      <canvas id="strip" aria-hidden="true" title="Arraste para marcar um trecho e mexer só nele"></canvas>
+      <div class="cap"><span id="capFrom">escuro</span><span id="capWhat">a cor que cada brilho vira</span><span id="capPixel" hidden><i></i>vira<i></i></span><span id="capTo">claro</span><button type="button" id="btnSpan" title="Voltar a mexer na curva inteira (Esc)" hidden>Desmarcar</button></div>
       <div class="buttons">
         <button type="button" id="btnRandCurves"><svg aria-hidden="true"><use href="#i-dice"/></svg>Sortear</button>
         <button type="button" id="btnFlip" title="Inverter a curva deste canal">Inverter</button>
@@ -236,6 +236,7 @@
 <script src="demo.js"></script>
 <script src="ui.js"></script>
 <script src="controls.js"></script>
+<script src="span.js"></script>
 <script src="curve.js"></script>
 <script src="stage.js"></script>
 <script src="crop.js"></script>

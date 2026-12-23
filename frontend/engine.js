@@ -46,7 +46,7 @@ const Engine = (() => {
     blocksOn: false, blocksDensity: 8, blocksSize: 24, blocksShift: 120,
     syncOn: false, lineProb: 10, lineShift: 60, lineBand: 4, chan: 0,
     smearOn: false, smearDir: "down", smearDensity: 50, smearStart: 55, smearJitter: 30, smearLen: 100, smearBand: 2,
-    smearFrom: "flat", smearLine: null,        // "edge" começa no contorno; ver smearStage
+    smearFrom: "flat", smearLine: null, smearLoose: 0,      // "edge" começa no contorno; ver smearStage
     vhsOn: false, vhsBleed: 8, vhsTrackPos: 82, vhsTrackH: 8, vhsTrackShift: 40, vhsDrop: 12,
     interOn: false, interLine: 1, interShift: 6, interDark: 35,
     seed: 1977,                                // vale para o ruído e para cada efeito sem um número só dele
@@ -54,17 +54,17 @@ const Engine = (() => {
   };
   const seedOf = (P, k) => (P[k] ?? P.seed) | 0;
 
-  /* ---------- curvas ---------- */
+  /* ---------- curvas ----------
+     Uma curva é uma lista de pontos [entrada, saída]. No traçado suave, a inclinação
+     em cada ponto vem dos vizinhos, a não ser que ele traga a sua, num terceiro
+     número: é o que deixa mexer num trecho sem entortar o resto (span.js). */
+  const slopes = p => p.map((q, i) => {
+    const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)];
+    return q[2] ?? (b[1] - a[1]) / ((b[0] - a[0]) || 1e-6);
+  });
   function buildLut(pts, interp) {
     const p = pts.slice().sort((a, b) => a[0] - b[0]), n = p.length, out = new Float32Array(LUTN);
-    let m = null;
-    if (interp === "smooth" && n > 1) {
-      m = new Array(n);
-      for (let i = 0; i < n; i++) {
-        const a = p[Math.max(0, i - 1)], b = p[Math.min(n - 1, i + 1)];
-        m[i] = (b[1] - a[1]) / ((b[0] - a[0]) || 1e-6);
-      }
-    }
+    const m = interp === "smooth" && n > 1 ? slopes(p) : null;
     let k = 0;
     for (let i = 0; i < LUTN; i++) {
       const x = i / (LUTN - 1);
@@ -253,15 +253,18 @@ const Engine = (() => {
   /* ---------- 6. arrasto: cada coluna repete um pixel até o fim ----------
      Com `smearFrom: "edge"`, o risco nasce no contorno do que está na foto:
      smearLine é { axis: "y" ou "x", at: posições de 0 a 1 } (ver contour.js). O
-     sorteio em volta do início continua valendo para a cor, mas nada é pintado
-     antes do contorno, e o que está ali fica inteiro. */
+     sorteio em volta do início (smearJitter) passa a escolher só de onde vem a cor,
+     e smearLoose diz quanto cada risco erra o contorno. Em 0, nada é pintado antes
+     dele; mais que isso, os riscos nascem um pouco antes ou depois, quase sempre
+     perto e mais para fora do que para dentro, desfiados na ponta e com
+     comprimentos diferentes. */
   function smearStage(D, w, h, s, P) {
     const vertical = P.smearDir === "down" || P.smearDir === "up", rev = P.smearDir === "up" || P.smearDir === "left";
     const nLines = vertical ? w : h, len = vertical ? h : w, dens = P.smearDensity / 100, seed = seedOf(P, "smearSeed") + 31337;
     const idx = vertical ? (i, j) => ((rev ? len - 1 - j : j) * w + i) * 4 : (i, j) => (i * w + (rev ? len - 1 - j : j)) * 4;
     const line = P.smearFrom === "edge" && P.smearLine && P.smearLine.axis === (vertical ? "y" : "x") ? P.smearLine.at : null;
     // o ponto do contorno mais adiante dentro de um risco, porque um risco largo não pode invadir pela ponta
-    const per = line ? (line.length * s) / nLines : 0;
+    const per = line ? (line.length * s) / nLines : 0, loose = line ? P.smearLoose / 100 : 0;
     function edge(band) {
       let far = 0;
       const z = Math.min(line.length, Math.ceil((band + 1) * P.smearBand * per));
@@ -272,15 +275,22 @@ const Engine = (() => {
       const band = Math.floor(i / s / P.smearBand);
       if (hash2(band, 1, seed) >= dens) continue;
       const off = ((hash2(band, 2, seed) - 0.5) * P.smearJitter) / 100;
-      let start, from;
+      let start, from, long = P.smearLen / 100, frayed = 0;
       if (line) {
-        from = edge(band);
-        start = Math.max(0, Math.min(len - 1, Math.round(from + off * (len - 1) - 3 * s)));   // 3 px para dentro, onde a cor já é a do prédio
+        const rim = edge(band), miss = loose * hash2(band, 3, seed) ** (3 - loose) * (hash2(band, 4, seed) < 0.35 ? -0.045 : 0.2);
+        from = Math.max(0, Math.min(len - 1, Math.round(rim + miss * len)));
+        start = Math.max(0, Math.min(len - 1, Math.round(Math.min(rim, from) + off * (len - 1) - 3 * s)));   // 3 px para dentro, onde a cor já é a do prédio
         from = Math.max(from, start);
+        if (long < 1) long *= 1 - 0.5 * loose * hash2(band, 5, seed);
+        frayed = 0.06 * loose * hash2(band, 6, seed) * len;
       } else start = from = Math.floor(clamp01(P.smearStart / 100 + off) * (len - 1));
-      const end = Math.min(len, from + 1 + Math.floor((P.smearLen / 100) * len));
+      const end = Math.min(len, from + 1 + Math.floor(long * len));
       const a = idx(i, start), r = D[a], g = D[a + 1], b = D[a + 2];
-      for (let j = from + 1; j < end; j++) { const o = idx(i, j); D[o] = r; D[o + 1] = g; D[o + 2] = b; }
+      const cell = j => Math.floor((rev ? len - 1 - j : j) / s), first = cell(from);
+      for (let j = from + 1; j < end; j++) {
+        if (j - from < frayed) { const c = cell(j); if (hash2(Math.floor(i / s), c, seed + 9) * frayed > Math.abs(c - first) * s) continue; }
+        const o = idx(i, j); D[o] = r; D[o + 1] = g; D[o + 2] = b;
+      }
     }
   }
 
@@ -375,7 +385,7 @@ const Engine = (() => {
     return cur;
   }
 
-  return { LUTN, BASE, seedOf, clamp01, mulberry32, hash2, buildLut, lutsFor, preTable, snap, colorsOf, run };
+  return { LUTN, BASE, seedOf, clamp01, mulberry32, hash2, slopes, buildLut, lutsFor, preTable, snap, colorsOf, run };
 })();
 
 if (typeof module !== "undefined") module.exports = Engine;

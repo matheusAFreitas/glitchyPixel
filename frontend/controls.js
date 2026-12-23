@@ -6,6 +6,7 @@
 const Controls = (() => {
   const DIRS = [["down", "Para baixo", "down"], ["up", "Para cima", "up"], ["right", "Para a direita", "right"], ["left", "Para a esquerda", "left"]];
   const px = " px", pct = "%";
+  const LOOSE = 35;      // a imprecisão de quem escolhe o contorno; em Engine.BASE ela é 0, para as edições antigas continuarem iguais
 
   const CURVE = [
     { k: "src", t: "choice", label: "A curva lê", options: [["luma", "O brilho"], ["chan", "Cada canal"]],
@@ -46,6 +47,7 @@ const Controls = (() => {
       { k: "smearFrom", t: "choice", label: "Começa em", options: [["flat", "Linha reta"], ["edge", "Contorno"]],
         title: "Linha reta: todos os riscos começam na mesma linha. Contorno: cada risco nasce na borda do que está na foto, como o alto de um prédio, e não passa por cima dele." },
       { k: "smearStart", label: "Onde começa", min: 0, max: 100, unit: pct },
+      { k: "smearLoose", label: "Imprecisão", min: 0, max: 100, unit: pct, base: LOOSE, title: "Quanto os riscos erram o contorno. Em 0%, todos nascem exatamente na borda." },
       { k: "smearJitter", label: "Início irregular", min: 0, max: 100, unit: pct },
       { k: "smearLen", label: "Comprimento", min: 5, max: 100, unit: pct },
       { k: "smearBand", label: "Largura do risco", min: 1, max: 40, unit: px }] },
@@ -60,7 +62,7 @@ const Controls = (() => {
       { k: "interShift", label: "Deslocamento", min: 0, max: 60, unit: px },
       { k: "interDark", label: "Escurecer linhas", min: 0, max: 100, unit: pct }] }
   ];
-  for (const c of [...COLOR, ...EFFECTS.flatMap(e => e.controls)]) c.base = Engine.BASE[c.k];
+  for (const c of [...COLOR, ...EFFECTS.flatMap(e => e.controls)]) c.base ??= Engine.BASE[c.k];
 
   const DEVELOP = [
     { k: "ev", label: "Exposição", min: -4, max: 4, step: 0.05, unit: " EV" },
@@ -102,7 +104,7 @@ const Controls = (() => {
     ["Ctrl O", "Abrir um arquivo"], ["Ctrl E", "Exportar"], ["Dois cliques", "Num controle: voltar ao padrão"]
   ];
 
-  return { CURVE, COLOR, EFFECTS, DEVELOP, LAYER, BRUSH, MASK, KEYS };
+  return { LOOSE, CURVE, COLOR, EFFECTS, DEVELOP, LAYER, BRUSH, MASK, KEYS };
 })();
 
 if (typeof module !== "undefined") module.exports = Controls;

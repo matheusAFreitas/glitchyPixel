@@ -1,5 +1,13 @@
 # Versões
 
+## 1.3.0
+
+- Arraste na barra embaixo da curva para marcar um trecho e mexer só nele. Depois, no gráfico, arraste para cima ou para baixo: o resto da curva não muda. "Sortear", "Inverter", "Zerar" e puxar na foto também ficam só no trecho.
+- Enquanto você marca, a foto acende só o que está no trecho. O botão "Desmarcar", a tecla Esc ou um clique fora dele devolvem a curva inteira.
+- No arrasto de pixels que começa no contorno, o controle novo "Imprecisão" faz cada risco nascer um pouco antes ou depois da borda e desfiar na ponta, em vez de saírem todos exatamente da mesma linha. O que está na foto continua praticamente inteiro.
+- As edições que você já tinha abrem iguais, com a imprecisão em 0%: aumente para ver a diferença. "Início irregular", que no contorno só mudava a cor dos riscos, ali agora se chama "Variação de cor".
+- Da 1.2.0, se você pulou: o botão "Aleatória" (tecla R) inventa um visual novo para a sua foto, sem salvar nada.
+
 ## 1.2.0
 
 - Botão "Aleatória" nas predefinições (tecla R): o app inventa um visual novo para a sua foto, com cores e efeitos, sem salvar nada. Cada clique traz outro, o Ctrl+Z volta ao anterior e o "Salvar" guarda o que você gostar.

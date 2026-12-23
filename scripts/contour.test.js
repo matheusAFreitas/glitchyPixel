@@ -54,6 +54,28 @@ test("os riscos nascem no contorno, vão até a borda e deixam o prédio inteiro
   }
 });
 
+test("a imprecisão espalha o começo dos riscos em volta do contorno, igual em qualquer tamanho", () => {
+  for (const dir of DIRS) {
+    const small = scene(dir), at = Contour.find(small.d, small.w, small.h, dir), line = depth(at, dir);
+    // quanto cada coluna riscada passa do contorno, para dentro do prédio (positivo) ou para fora
+    const misses = (loose, zoom) => {
+      const { w, h, d, each } = scene(dir, zoom), fx = { ...smear(dir), smearDensity: 100, smearJitter: 0, smearLine: { axis: upright(dir) ? "y" : "x", at }, smearLoose: loose };
+      if (loose === undefined) delete fx.smearLoose;
+      const out = Engine.run(d.slice(), w, h, zoom, { ...Engine.BASE, ...fx }, Engine.lutsFor(fx).u), deep = new Array(ACROSS).fill(-1);
+      each((u, v, o) => { if (d[o] !== out[o] || d[o + 1] !== out[o + 1] || d[o + 2] !== out[o + 2]) deep[u] = Math.max(deep[u], v); });
+      return { out, miss: deep.map((v, u) => (v < 0 ? null : v - line[u])) };
+    };
+    const near = m => m.filter(v => v !== null && Math.abs(v) <= 2).length / m.filter(v => v !== null).length;
+    const none = misses(0, 1), some = misses(35, 1), full = misses(100, 1);
+    assert.ok(Buffer.from(none.out).equals(Buffer.from(misses(undefined, 1).out)), dir + ": as edições antigas mudaram");
+    assert.ok(near(none.miss) > 0.9, `${dir}: sem imprecisão, ${near(none.miss)} nascem na borda`);
+    assert.ok(near(some.miss) < 0.75 && near(some.miss) > 0.25 && near(full.miss) < near(some.miss), `${dir}: na borda, ${near(some.miss)} em 35% e ${near(full.miss)} em 100%`);
+    for (const [m, loose] of [[some, 0.35], [full, 1]]) assert.ok(Math.max(...m.miss) <= loose * 0.045 * DEEP + 1.5, `${dir}, ${loose}: entrou ${Math.max(...m.miss)} no prédio`);
+    const big = misses(100, 3).miss, off = full.miss.filter((v, u) => (v === null) !== (big[u] === null) || Math.abs(v - big[u]) > 2.5);
+    assert.ok(off.length <= ACROSS * 0.06, `${dir}: ${off.length} colunas diferentes na exportação`);
+  }
+});
+
 test("a tela e a exportação usam o mesmo contorno, achado ou desenhado", () => {
   for (const dir of DIRS) {
     const { w, h, d } = scene(dir), R = Layers.renderer(), list = [{ id: 1, ...Layers.NEW, fx: smear(dir) }];

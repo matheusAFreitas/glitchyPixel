@@ -144,7 +144,7 @@ const Random = (() => {
       smearOn: [5, () => {
         const edge = chance(0.45);           // no contorno, os riscos quase sempre sobem: é em cima que está o céu
         return { smearFrom: edge ? "edge" : "flat", smearDir: weighted(edge ? [[60, "up"], [18, "left"], [18, "right"], [4, "down"]] : [[40, "down"], [18, "up"], [21, "left"], [21, "right"]]),
-          smearDensity: whole(30, 100), smearStart: whole(35, 80), smearJitter: spread(4, 60), smearLen: chance(0.45) ? 100 : whole(20, 80), smearBand: spread(1, 12) };
+          smearDensity: whole(30, 100), smearStart: whole(35, 80), smearJitter: spread(4, 60), ...(edge && { smearLoose: whole(15, 75) }), smearLen: chance(0.45) ? 100 : whole(20, 80), smearBand: spread(1, 12) };
       }],
       sortOn: [3, () => { const sortLo = whole(0, 55); return { sortDir: one(["down", "down", "up", "left", "right"]), sortLo, sortHi: Math.min(100, sortLo + whole(25, 70)), sortMax: spread(50, 900) }; }],
       blocksOn: [3, () => ({ blocksDensity: spread(2, 20), blocksSize: spread(8, 80), blocksShift: spread(40, 320) })],
