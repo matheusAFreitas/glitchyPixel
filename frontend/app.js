@@ -13,7 +13,7 @@
   /* ---------- o que está sendo editado ---------- */
   let photo = null;      // { name, path, key, w, h, el }, ou com `raw` no lugar de `el`
   let layers = [];       // de baixo para cima (ver layers.js); aqui também têm name, auto (nome dado pelo app) e preset
-  let masks = {};        // id da camada -> { v, data }. Cada traço cria outro objeto, e o desfazer guarda os antigos
+  let masks = {};        // chave (ver layers.js) -> { v, data }. Cada traço cria outro objeto, e o desfazer guarda os antigos
   let D = clone(R.NEUTRAL);
   let crop = null;       // o corte da foto (ver crop.js), ou null
   let sel = 0;           // id da camada escolhida; 0 é a foto
@@ -30,7 +30,7 @@
   const cleanFx = () => ({ ...clone(E.BASE), ...BUILTIN_PRESETS["Limpo"], seed: random() });
   const bare = fx => JSON.stringify({ ...clone(E.BASE), ...fx, ...Object.fromEntries(SEEDS.map(k => [k, null])), seed: 0 }), clean = bare(cleanFx());
   // nada foi feito nesta foto ainda
-  const isBlank = () => !crop && JSON.stringify(D) === JSON.stringify(R.NEUTRAL) && layers.every(l => !masks[l.id] && l.mode === "normal" && bare(l.fx) === clean);
+  const isBlank = () => !crop && JSON.stringify(D) === JSON.stringify(R.NEUTRAL) && !Object.keys(masks).length && layers.every(l => l.mode === "normal" && bare(l.fx) === clean);
   // uma camada de uma versão anterior, com os nomes de agora
   const renamed = l => {
     const now = n => RENAMED_PRESETS[n] || n;
@@ -72,10 +72,7 @@
     if (flying || !dirty || !photo) return;
     flying = true; dirty = false;
     const now = photo, send = {}, has = {};
-    for (const l of layers) {
-      const m = masks[l.id]; if (!m) continue;
-      has[l.id] = m.v; send[l.id] = sent[l.id] === m.v ? { v: m.v } : m;
-    }
+    for (const [key, m] of Object.entries(masks)) { has[key] = m.v; send[key] = sent[key] === m.v ? { v: m.v } : m; }
     sent = has;
     try {
       const r = await work.ask({ do: "frame", dev: D, layers: framed(), masks: send, sel, thumb: 48 });
@@ -208,7 +205,7 @@
     // o passo como ele vai para o disco; stale: a miniatura guardada ainda não é a dele
     async function text({ doc, all, w, h }, thumb) {
       if (!doc) return "";
-      for (const [id, m] of all) if (doc.layers.some(l => String(l.id) === id)) doc.masks[id] = { w, h, z: await pack(m) };
+      for (const [key, m] of all) if (doc.layers.some(l => l.id === Layers.ownerOf(key))) doc.masks[key] = { w, h, z: await pack(m) };
       return JSON.stringify(thumb ? doc : { ...doc, stale: true });
     }
 
@@ -251,11 +248,11 @@
     // traz de volta o que text() escreveu; w e h são os da pré-visualização
     async function read(text, w, h) {
       const doc = JSON.parse(text), found = {};
-      for (const [id, m] of Object.entries(doc.masks || {})) {
+      for (const [key, m] of Object.entries(doc.masks || {})) {
         const z = Uint8Array.from(atob(m.z), c => c.charCodeAt(0));
         const data = new Uint8ClampedArray(await through(z, new DecompressionStream("deflate")).arrayBuffer());
         if (data.length !== m.w * m.h) continue;
-        found[id] = { v: ++maskV, data: m.w === w && m.h === h ? data : data.constructor.from({ length: w * h },
+        found[key] = { v: ++maskV, data: m.w === w && m.h === h ? data : data.constructor.from({ length: w * h },
           (_, p) => data[(((((p / w) | 0) + 0.5) * m.h / h) | 0) * m.w + (((p % w) + 0.5) * m.w / w | 0)]) };
       }
       return { layers: doc.layers.map(l => renamed({ ...Layers.NEW, hold: !found[l.id], name: "Camada", auto: false, preset: "", ...l, fx: Layers.renewed({ ...clone(E.BASE), ...l.fx }) })),
@@ -268,7 +265,7 @@
   let tab = "color", pulling = false, pointer = null;
   const stage = makeStage({
     box: $("stage"), main: { node: $("paneAfter"), canvas: view }, twin: { node: $("paneBefore"), canvas: before },
-    tool: () => (!photo || !shown ? null : draft ? cropTool : painting() ? brushTool : drawing ? lineTool : pulling && tab === "color" && cur() ? pullTool : grip && gripsNow().length ? gripTool : null),
+    tool: () => (!photo || !shown ? null : draft ? cropTool : painting() ? (tool === "wand" ? wandTool : brushTool) : drawing ? lineTool : pulling && tab === "color" && cur() ? pullTool : grip && gripsNow().length ? gripTool : null),
     hover(x, y, e) {
       pointer = x === null ? null : { x, y, shift: e.shiftKey }; if (!stroke) drawMarks();
       if (draft) cropTool.hover(x, y); else if (tab === "color") curve.draw(); else gripTool.hover(x, y);
@@ -276,12 +273,9 @@
     },
     changed() { $("btnFit").textContent = stage.zoomed === 1 ? "Ajustar" : stage.zoomed.toFixed(1).replace(".", ",") + "×"; drawMarks(); }
   });
-  // o mouse está em cima da parte da foto que aparece
-  function onPhoto() {
-    if (!pointer || !shown) return false;
-    const { x, y } = pointer, a = part();
-    return x >= a.x && y >= a.y && x < a.x + a.w && y < a.y + a.h;
-  }
+  // o ponto está na parte da foto que aparece, e o mouse, em cima dela
+  function inPhoto(x, y) { const a = part(); return x >= a.x && y >= a.y && x < a.x + a.w && y < a.y + a.h; }
+  const onPhoto = () => !!pointer && !!shown && inPhoto(pointer.x, pointer.y);
   // a cor que a camada escolhida recebe no ponto debaixo dele
   function pixel() {
     if (!input || !onPhoto()) return null;
@@ -306,9 +300,9 @@
   const box = $("stage"), marks = $("marks"), g = marks.getContext("2d");
   let marked = false;
   function drawMarks() {
-    const striped = painting() && brush.maskShow && !!masks[sel], round = painting() && !!pointer && !box.classList.contains("hand");
+    const area = painting() ? brush.maskShow && masks[where()] : tab === "fx" && peeked && masks[Layers.limitKey(sel, peeked)], round = painting() && tool === "brush" && !!pointer && !box.classList.contains("hand");
     const what = !shown || body.classList.contains("loading") ? null : draft ? frameMark
-      : striped || round ? () => { if (striped) stripes(); if (round) ringMark(); } : lineSeen() ? lineMark : gripsNow().length && (gripTool.from || onPhoto()) ? gripMark : null;
+      : area || round ? () => { if (area) stripes(area); if (round) ringMark(); } : lineSeen() ? lineMark : gripsNow().length && (gripTool.from || onPhoto()) ? gripMark : null;
     if (!what && !marked) return;
     const d = window.devicePixelRatio || 1, w = Math.round(box.clientWidth * d), h = Math.round(box.clientHeight * d);
     if (marks.width !== w || marks.height !== h) { marks.width = w; marks.height = h; }
@@ -325,8 +319,8 @@
      cor e deixam a foto à mostra entre elas. Desenhadas aqui, e não na imagem, elas
      seguem o pincel sem esperar o efeito. */
   const veil = { v: 0, shape: el("canvas"), tile: el("canvas") };
-  function stripes() {
-    const { width: w, height: h } = shown, m = masks[sel], d = window.devicePixelRatio || 1, n = Math.round(20 * d), { shape, tile } = veil;
+  function stripes(m) {
+    const { width: w, height: h } = shown, d = window.devicePixelRatio || 1, n = Math.round(20 * d), { shape, tile } = veil;
     if (veil.v !== m.v || shape.width !== w || shape.height !== h) {
       const img = new ImageData(w, h), dots = new Uint32Array(img.data.buffer);
       for (let p = 0; p < dots.length; p++) dots[p] = (255 - m.data[p]) << 24;      // preto, tão opaco quanto o ponto é protegido
@@ -349,9 +343,13 @@
     g.restore();
   }
   function ringMark() {
+    const r = Math.max(2, brush.size * stage.scale / 2);
     for (const s of stage.spots(pointer.x, pointer.y)) {
       g.save(); g.beginPath(); g.rect(s.left, 0, s.right - s.left, box.clientHeight); g.clip();
-      g.beginPath(); g.arc(s.x, s.y, Math.max(2, brush.size * stage.scale / 2), 0, 7); outline(erase !== pointer.shift ? "#ff4fa0" : "#fff"); g.restore();
+      g.beginPath(); g.arc(s.x, s.y, r, 0, 7);
+      // um pincel miúdo sumiria na foto: quatro riscos em volta mostram onde ele está
+      if (r < 6) for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) { g.moveTo(s.x + dx * (r + 4), s.y + dy * (r + 4)); g.lineTo(s.x + dx * (r + 10), s.y + dy * (r + 10)); }
+      outline(erase !== pointer.shift ? "#ff4fa0" : "#fff"); g.restore();
     }
   }
 
@@ -432,9 +430,18 @@
     const box = el("section", "effect"), inside = el("div", "inside");
     const head = control({ k: e.toggle, t: "toggle", label: e.title }, () => fx()[e.toggle], v => { setFx(e.toggle, v); syncControls(); });
     inside.id = e.toggle + "-controls"; box.append(head.node, inside); $("effects").append(box);
-    place(inside.id, e.controls, fx, setFx);
+    inside.append(areaRow(e.toggle)); place(inside.id, e.controls, fx, setFx);
     if (e.seed) { const row = seedRow(e.seed); inside.append(row); if (e.rolls) WHEN.push([row, e.rolls]); }
     SYNC.push(() => { head.sync(); box.classList.toggle("on", fx()[e.toggle]); });
+  }
+  // onde um efeito pega: na foto toda ou só na área que a pessoa escolher, no painel Máscara. Com o mouse em cima, ela aparece na foto
+  function areaRow(on) {
+    const key = () => Layers.limitKey(sel, on);
+    const { node, sync } = control({ k: on + "-area", t: "choice", label: "Onde pega", options: [["all", "A foto toda"], ["part", "Um pedaço"]], title: "Um pedaço: você escolhe na foto onde este efeito pega. Os outros efeitos da camada não mudam." },
+      () => (masks[key()] ? "part" : "all"), v => { if (v === "part") setTab("mask", on); else if (masks[key()]) setMask(null, key()); });
+    for (const [ev, now] of [["pointerenter", on], ["pointerleave", ""]]) node.addEventListener(ev, () => { peeked = now; drawMarks(); });
+    SYNC.push(sync);
+    return node;
   }
   // o sorteio de um efeito: o mesmo número faz sempre o mesmo desenho
   function seedRow(k) {
@@ -626,7 +633,7 @@
     for (const f of SYNC) f();
     showRows(); syncEdge(); $("btnSeeds").disabled = !rolls();
     const n = Controls.EFFECTS.filter(e => fx()[e.toggle]).length;
-    $("fxCount").textContent = n || ""; $("maskDot").textContent = masks[sel] ? "●" : "";
+    $("fxCount").textContent = n || ""; $("maskDot").textContent = keysOf(sel).length ? "●" : "";
     $("btnDuplicate").disabled = $("btnDelete").disabled = !l;
     $("layerControls").hidden = !l; syncForm();
     $("over").parentNode.classList.toggle("off", !!l && layers[0] === l);     // embaixo de todas, as duas opções dão no mesmo
@@ -649,10 +656,12 @@
     const n = Controls.EFFECTS.filter(e => l.fx[e.toggle]).length; $("fxCount").textContent = n || ""; $("btnSeeds").disabled = !rolls();
     showRows(); curve.draw(); changed();
   }
-  function setTab(t) {
+  // on: o efeito que o painel Máscara vai limitar; sem ele, a máscara é a da camada
+  function setTab(t, on = "") {
     if (!cur() && t !== "photo" && t !== "info") return;
-    tab = t; if (t !== "color" && pulling) setPulling(false);
-    syncControls(); syncBrush(); paint();
+    if (t === "mask" && tab !== t) cameFrom = tab;
+    tab = t; peeked = ""; if (t !== "color" && pulling) setPulling(false);
+    setAim(on); paint();
   }
   for (const b of $("tabs").children) b.addEventListener("click", () => setTab(b.dataset.tab));
 
@@ -752,60 +761,110 @@
   function newLayer() { if (photo) insert(makeLayer(cleanFx())); }
   function duplicate() {
     const l = cur(); if (!l) return;
-    const { id } = l, copy = { ...clone(l), id: nextId++, name: l.name.replace(/ \(cópia\)$/, "") + " (cópia)", auto: false };
-    if (masks[id]) masks = { ...masks, [copy.id]: masks[id] };
+    const copy = { ...clone(l), id: nextId++, name: l.name.replace(/ \(cópia\)$/, "") + " (cópia)", auto: false };
+    masks = { ...masks, ...Object.fromEntries(keysOf(l.id).map(key => [key.replace(/^\d+/, copy.id), masks[key]])) };
     insert(copy);
   }
   function deleteLayer() {
     const l = cur(); if (!l) return;
-    const at = layers.indexOf(l), { [l.id]: gone, ...rest } = masks;
-    layers.splice(at, 1); masks = rest; sel = layers.length ? layers[Math.max(0, at - 1)].id : 0;
+    const at = layers.indexOf(l), gone = keysOf(l.id);
+    layers.splice(at, 1); masks = Object.fromEntries(Object.entries(masks).filter(([key]) => !gone.includes(key))); sel = layers.length ? layers[Math.max(0, at - 1)].id : 0;
     syncAll(); changed(); say(`“${l.name}” apagada. Ctrl+Z desfaz.`);
   }
   $("btnNew").addEventListener("click", newLayer);
   $("btnDuplicate").addEventListener("click", duplicate);
   $("btnDelete").addEventListener("click", deleteLayer);
 
-  /* ---------- máscara ---------- */
-  const brush = {}; for (const c of Controls.BRUSH) brush[c.k] = c.base;
-  brush.edges = brush.maskShow = true;      // o pincel é ferramenta, não edição: fica fora do desfazer
-  let erase = false;                        // false: protege a foto; true: devolve o glitch
-  let stroke = null, soon = 0;
+  /* ---------- máscara ----------
+     Diz onde o glitch da camada entra ou, com um efeito escolhido em "Vale para", onde só ele
+     pega. A varinha escolhe um pedaço da foto num clique (wand.js), e o pincel pinta. Os
+     dois são ferramentas, não edição: os ajustes deles ficam fora do desfazer. */
+  const brush = {}; for (const c of [...Controls.SHOW, ...Controls.WAND, ...Controls.BRUSH]) brush[c.k] = c.base;
+  let tool = "brush", erase = false;        // erase: false protege a foto; true põe o glitch
+  let aim = { id: 0, on: "" };              // o efeito escolhido em "Vale para", e de que camada
+  let stroke = null, soon = 0, last = null; // last: o último clique da varinha, que se refaz quando um ajuste dela muda
+  let cameFrom = "color", peeked = "";      // a aba para onde o Esc volta, e o efeito com o mouse em cima do "Onde pega"
   const painting = () => tab === "mask" && !!cur();
+  const aimed = () => (aim.id === sel && fx()[aim.on] ? aim.on : "");
+  const where = () => (aimed() ? Layers.limitKey(sel, aim.on) : String(sel));      // a chave da máscara que está sendo feita
+  const keysOf = id => Object.keys(masks).filter(key => Layers.ownerOf(key) === id);
+  place("aimControls", Controls.AIM, () => ({ aim: aimed() }), (k, v) => setAim(v));
+  place("wandControls", Controls.WAND, () => brush, (k, v) => { brush[k] = v; repick(); });
   place("brushControls", Controls.BRUSH, () => brush, (k, v) => { brush[k] = v; syncBrush(); });
+  place("showControls", Controls.SHOW, () => brush, (k, v) => { brush[k] = v; syncBrush(); });
   place("maskControls", Controls.MASK, () => cur() || Layers.NEW, (k, v) => { cur()[k] = v; changed(); });
 
-  function setMask(data) {
-    const { [sel]: old, ...rest } = masks;
-    masks = data ? { ...rest, [sel]: { v: ++maskV, data } } : rest;
-    renderLayers(); syncBrush(); $("maskDot").textContent = masks[sel] ? "●" : ""; changed();
+  function setMask(data, key = where()) {
+    const { [key]: old, ...rest } = masks;
+    masks = data ? { ...rest, [key]: { v: ++maskV, data } } : rest;
+    if (!painting() || !brush.maskShow) reveal();      // as listras aparecem também em cima do original
+    renderLayers(); syncControls(); syncBrush(); touch(); History.later();
   }
-  const emptyMask = () => new Uint8ClampedArray(px.width * px.height);
   function setErase(on) { erase = on; syncBrush(); }
+  function setTool(t) { tool = t; syncBrush(); }
+  function setAim(on) {
+    aim = { id: sel, on };
+    // sem máscara ainda: num efeito, a pessoa quer escolher onde ele pega; na camada, o que proteger
+    if (!masks[where()]) { erase = !!on; if (on) tool = "wand"; }
+    syncControls(); syncBrush();
+  }
   function syncBrush() {
-    press($("brushTool").children, b => (b.dataset.tool === "reveal") === erase);
-    const seen = masks[sel] && brush.maskShow;
-    $("maskHint").textContent = erase && !masks[sel] ? "O glitch desta camada já entra na foto toda. Para escolher onde, clique em “Proteger tudo” e pinte."
-      : (erase ? "Pinte na foto onde o glitch desta camada entra." : "Pinte na foto o que deve ficar livre desta camada.") + (seen ? " O que está listrado já está protegido." : "")
-        + (cur() && !cur().on ? " Ela está escondida: clique no olho dela para ver o resultado." : "");
+    const on = aimed(), m = masks[where()], wand = tool === "wand", names = Object.fromEntries(Controls.AIM[0].options);
+    press($("maskTool").children, b => b.dataset.tool === tool); press($("maskWay").children, b => (b.dataset.way === "reveal") === erase);
+    $("wandControls").hidden = !wand; $("brushControls").hidden = wand; $("maskControls").hidden = !!on;
+    // na lista ficam só os efeitos ligados, e uma bolinha marca quem já tem a sua área
+    for (const o of $("aim").children) { o.hidden = !!o.value && !fx()[o.value]; o.textContent = names[o.value] + (masks[o.value ? Layers.limitKey(sel, o.value) : sel] ? " ●" : ""); }
+    const who = on ? `“${names[on]}”` : "o glitch desta camada", free = on ? "livre de " + who : "livre desta camada";
+    $("maskHint").textContent = (wand && fresh() ? "Pegou coisa demais? Baixe a tolerância, que o clique se refaz. Faltou um pedaço? Clique nele também."
+      : (erase ? `${wand ? "Clique no pedaço da foto" : "Pinte na foto"} onde ${who} deve entrar.${m ? "" : " Ele sai do resto."}`
+        : `${wand ? "Clique no pedaço da foto que" : "Pinte na foto o que"} deve ficar ${free}.`) + (m && brush.maskShow ? " O que está listrado já está protegido." : ""))
+      + (cur() && !cur().on ? " A camada está escondida: clique no olho dela para ver o resultado." : "");
     $("tol").closest(".row").classList.toggle("off", !brush.edges);
-    $("btnMaskInvert").disabled = $("btnMaskClear").disabled = !masks[sel];
-    $("stage").classList.toggle("painting", painting()); stage.cursor(); drawMarks();
+    $("btnMaskInvert").disabled = $("btnMaskClear").disabled = !m;
+    box.classList.toggle("painting", painting() && !wand); box.classList.toggle("picking", painting() && wand);
+    stage.cursor(); drawMarks();
   }
   const brushTool = {
+    key: "",
     down(x, y, e) {
-      if (!brush.maskShow) reveal();        // as listras aparecem também em cima do original
-      stroke = M.stroke(masks[sel] && masks[sel].data, px.data, px.width, px.height,
+      if (!brush.maskShow) reveal();
+      this.key = where();
+      stroke = M.stroke(masks[this.key] && masks[this.key].data, px.data, px.width, px.height,
         { value: erase !== e.shiftKey ? 255 : 0, size: brush.size, soft: brush.soft, tol: brush.edges ? brush.tol : null });
       this.move(x, y);
     },
-    move(x, y) { stroke.to(x, y); masks = { ...masks, [sel]: { v: ++maskV, data: stroke.mask } }; touch(); soon ||= requestAnimationFrame(() => { soon = 0; drawMarks(); }); },
+    move(x, y) { stroke.to(x, y); masks = { ...masks, [this.key]: { v: ++maskV, data: stroke.mask } }; touch(); soon ||= requestAnimationFrame(() => { soon = 0; drawMarks(); }); },
     up() { stroke = null; renderLayers(); syncControls(); syncBrush(); History.later(); }
   };
-  for (const b of $("brushTool").children) b.addEventListener("click", () => setErase(b.dataset.tool === "reveal"));
-  $("btnMaskAll").addEventListener("click", () => { setMask(emptyMask()); setErase(true); });
-  $("btnMaskInvert").addEventListener("click", () => setMask(M.invert(masks[sel].data)));
-  $("btnMaskClear").addEventListener("click", () => { setMask(null); setErase(false); });
+  const wandTool = {
+    down(x, y, e) {
+      if (!inPhoto(x, y)) return;
+      const m = masks[where()];
+      last = { x, y, key: where(), from: m && m.data, value: erase !== e.shiftKey ? 255 : 0, data: null }; pick();
+    },
+    move() { /* é só o clique */ }
+  };
+  function pick() {
+    const piece = Wand.pick(wandSees(), px.width, px.height, last.x, last.y, { tol: brush.wandTol, near: brush.wandNear });
+    setMask(last.data = M.add(last.from, piece, last.value));
+  }
+  // a máscara ainda é a que o último clique deixou
+  const fresh = () => !!last && last.key === where() && masks[last.key]?.data === last.data;
+  let again = 0;
+  function repick() { syncBrush(); if (fresh()) again ||= requestAnimationFrame(() => { again = 0; if (fresh()) pick(); }); }
+  // as cores que ela compara: as da foto, ou as que as curvas da camada pintam, sem o ruído
+  let tinted = null;
+  function wandSees() {
+    if (brush.wandLook === "photo" || !input) return px.data;
+    const key = JSON.stringify(fx());
+    if (!tinted || tinted.input !== input || tinted.key !== key) tinted = { input, key, data: E.colorsOf(input, fx(), luts.u) };
+    return tinted.data;
+  }
+  for (const b of $("maskTool").children) b.addEventListener("click", () => setTool(b.dataset.tool));
+  for (const b of $("maskWay").children) b.addEventListener("click", () => setErase(b.dataset.way === "reveal"));
+  $("btnMaskAll").addEventListener("click", () => { setMask(new Uint8ClampedArray(px.width * px.height)); setErase(true); });
+  $("btnMaskInvert").addEventListener("click", () => setMask(M.invert(masks[where()].data)));
+  $("btnMaskClear").addEventListener("click", () => { setMask(null); setErase(!!aimed()); });
 
   /* ---------- predefinições ----------
      "b:" de fábrica, "u:" da pessoa e "last" para as camadas da foto anterior.
@@ -1172,7 +1231,7 @@
     work.ask({ do: "open", photo: open }).catch(err => console.error(err));
     if (tab === "mask") tab = "color";
     if (compare === "photo") setCompare("");
-    setErase(false); setPulling(false); setDrawing(""); presetForm(false); curve.free();
+    last = tinted = null; setErase(false); setPulling(false); setDrawing(""); presetForm(false); curve.free();
     Edits.opened(old && old.stale); History.reset(); showInfo(); say(trouble || hello, { bad: !!trouble });
     touch(); renderPresets(); syncAll();
     await idle();
@@ -1340,7 +1399,7 @@
     start(); library.mark({ key: p.key }); $("photoInfo").textContent = p.name;
     stepping = setTimeout(() => { const { view } = body.dataset; openPath(p); setView(view); }, 150);
   }
-  const biggerBrush = up => { brush.size = Math.max(4, Math.min(400, up ? Math.ceil(brush.size * 1.15) : Math.floor(brush.size / 1.15))); for (const f of SYNC) f(); drawMarks(); };
+  const biggerBrush = up => { brush.size = Math.max(1, Math.min(400, up ? Math.ceil(brush.size * 1.15) : Math.floor(brush.size / 1.15))); for (const f of SYNC) f(); drawMarks(); };
   window.addEventListener("keydown", e => {
     if (document.querySelector("dialog[open]")) return;
     // no meio de um arrasto na foto os atalhos esperam: trocar de foto ou apagar a camada levaria o arrasto junto
@@ -1379,15 +1438,16 @@
     if (k === "l") return run(openPost);
     if (k === "delete") return run(deleteLayer);
     if (k === "r") return run(() => { if (!e.repeat) invent(); });
-    if (k === "m") return run(() => setTab(tab === "mask" ? "color" : "mask"));
+    if (k === "m") return run(() => setTab(tab === "mask" ? cameFrom : "mask"));
+    if (k === "w" || k === "b") return run(() => { setTool(k === "w" ? "wand" : "brush"); if (tab !== "mask") setTab("mask"); });
     if (k === "i") return run(() => setTab(tab === "info" ? "photo" : "info"));
     if (k === "t") return run(() => $("btnFilm").click());
     if (k === "f") return run(() => { body.classList.toggle("bare"); stage.place(); });
-    if (k === "escape") { if (body.classList.contains("bare")) return run(() => { body.classList.remove("bare"); stage.place(); }); if (tab === "color" && curve.free()) return; if (pulling) setPulling(false); else if (drawing) setDrawing(""); else if (painting()) setTab("color"); else if (compare) setCompare(""); return; }
+    if (k === "escape") { if (body.classList.contains("bare")) return run(() => { body.classList.remove("bare"); stage.place(); }); if (tab === "color" && curve.free()) return; if (pulling) setPulling(false); else if (drawing) setDrawing(""); else if (painting()) setTab(cameFrom); else if (compare) setCompare(""); return; }
     if (k === "shift" && pointer) { pointer.shift = true; drawMarks(); }
     if (painting() && k === "x") return run(() => setErase(!erase));
     if (painting() && k === "o") return run(() => $("maskShow").click());
-    if (painting() && (k === "[" || k === "]")) run(() => biggerBrush(k === "]"));
+    if (painting() && tool === "brush" && (k === "[" || k === "]")) run(() => biggerBrush(k === "]"));
   });
   window.addEventListener("keyup", e => {
     if (e.key === " ") stage.hand(false);

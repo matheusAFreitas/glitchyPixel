@@ -184,21 +184,21 @@ const Engine = (() => {
   }
 
   /* ---------- 2. pixel sorting: ordena por brilho os trechos dentro da faixa ----------
-     Um trecho acaba onde o brilho sai da faixa, ou onde começa uma cor poupada ou a
-     área protegida da máscara `stop`: nada passa por cima delas, e elas não saem do lugar. */
+     Um trecho acaba onde o brilho sai da faixa, ou onde começa uma cor poupada ou a área
+     protegida de uma das máscaras `stops`: nada passa por cima delas, e elas não saem do lugar. */
   const HELD = 230;                          // da máscara: daqui para baixo, o ponto conta como protegido
-  function sortStage(D, w, h, s, P, stop) {
+  function sortStage(D, w, h, s, P, stops) {
     const vertical = P.sortDir === "down" || P.sortDir === "up", desc = P.sortDir === "up" || P.sortDir === "left";
     const nLines = vertical ? w : h, len = vertical ? h : w, stride = vertical ? w * 4 : 4;
     const lo = (Math.min(P.sortLo, P.sortHi) / 100) * 255, hi = (Math.max(P.sortLo, P.sortHi) / 100) * 255;
     const maxLen = Math.min(60000, Math.max(2, Math.round(P.sortMax * s)));
     const spared = P.sortSkip ? sparedMap(D, w, h, s, P.sortSkip)(vertical) : null;
-    const keys = new Uint32Array(len), tmp = new Uint8ClampedArray(len * 4), bright = new Float64Array(len);      // bright: -1 onde não se mexe
+    const keys = new Uint32Array(len), tmp = new Uint8ClampedArray(len * 4), bright = new Float64Array(len), [stop, stop2] = stops;      // bright: -1 onde não se mexe
     for (let i = 0; i < nLines; i++) {
       const base = vertical ? i * 4 : i * w * 4;
       for (let j = 0, o = base; j < len; j++, o += stride) {
         const Y = 0.2126 * D[o] + 0.7152 * D[o + 1] + 0.0722 * D[o + 2];
-        bright[j] = Y < lo || Y > hi || (spared && spared(i, j)) || (stop && stop[o >> 2] < HELD) ? -1 : Y;
+        bright[j] = Y < lo || Y > hi || (spared && spared(i, j)) || (stop && stop[o >> 2] < HELD) || (stop2 && stop2[o >> 2] < HELD) ? -1 : Y;
       }
       let j = 0;
       while (j < len) {
@@ -742,37 +742,54 @@ const Engine = (() => {
     }
   }
 
+  // fora da área `limit` de um efeito, volta o que havia antes dele
+  function confine(D, was, limit) {
+    for (let p = 0, o = 0; p < limit.length; p++, o += 4) {
+      const a = limit[p], k = 255 - a;
+      if (k) { D[o] = (was[o] * k + D[o] * a) / 255; D[o + 1] = (was[o + 1] * k + D[o + 1] * a) / 255; D[o + 2] = (was[o + 2] * k + D[o + 2] * a) / 255; }
+    }
+  }
+
   /* ---------- pipeline completo ----------
      opt.hist: Uint32Array(3 * 256), o que a curva de cada canal lê, para o editor de curvas.
      opt.inPlace: usa o próprio `src` como rascunho (poupa memória na exportação).
      opt.bufA / opt.bufB: rascunhos reaproveitados entre quadros da pré-visualização.
      opt.color: recebe uma cópia da etapa de cor, antes da destruição (para a máscara).
      opt.stop: a máscara que o pixel sorting respeita, ou null.
+     opt.limits: a área de cada efeito que não vale na foto toda, { interruptor dele: máscara }.
+       Os outros não mudam por causa dela. O pixel sorting não leva nada para fora da sua.
      Devolve o array com o resultado, que pode ser `src`, bufA ou bufB. */
   function run(src, w, h, s, P, L, opt = {}) {
-    const n = w * h * 4, fit = b => (b && b.length === n ? b : null);
+    const n = w * h * 4, fit = b => (b && b.length === n ? b : null), limits = opt.limits || {};
     let cur = opt.inPlace ? src : fit(opt.bufA) || new Uint8ClampedArray(n);
     let alt = opt.inPlace ? fit(opt.bufA) : fit(opt.bufB);
     colorStage(src, cur, w, h, s, P, L, opt.hist || null);
     if (opt.color) opt.color.set(cur);
-    const through = stage => {
+    // uma etapa que lê de um array e escreve em outro, e uma que mexe no próprio
+    const through = (on, stage) => {
       if (!alt) alt = new Uint8ClampedArray(n);
       stage(cur, alt, w, h, s, P);
       const t = cur; cur = alt; alt = t;
+      if (limits[on]) confine(cur, alt, limits[on]);
     };
-    if (P.sortOn) sortStage(cur, w, h, s, P, opt.stop);
-    if (P.bitsOn && P.bitsRows > 0) bitsStage(cur, w, h, s, P);
-    if (P.moshOn && P.moshAmt > 0) through(moshStage);
-    if (P.blocksOn && P.blocksDensity > 0) through(blocksStage);
-    if (P.syncOn && ((P.lineProb > 0 && P.lineShift > 0) || P.chan > 0)) through(syncStage);
-    if (P.smearOn && P.smearDensity > 0) smearStage(cur, w, h, s, P);
-    if (P.echoOn && P.echoCount > 0 && P.echoForce > 0) through(echoStage);
-    if (P.splitOn && P.splitDist > 0) through(splitStage);
-    if (P.waveOn && P.waveForce > 0) for (const axis of ["rows", "cols"]) if (P.waveAxis === axis || P.waveAxis === "both") through((...a) => waveStage(...a, axis === "cols"));
-    if (P.ditherOn) ditherStage(cur, w, h, s, P);
-    if (P.vhsOn) vhsStage(cur, w, h, s, P);
-    if (P.interOn) interlaceStage(cur, w, h, s, P);
-    if (P.crtOn) crtStage(cur, w, h, s, P);
+    const within = (on, stage) => {
+      if (limits[on]) { if (!alt) alt = new Uint8ClampedArray(n); alt.set(cur); }
+      stage(cur, w, h, s, P);
+      if (limits[on]) confine(cur, alt, limits[on]);
+    };
+    if (P.sortOn) sortStage(cur, w, h, s, P, [opt.stop, limits.sortOn].filter(Boolean));
+    if (P.bitsOn && P.bitsRows > 0) within("bitsOn", bitsStage);
+    if (P.moshOn && P.moshAmt > 0) through("moshOn", moshStage);
+    if (P.blocksOn && P.blocksDensity > 0) through("blocksOn", blocksStage);
+    if (P.syncOn && ((P.lineProb > 0 && P.lineShift > 0) || P.chan > 0)) through("syncOn", syncStage);
+    if (P.smearOn && P.smearDensity > 0) within("smearOn", smearStage);
+    if (P.echoOn && P.echoCount > 0 && P.echoForce > 0) through("echoOn", echoStage);
+    if (P.splitOn && P.splitDist > 0) through("splitOn", splitStage);
+    if (P.waveOn && P.waveForce > 0) for (const axis of ["rows", "cols"]) if (P.waveAxis === axis || P.waveAxis === "both") through("waveOn", (...a) => waveStage(...a, axis === "cols"));
+    if (P.ditherOn) within("ditherOn", ditherStage);
+    if (P.vhsOn) within("vhsOn", vhsStage);
+    if (P.interOn) within("interOn", interlaceStage);
+    if (P.crtOn) within("crtOn", crtStage);
     return cur;
   }
 

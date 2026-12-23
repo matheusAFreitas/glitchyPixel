@@ -145,11 +145,22 @@ const Controls = (() => {
       title: "Tudo abaixo: o glitch destrói o que as camadas de baixo fizeram. A foto: ele começa da foto limpa e só depois se mistura." }
   ];
 
+  // painel Máscara: de quem ela é, a varinha e o pincel
+  const AIM = [
+    { k: "aim", t: "select", label: "Vale para", options: [["", "A camada toda"], ...EFFECTS.map(e => [e.toggle, e.title])],
+      title: "A camada toda: a máscara tira ou põe todos os efeitos de uma vez, e as cores também. Um efeito: ela diz onde só ele pega, e os outros não mudam." }
+  ];
+  const SHOW = [{ k: "maskShow", t: "toggle", label: "Listras na área protegida", base: true, title: "Aparecem só na tela, e não na foto exportada (tecla O)" }];
+  const WAND = [
+    { k: "wandTol", label: "Tolerância de cor", min: 1, max: 100, base: 20, title: "Quanto uma cor pode mudar e ainda ser do mesmo pedaço. Dá para mexer depois do clique: ele se refaz." },
+    { k: "wandNear", t: "toggle", label: "Só o pedaço clicado", base: true, title: "Desligado, a varinha pega também o que se parece com ele no resto da foto, como o céu entre as folhas" },
+    { k: "wandLook", t: "choice", label: "Ela olha as cores", options: [["photo", "Da foto"], ["glitch", "Do glitch"]], base: "photo",
+      title: "Da foto: as de antes do glitch, em que as coisas se separam melhor. Do glitch: as que as curvas desta camada pintam, para pegar só uma delas." }
+  ];
   const BRUSH = [
-    { k: "maskShow", t: "toggle", label: "Listras na área protegida", title: "Aparecem só na tela, e não na foto exportada (tecla O)" },
-    { k: "size", label: "Tamanho", min: 4, max: 400, unit: px, base: 60, title: "Teclas [ e ]" },
+    { k: "size", label: "Tamanho", min: 1, max: 400, unit: px, base: 60, log: true, title: "Teclas [ e ]" },
     { k: "soft", label: "Borda macia", min: 0, max: 100, unit: pct, base: 20 },
-    { k: "edges", t: "toggle", label: "Não passar das bordas", title: "O pincel só pega cores parecidas com a que está no centro dele" },
+    { k: "edges", t: "toggle", label: "Não passar das bordas", base: true, title: "O pincel só pega cores parecidas com a que está no centro dele" },
     { k: "tol", label: "Tolerância de cor", min: 1, max: 100, base: 20 }
   ];
   const MASK = [
@@ -162,12 +173,12 @@ const Controls = (() => {
     ["G", "Fotos"], ["E", "Editar"], ["← →", "Foto anterior e próxima"], ["T", "Tira de fotos"], ["F", "Só a foto, sem os painéis"], ["F11", "Tela cheia"],
     ["\\", "Ver o original, e voltar"], ["Y", "Original e editado lado a lado"], ["C", "Cortar"], ["Roda do mouse", "Aproximar"], ["Ctrl 0", "Ajustar à tela"], ["Espaço", "Segurar e arrastar: mover a foto"],
     ["Ctrl Z", "Desfazer"], ["Ctrl Y", "Refazer"], ["Ctrl J", "Duplicar a camada"], ["Ctrl Shift N", "Nova camada"], ["Delete", "Apagar a camada"], ["R", "Predefinição aleatória"],
-    ["M", "Máscara"], ["I", "Info da foto"], ["X", "Trocar entre proteger e pôr glitch"], ["O", "Listras na área protegida"], ["Shift", "Segurar: o pincel faz o contrário"], ["[ ]", "Tamanho do pincel"],
+    ["M", "Máscara"], ["W", "Varinha da máscara"], ["B", "Pincel da máscara"], ["[ ]", "Tamanho do pincel"], ["X", "Trocar entre proteger e pôr glitch"], ["Shift", "Segurar: a varinha e o pincel fazem o contrário"], ["O", "Listras na área protegida"], ["I", "Info da foto"],
     ["Ctrl O", "Abrir um arquivo"], ["Ctrl E", "Exportar"], ["L", "Legenda do Instagram"], ["Dois cliques", "Num controle: voltar ao padrão"],
     ["Arrastar na foto", "Em Efeitos: mover a faixa da VHS, onde os riscos começam, a onda, a ponta do eco e o centro da lente"]
   ];
 
-  return { DIRS, LOOSE, CURVE, COLOR, EFFECTS, DEVELOP, LAYER, BRUSH, MASK, KEYS };
+  return { DIRS, LOOSE, CURVE, COLOR, EFFECTS, DEVELOP, LAYER, AIM, SHOW, WAND, BRUSH, MASK, KEYS };
 })();
 
 if (typeof module !== "undefined") module.exports = Controls;

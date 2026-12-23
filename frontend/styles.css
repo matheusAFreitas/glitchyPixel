@@ -215,7 +215,7 @@ h2 .tool:first-of-type { margin-left: auto; }
 #paneBefore + .pane { box-shadow: -1px 0 var(--line); }
 #marks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #stage.loose.hand { cursor: grab; } #stage.holding { cursor: grabbing !important; }
-#stage.painting:not(.hand) { cursor: none; }
+#stage.painting:not(.hand) { cursor: none; } #stage.picking:not(.hand) { cursor: crosshair; }
 #stage.pulling:not(.hand) { cursor: ns-resize; }
 #stage.drawing:not(.hand) { cursor: crosshair; }
 #stage[data-grip=move]:not(.hand) { cursor: move; }

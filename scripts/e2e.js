@@ -305,6 +305,7 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   await page.keyboard.press("Control+z"); await settle();
 
   // a faixa da fita VHS agarrada na própria foto
+  const bare = await canvas();
   await page.click("label:has(#vhsOn)"); await settle();
   const tape = await canvas(), where = () => page.inputValue("#vhsTrackPos-num");
   assert.equal(await where(), "82%");
@@ -312,6 +313,47 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   assert.equal(await where(), "46%"); assert.notEqual(await canvas(), tape);
   await page.keyboard.press("Control+z"); await settle();
   assert.equal(await where(), "82%"); assert.equal(await canvas(), tape, "Ctrl+Z não devolveu a faixa");
+
+  // a fita só num pedaço da foto: um clique da varinha pega o fundo, as barras pretas ficam de fora, e o resto da camada continua na foto inteira
+  await page.click("#vhsOn-area [data-v=part]");
+  assert.equal(await page.inputValue("#aim"), "vhsOn");
+  assert.equal(await canvas(), tape, "abrir a área do efeito já mudou a foto");
+  await page.mouse.click(...spot(0.5, 0.15)); await page.mouse.move(5, 5); await settle();
+  const limited = await canvas();
+  // numa coluna de pontos, quantos estão iguais a cada uma das duas imagens
+  const same = (x, y0, y1) => page.evaluate(async ([urls, x, y0, y1]) => {
+    const v = document.getElementById("view"), c = document.createElement("canvas"); c.width = v.width; c.height = v.height;
+    const g = c.getContext("2d", { willReadFrequently: true }), top = Math.round(v.height * y0), n = Math.round(v.height * (y1 - y0));
+    const column = img => { g.drawImage(img, 0, 0); const d = g.getImageData(Math.round(v.width * x), top, 1, n).data; return Array.from({ length: n }, (_, i) => d.slice(i * 4, i * 4 + 3).join()); };
+    const now = column(v), out = [];
+    for (const u of urls) { const i = new Image(); i.src = u; await i.decode(); out.push(column(i).filter((p, k) => p === now[k]).length / n); }
+    return out;
+  }, [[tape, bare], x, y0, y1]);
+  const [inside, bar5] = [await same(0.5, 0.1, 0.2), await same(3030 / W, 0.4, 0.9)];
+  assert.ok(inside[0] === 1 && inside[1] < 0.5, `a fita não ficou onde a varinha clicou: ${inside}`);
+  assert.ok(bar5[1] === 1 && bar5[0] < 0.5, `a fita entrou numa barra preta: ${bar5}`);
+  await shot("11-limite");
+  await page.keyboard.press("Control+z"); await settle();
+  assert.equal(await canvas(), tape, "Ctrl+Z não tirou a área");
+  await page.keyboard.press("Control+y"); await settle();
+  assert.equal(await canvas(), limited, "Ctrl+Y não refez a área");
+  // o pincel de 1 px muda um ponto só, mesmo sem passar das bordas
+  await page.keyboard.press("b"); await page.check("#edges"); await page.click("#btnProtect");
+  await page.fill("#size-num", "1"); await page.keyboard.press("Enter");
+  await page.mouse.click(...spot(0.5, 0.15)); await page.mouse.move(5, 5); await settle();
+  const points = await page.evaluate(async was => {
+    const old = new Image(), v = document.getElementById("view"), c = document.createElement("canvas"); old.src = was; await old.decode();
+    c.width = v.width; c.height = v.height;
+    const x = c.getContext("2d", { willReadFrequently: true });
+    x.drawImage(old, 0, 0); const a = x.getImageData(0, 0, c.width, c.height).data; x.drawImage(v, 0, 0); const b = x.getImageData(0, 0, c.width, c.height).data;
+    let n = 0; for (let o = 0; o < a.length; o += 4) if (a[o] !== b[o] || a[o + 1] !== b[o + 1] || a[o + 2] !== b[o + 2]) n++;
+    return n;
+  }, limited);
+  assert.equal(points, 1, "o pincel de 1 px mudou outro tanto de pontos");
+  await page.keyboard.press("Control+z"); await settle();
+  assert.equal(await canvas(), limited);
+  await page.keyboard.press("Escape");
+  assert.equal(await page.getAttribute("#vhsOn-area [data-v=part]", "aria-pressed"), "true", "o Esc não voltou aos efeitos");
 
   // os efeitos sem um passo só deles: cada um muda a imagem, e a ponta do eco vai para onde o mouse a leva
   await page.click("#btnNew"); await settle();
@@ -324,7 +366,7 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   await page.mouse.move(...spot(0.5, 0.5)); await page.mouse.down(); await page.mouse.move(...spot(0.7, 0.3), { steps: 12 }); await page.mouse.up(); await settle();
   assert.equal(await tail(), "47 px,34°", "a ponta do eco não foi para onde o mouse a levou"); assert.notEqual(await canvas(), seenBy.echoOn);
   for (const k of others) await page.click(`label:has(#${k})`);
-  await settle(); await shot("11-efeitos");
+  await settle(); await shot("12-efeitos");
   // em JPEG porque o PNG disto, com mais de 50 MB, derruba a ligação do Playwright com a janela
   assert.equal((await exportTo("efeitos.jpg")).readUInt16BE(0), 0xffd8, "o .jpg não é JPEG");
   // o vidro do CRT fica do tamanho do corte, com os cantos pretos
@@ -339,7 +381,7 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   // corte: vale na tela, no arquivo e depois de reabrir, e não mexe no glitch
   const whole = await canvas(), stack = await layers();
   await page.keyboard.press("c"); await page.click('[data-ratio="1:1"]'); await settle();
-  await shot("12-corte");
+  await shot("13-corte");
   await page.click("#btnCropDone"); await settle();
   await opened("foto.jpg", `${H} × ${H}`);
   const square = await canvas();
@@ -360,7 +402,7 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   assert.deepEqual(await layers(), stack, "as camadas não voltaram");
   assert.equal(await canvas(), square, "a edição não voltou igual");
   await until("as predefinições salvas", () => ["u:Da 0.5.0", "u:Teste e2e"].every(k => document.querySelector(`.tile[data-key="${k}"]`)));
-  await shot("13-de-volta");
+  await shot("14-de-volta");
 
   // a mudança vai para o disco sem esperar a imagem: aqui ela nunca fica pronta, o app cai, e nada se perde
   await page.click("#layers li:first-child .name"); await page.click('[data-tab="color"]');
@@ -383,7 +425,7 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   await settle();
   assert.equal(await page.inputValue("#ev"), "1");
   assert.notEqual(await canvas(), plain, "a exposição do RAW não mudou a imagem");
-  await shot("14-raw");
+  await shot("15-raw");
   await page.keyboard.press("Control+z"); await settle();
   assert.equal(await canvas(), plain, "Ctrl+Z não desfez a revelação");
   for (const name of ["raw.png", "raw.jpg"]) {
@@ -393,7 +435,7 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   await page.keyboard.press("i");
   assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#infoCamera, #infoLens, #infoList dd")].slice(0, 6).map(n => n.textContent)),
     ["Canon EOS RP", "RF35mm F1.8 MACRO IS STM", "35 mm", "1/400 s", "f/1.8", "800"]);
-  await shot("15-info");
+  await shot("16-info");
 
   // o texto do post vai para a área de transferência do Windows, com os dados da foto
   await page.keyboard.press("l");
@@ -403,7 +445,7 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   const clip = execFileSync("pwsh", ["-NoProfile", "-Command", "[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Get-Clipboard -Raw)))"]);
   assert.equal(Buffer.from(clip.toString(), "base64").toString().replace(/\r/g, "").trim(),
     "ᵗᵉˢᵗⁱⁿᵍ ᵃ ⁿᵉʷ ᵃᵖᵖ\nf / 1.8\n35 mm\nISO 800\n-------------\n#photography #glitchcore #glitch");
-  await shot("16-legenda");
+  await shot("17-legenda");
   await page.keyboard.press("Escape"); await settle();
   const memo = JSON.parse(fs.readFileSync(path.join(data, "settings.json"))).post;
   assert.equal(memo.posts[0][1].phrase, "testing a new app", "a frase não ficou guardada");

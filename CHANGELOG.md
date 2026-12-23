@@ -1,5 +1,14 @@
 # Versões
 
+## 1.10.0
+
+- Cada efeito pode pegar só num pedaço da foto, sem mexer nos outros. Na aba Efeitos, em "Onde pega", escolha "Um pedaço" e clique na foto: a fita VHS fica só no céu, por exemplo, e o resto da camada continua na foto toda.
+- Varinha: na aba Máscara (tecla W), um clique pega o céu, uma parede ou qualquer pedaço inteiro da foto, mesmo com neblina ou ruído. Se ela pegar coisa demais, baixe a tolerância, e o clique se refaz sozinho. Para separar uma árvore do céu, clique no céu.
+- Com "Só o pedaço clicado" desligado, a varinha pega a mesma cor na foto toda, como o céu que aparece entre as folhas.
+- O pincel da máscara (tecla B) vai até 1 px, pinta exatamente o ponto que está debaixo dele e continua visível nesse tamanho.
+- Numa foto sem máscara, "Pôr glitch" deixa o glitch só onde você clicar ou pintar. Antes era preciso clicar em "Proteger tudo" primeiro.
+- As edições que você já tinha abrem iguais.
+
 ## 1.9.0
 
 - Três efeitos novos na aba Efeitos: "Onda", "Dithering" e "Tela de tubo (CRT)". A "Aleatória" também usa os três.

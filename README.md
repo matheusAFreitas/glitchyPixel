@@ -70,13 +70,16 @@ Correção de lente, perfis de cor e ajustes locais não existem aqui.
 
 ## Máscara
 
-Cada camada tem a sua. Na aba **Máscara**, escolha **Proteger** e pinte na foto o que deve ficar livre desta camada; **Pôr glitch** devolve o efeito. Para o caminho contrário, clique em **Proteger tudo** e pinte só onde o glitch entra.
+A máscara diz em que partes da foto o glitch entra. Na aba **Máscara**, **Vale para** escolhe de quem ela é: da camada toda, e aí tudo que a camada faz fica de fora da área protegida, ou de um efeito só, e os outros continuam na foto inteira. Cada efeito pode ter a sua, e o caminho mais curto até ela é **Onde pega: Um pedaço**, na aba **Efeitos**.
 
-Com **Não passar das bordas**, o pincel só pega cores parecidas com a que está no centro dele: passe o centro por cima do poste e o céu em volta fica de fora. Se escapar, diminua a tolerância.
+Escolha **Proteger**, para marcar o que fica livre, ou **Pôr glitch**, para marcar onde ele entra. Numa área nova, **Pôr glitch** tira o glitch de todo o resto. As duas ferramentas fazem as duas coisas:
 
-Com a aba aberta, listras claras e escuras mostram o que já está protegido, também com a camada escondida ou com o original na tela. Elas não vão para a foto exportada, e a tecla **O** desliga.
+- A **Varinha** (tecla **W**) pega um pedaço inteiro com um clique, como o céu ou uma parede, mesmo com neblina, ruído ou uma cor que muda aos poucos. Se ela pegar coisa demais, baixe a tolerância, e o clique se refaz. Se faltar um pedaço, clique nele também, ou desligue **Só o pedaço clicado** para ela pegar o que é parecido na foto toda, como o céu entre as folhas. Para separar uma árvore do céu, clique no céu, que é mais liso.
+- O **Pincel** (tecla **B**) vai de 1 a 400 px. Com **Não passar das bordas**, ele só pega cores parecidas com a que está no centro dele: passe o centro por cima do poste e o céu em volta fica de fora. Se escapar, diminua a tolerância.
 
-A máscara é da foto e não entra nas predefinições. O pixel sorting para na borda da área protegida e não leva para fora o que está dentro dela, a não ser que você desligue **Não escorrer para fora**. Os outros efeitos ainda podem trazer pixels de lá, porque a máscara só é aplicada no fim da camada.
+Com a aba aberta, listras claras e escuras mostram o que já está protegido, também com a camada escondida ou com o original na tela. Elas não vão para a foto exportada, e a tecla **O** desliga. Na aba **Efeitos**, elas aparecem com o mouse em cima de **Onde pega**.
+
+A máscara é da foto e não entra nas predefinições. O pixel sorting para na borda da área protegida e não leva para fora o que está dentro dela, a não ser que você desligue **Não escorrer para fora**. Os outros efeitos ainda podem trazer pixels de lá, porque a máscara só é aplicada depois deles.
 
 ## Efeitos
 
@@ -96,6 +99,8 @@ Dentro de uma camada, eles são aplicados nesta ordem:
 12. **Fita VHS**: cor escorrendo, faixa de tracking e falhas na fita.
 13. **Entrelaçado**: um campo de linhas deslocado e escurecido.
 14. **Tela de tubo (CRT)**: a foto como numa TV antiga vista de perto, feita de pontinhos vermelhos, verdes e azuis. O brilho das partes claras vaza em volta, e o vidro pode ser curvo. Numa foto cortada, ele fica do tamanho do corte.
+
+Na aba **Efeitos**, cada um pega na foto toda ou só num pedaço dela. Com **Onde pega: Um pedaço**, um clique no céu deixa a fita VHS só no céu, por exemplo, e os outros efeitos da camada não mudam. As outras formas de marcar esse pedaço estão em **Máscara**.
 
 Com a aba **Efeitos** aberta, o que tem um lugar na foto pode ser arrastado nela mesma: a faixa da fita VHS, que anda pelo meio e muda de altura pelas beiradas, a linha ou o contorno em que os riscos do arrasto começam, a onda, que anda ao longo dela e ganha força para o lado, a ponta do eco e o centro da separação em lente. Passe o mouse por cima para ver o que dá para pegar.
 
@@ -123,6 +128,7 @@ Uma predefinição guarda o glitch de uma camada ou a pilha inteira. As de fábr
 | `raw/` | A ponte em C++ com o LibRaw e o script que a compila |
 | `frontend/engine.js` | Os efeitos: funções puras sobre os pixels, sem interface |
 | `frontend/mask.js` | A máscara: pincel, junção com a foto e ampliação para a exportação, também funções puras |
+| `frontend/wand.js` | A varinha: acha o pedaço da foto que foi clicado, também só com funções puras |
 | `frontend/contour.js` | Acha o contorno de onde sai o arrasto de pixels, também só com funções puras |
 | `frontend/crop.js` | O corte: proporções e o arrastar das bordas |
 | `frontend/layers.js` | Empilha as camadas: modos de mistura, o que recalcular a cada mudança e a exportação |
@@ -140,12 +146,16 @@ Uma predefinição guarda o glitch de uma camada ou a pilha inteira. As de fábr
 
 ## Criar um efeito novo
 
-1. Em `frontend/engine.js`, escreva a função do efeito e chame-a em `run()`, na posição da ordem em que ela deve entrar.
+1. Em `frontend/engine.js`, escreva a função do efeito e chame-a em `run()`, na posição da ordem em que ela deve entrar: por `through()`, se ela lê de um array e escreve em outro, ou por `within()`, se mexe no próprio. São eles que limitam o efeito a um pedaço da foto.
 2. Ainda em `frontend/engine.js`, ponha os valores padrão em `BASE`.
-3. Em `frontend/controls.js`, acrescente uma entrada em `EFFECTS` com os controles. Um controle que nem sempre faz diferença pode ter um `when`, e some quando não faz.
+3. Em `frontend/controls.js`, acrescente uma entrada em `EFFECTS` com os controles. Um controle que nem sempre faz diferença pode ter um `when`, e some quando não faz. O **Onde pega** aparece sozinho.
 4. Se o efeito tiver algo de aleatório, crie em `BASE` uma chave para o sorteio dele, com valor `null`, leia-a com `seedOf()` e ponha o nome dela em `seed`, na entrada de `EFFECTS`.
 
 Todo valor em px precisa ser multiplicado pela escala `s`, e todo sorteio deve usar coordenadas da pré-visualização, para o arquivo exportado sair igual ao que aparece na tela.
+
+## Créditos
+
+Ideia, direção e testes: [matheusAFreitas](https://github.com/matheusAFreitas).
 
 ## Fontes
 

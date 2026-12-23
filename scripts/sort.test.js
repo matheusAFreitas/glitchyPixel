@@ -107,7 +107,7 @@ test("clicar numa cor poupa, clicar de novo devolve, e uma sempre sobra", () => 
 /* ---------- a área protegida segura o efeito ---------- */
 const cover = (() => { const m = new Uint8ClampedArray(W * H).fill(255); each((x, y, r) => { m[y * W + x] = Math.max(0, Math.min(255, (r - R - 1) * 80)); }); return m; })();
 const layer = more => ({ id: 1, ...Layers.NEW, fx: { ...Engine.BASE, src: "chan", sortOn: true, sortLo: 5, sortHi: 95, sortMax: 60 }, ...more });
-const whole = (list, m = cover) => Layers.full(scene(), W, H, 1, list, () => m);
+const whole = (list, m = cover) => Layers.full(scene(), W, H, 1, list, { 1: () => m });
 const reds = d => { let n = 0; each((x, y, r) => { if (r > R + 1 && isRed(dot(d, x, y))) n++; }); return n; };
 
 test("o que a máscara protege não aparece fora dela", () => {

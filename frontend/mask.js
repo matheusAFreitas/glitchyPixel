@@ -5,28 +5,33 @@
 const Mask = (() => {
   const step = (a, b, v) => { const t = v <= a ? 0 : v >= b ? 1 : (v - a) / (b - a); return t * t * (3 - 2 * t); };
 
+  // sem máscara, o glitch entra na foto toda. Quem o põe num lugar (255) quer que ele fique só ali; quem protege (0), que só ali ele não entre
+  const start = (from, n, value) => (from ? from.slice() : new Uint8ClampedArray(n).fill(255 - value));
+
   /* Um traço do pincel. `cover` guarda o quanto ele já cobriu cada ponto, para
      passar duas vezes no mesmo lugar não endurecer a borda macia.
      brush: { value: 0 ou 255, size: diâmetro em px, soft: 0 a 100,
-              tol: 0 a 100, ou null para pintar por cima das bordas } */
+              tol: 0 a 100, ou null para pintar por cima das bordas }
+     Um pincel de 1 px pinta por inteiro o ponto que está debaixo dele, e só ele. */
   function stroke(from, img, w, h, brush) {
-    const out = from ? from.slice() : new Uint8ClampedArray(w * h).fill(255);
-    const base = out.slice(), cover = new Float32Array(w * h);
-    const R = Math.max(0.5, brush.size / 2), core = R * (1 - brush.soft / 100), edge = Math.max(R, core + 1);
+    const out = start(from, w * h, brush.value), base = out.slice(), cover = new Float32Array(w * h);
+    // de dentro para fora, o pincel cobre tudo até `core` e nada a partir de `edge`: a borda tem pelo menos 1 px, metade para cada lado do tamanho
+    const R = brush.size / 2, soft = R * brush.soft / 100, more = Math.max(0, (1 - soft) / 2), core = Math.max(0, R - soft - more), edge = R + more, fine = brush.size < 3 ? 0 : 1;
     const near = brush.tol === null ? 0 : 6 + brush.tol * 1.2, far = near * 1.6;
     let last = null;
 
-    // cor debaixo do centro do pincel, na média de 3 × 3 para o ruído não mandar
+    // cor debaixo do centro do pincel, na média de 3 × 3 para o ruído não mandar. Num pincel fino, só a do ponto: a média teria a cor de fora
     function colorAt(cx, cy) {
       const x = Math.min(w - 1, Math.max(0, Math.floor(cx))), y = Math.min(h - 1, Math.max(0, Math.floor(cy)));
       let r = 0, g = 0, b = 0, n = 0;
-      for (let j = Math.max(0, y - 1); j <= Math.min(h - 1, y + 1); j++)
-        for (let i = Math.max(0, x - 1); i <= Math.min(w - 1, x + 1); i++) {
+      for (let j = Math.max(0, y - fine); j <= Math.min(h - 1, y + fine); j++)
+        for (let i = Math.max(0, x - fine); i <= Math.min(w - 1, x + fine); i++) {
           const o = (j * w + i) * 4; r += img[o]; g += img[o + 1]; b += img[o + 2]; n++;
         }
       return [r / n, g / n, b / n];
     }
     function dab(cx, cy) {
+      if (brush.size < 2) { cx = Math.floor(cx) + 0.5; cy = Math.floor(cy) + 0.5; }
       const inside = cx >= 0 && cy >= 0 && cx < w && cy < h;
       const ref = brush.tol !== null && inside ? colorAt(cx, cy) : null;
       if (brush.tol !== null && !ref) return;    // fora da foto não há cor para seguir
@@ -49,15 +54,20 @@ const Mask = (() => {
       mask: out,
       to(x, y) {
         if (!last) { last = [x, y]; dab(x, y); return; }
-        const gap = Math.max(1, R / 5), dx = x - last[0], dy = y - last[1], n = Math.floor(Math.hypot(dx, dy) / gap);
-        if (!n) return;
-        const len = Math.hypot(dx, dy), ux = (dx / len) * gap, uy = (dy / len) * gap;
-        for (let k = 0; k < n; k++) { last[0] += ux; last[1] += uy; dab(last[0], last[1]); }
+        const gap = Math.max(1, R / 5), dx = x - last[0], dy = y - last[1], len = Math.hypot(dx, dy), n = Math.floor(len / gap);
+        for (let k = 0; k < n; k++) { last[0] += (dx / len) * gap; last[1] += (dy / len) * gap; dab(last[0], last[1]); }
+        if (brush.size < 2) dab(x, y);         // o ponto debaixo do mouse nunca espera o próximo movimento
       }
     };
   }
 
   const invert = m => m.map(v => 255 - v);
+  // põe glitch (255) num pedaço escolhido pela varinha, ou o protege (0)
+  function add(from, piece, value) {
+    const out = start(from, piece.length, value);
+    for (let p = 0; p < out.length; p++) out[p] = value ? Math.max(out[p], piece[p]) : Math.min(out[p], 255 - piece[p]);
+    return out;
+  }
 
   /* Leva a máscara para a resolução da exportação. Só esticar deixaria um halo
      em volta de postes e fios: cada ponto da foto grande puxa mais para o
@@ -98,7 +108,7 @@ const Mask = (() => {
     return out;
   }
 
-  return { stroke, invert, upscale, blend };
+  return { stroke, invert, add, upscale, blend };
 })();
 
 if (typeof module !== "undefined") module.exports = Mask;

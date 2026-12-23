@@ -31,7 +31,7 @@ function mask(rng) {
 }
 const frame = (R, layers, masks = {}, sel = 0) => R.frame({ dev: null, layers, masks, sel, thumb: 12 });
 const fresh = (layers, masks) => { const R = Layers.renderer(); R.open({ w: W, h: H, data: photo() }); return frame(R, layers, masks).image; };
-const whole = (layers, masks = {}) => Layers.full(photo(), W, H, 1, layers, l => (masks[l.id] ? masks[l.id].data : null));
+const whole = (layers, masks = {}) => Layers.full(photo(), W, H, 1, layers, Object.fromEntries(Object.entries(masks).map(([key, m]) => [key, () => m.data])));
 
 test("uma camada só sai igual ao que as versões sem camadas faziam", () => {
   for (const name of Object.keys(PRESETS)) {
@@ -110,6 +110,59 @@ test("a área protegida mostra o de baixo, ou a cor das curvas", () => {
   }
 });
 
+/* ---------- a área de cada efeito ---------- */
+const EFFECTS = Object.keys(Engine.BASE).filter(k => k.endsWith("On"));
+const strong = { ...Engine.BASE, src: "chan", contrast: 30, seed: 5, sortDir: "up", sortLo: 5, sortHi: 95, bitsRows: 100, blocksDensity: 60, lineProb: 80, smearDensity: 100, smearStart: 0, echoOf: "all", splitVary: 0, waveAxis: "both", vhsDrop: 200 };
+const half = Uint8ClampedArray.from({ length: W * H }, (_, p) => ((p / W) | 0) + (p % W) / 3 < 40 ? 255 : 0);      // o alto da foto, com a borda torta
+const limited = (fx, limits) => { const l = layer(7, fx), masks = Object.fromEntries(Object.entries(limits).map(([on, data], i) => [Layers.limitKey(7, on), { v: i + 1, data }])), out = fresh([l], masks); same(out, whole([l], masks), "a exportação difere da tela"); return out; };
+const each = f => { for (let p = 0; p < W * H; p++) f(p * 4, half[p] > 0); };
+const dot = (d, o) => [d[o], d[o + 1], d[o + 2]].join();
+
+test("um efeito só pega na área dele, e fora dela a foto fica como se ele estivesse desligado", () => {
+  assert.equal(EFFECTS.length, 13);
+  const none = lone(strong), n = half.length;
+  for (const on of EFFECTS) {
+    const fx = { ...strong, [on]: true }, free = lone(fx), out = limited(fx, { [on]: half });
+    let stirred = 0;
+    each((o, inside) => { if (!inside) assert.equal(dot(out, o), dot(none, o), on + " passou da área"); else if (dot(out, o) !== dot(none, o)) stirred++; });
+    assert.ok(stirred > 100, on + " sumiu");
+    // dentro, é o mesmo efeito. O pixel sorting ordena cada trecho até a borda, e a onda nas duas direções passa pela área duas vezes
+    if (on !== "sortOn" && on !== "waveOn") each((o, inside) => { if (inside) assert.equal(dot(out, o), dot(free, o), on); });
+    same(limited(fx, { [on]: new Uint8ClampedArray(n).fill(255) }), free, on + ": a área era a foto toda");
+    same(limited(fx, { [on]: new Uint8ClampedArray(n) }), none, on + ": a área era nenhuma");
+  }
+});
+
+test("a área de um efeito não muda os outros da camada", () => {
+  const fx = { ...strong, syncOn: true, interOn: true, ditherOn: true }, off = more => lone({ ...fx, ...more });
+  const out = limited(fx, { interOn: half }), [whole, without] = [off({ ditherOn: false }), off({ ditherOn: false, interOn: false })];
+  // antes do dithering, que olha a foto em quadradinhos, cada ponto vem de uma das duas contas
+  const plain = limited({ ...fx, ditherOn: false }, { interOn: half });
+  each((o, inside) => assert.equal(dot(plain, o), dot(inside ? whole : without, o)));
+  assert.notEqual(Buffer.from(out).compare(Buffer.from(off())), 0);
+  // um efeito desligado guarda a área dele, que não conta
+  same(limited({ ...fx, vhsOn: false }, { vhsOn: half }), off());
+});
+
+test("o pixel sorting não leva nada para fora da área dele, nem traz", () => {
+  for (const sortDir of ["down", "up", "left", "right"]) {
+    const fx = { ...strong, sortOn: true, sortDir }, none = lone(strong), out = limited(fx, { sortOn: half }), upright = Engine.upright(sortDir);
+    for (let i = 0; i < (upright ? W : H); i++) {
+      const line = d => { const list = []; for (let j = 0; j < (upright ? H : W); j++) { const p = upright ? j * W + i : i * W + j; if (half[p]) list.push(dot(d, p * 4)); } return list.sort().join(" "); };
+      assert.equal(line(out), line(none), `${sortDir}, linha ${i}: as cores de dentro não são as mesmas`);
+    }
+  }
+});
+
+test("a área acompanha a máscara da camada, a cor e a mistura", () => {
+  const fx = { ...strong, sortOn: true, vhsOn: true }, side = Uint8ClampedArray.from(half, (_, p) => (p % W < 24 ? 255 : 90));
+  const masks = { 3: { v: 1, data: side }, "3.vhsOn": { v: 2, data: half }, "3.sortOn": { v: 3, data: half } };
+  for (const more of [{}, { keep: "color" }, { hold: false }, { mode: "screen", opacity: 60 }, { over: "photo" }]) {
+    const list = [layer(1, fxOf("Neon")), layer(3, fx, more), layer(4, fxOf("Derretido"), { mode: "overlay" })];
+    same(fresh(list, masks), whole(list, masks), JSON.stringify(more));
+  }
+});
+
 /* Mexe em pilhas ao acaso. O que a tela guarda entre um quadro e outro tem de
    dar o mesmo que calcular do zero, e o mesmo que a exportação. */
 test("mil mudanças ao acaso: tela, cálculo do zero e exportação concordam", () => {
@@ -119,20 +172,23 @@ test("mil mudanças ao acaso: tela, cálculo do zero e exportação concordam", 
   for (let i = 0; i < 1000; i++) {
     const l = list.length && pick(list), r = rng();
     if (!l || (r < 0.12 && list.length < 5)) list.splice((rng() * (list.length + 1)) | 0, 0, layer(id++, fxOf(pick(names), (rng() * 1e6) | 0)));
-    else if (r < 0.2) { list = list.filter(o => o !== l); delete masks[l.id]; }
+    else if (r < 0.2) { list = list.filter(o => o !== l); masks = Object.fromEntries(Object.entries(masks).filter(([key]) => Layers.ownerOf(key) !== l.id)); }
     else if (r < 0.3) l.on = !l.on;
     else if (r < 0.4) l.opacity = pick([0, 35, 100, 100]);
     else if (r < 0.5) l.mode = pick([...modes, "normal", "normal"]);
     else if (r < 0.6) l.over = pick(["below", "photo"]);
     else if (r < 0.65) { l.keep = pick(["below", "color"]); l.hold = rng() < 0.5; }
-    else if (r < 0.8) { if (masks[l.id] && rng() < 0.4) delete masks[l.id]; else masks[l.id] = { v: v++, data: mask(rng) }; }
+    else if (r < 0.8) {
+      const key = rng() < 0.5 ? l.id : Layers.limitKey(l.id, pick(EFFECTS));      // a da camada, ou a de um efeito, mesmo desligado
+      if (masks[key] && rng() < 0.4) delete masks[key]; else masks[key] = { v: v++, data: mask(rng) };
+    }
     else if (r < 0.9) { list.splice(list.indexOf(l), 1); list.splice((rng() * (list.length + 1)) | 0, 0, l); }
     else l.fx = { ...l.fx, exposure: rng() * 2 - 1, sortOn: rng() < 0.6, sortSkip: pick(["", "", "r", "gb", "n"]), bitsOn: rng() < 0.3, echoOn: rng() < 0.3, echoOf: pick(["all", "light", "dark"]), splitOn: rng() < 0.3, splitWay: pick(["line", "fan", "out"]),
       waveOn: rng() < 0.3, waveAxis: pick(["rows", "cols", "both"]), ditherOn: rng() < 0.2, ditherInk: pick(["photo", "gb", "cga"]), ditherWay: pick(["grid", "loose", "dots"]), crtOn: rng() < 0.2, crtWay: pick(["slots", "dots", "stripes"]), crtSize: pick([4, 9, 20]) };
     const sel = rng() < 0.8 && list.length ? pick(list).id : 0, res = frame(R, list, masks, sel);
     if (res.image) shown = res.image;
     if (i % 5) continue;
-    const what = `passo ${i}: ${JSON.stringify(list.map(o => [o.on, o.opacity, o.mode, o.over, o.keep, o.hold, o.fx.sortOn, o.fx.sortSkip, !!masks[o.id]]))}`;
+    const what = `passo ${i}: ${JSON.stringify(list.map(o => [o.on, o.opacity, o.mode, o.over, o.keep, o.hold, o.fx.sortOn, o.fx.sortSkip]))} ${Object.keys(masks)}`;
     same(shown, fresh(list, masks), "guardado, " + what);
     same(shown, whole(list, masks), "exportação, " + what);
     if (sel) assert.equal(res.hist.reduce((a, b) => a + b), 3 * W * H, "histograma, " + what);

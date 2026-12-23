@@ -88,7 +88,7 @@ test("a tela e a exportação usam o mesmo contorno, achado ou desenhado", () =>
   for (const dir of DIRS) {
     const { w, h, d } = scene(dir), R = Layers.renderer(), list = [{ id: 1, ...Layers.NEW, fx: smear(dir) }];
     const draw = () => { R.open({ w, h, data: d.slice() }); return R.frame({ dev: null, layers: list, masks: {}, sel: 1, thumb: 0 }); };
-    const auto = draw(), file = Layers.full(d.slice(), w, h, 1, R.ready(list), () => null);
+    const auto = draw(), file = Layers.full(d.slice(), w, h, 1, R.ready(list), {});
     assert.deepEqual(Object.keys(auto.line), [dir]);
     assert.ok(Buffer.from(auto.image).equals(Buffer.from(file)), dir + ": a exportação saiu diferente");
     assert.equal(list[0].fx.smearLine, null, "a edição não pode mudar sozinha");

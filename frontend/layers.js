@@ -64,6 +64,14 @@ const Layers = (() => {
   const isPlain = (l, mask) => l.mode === "normal" && l.opacity === 100 && !mask;
   const isHeld = (l, mask) => !!mask && l.hold && l.fx.sortOn;
 
+  /* ---------- máscaras ----------
+     Vêm todas juntas, { chave: máscara }. A da camada inteira tem o id dela como chave, e a
+     de um efeito só, que diz onde ele pega, o id e o interruptor dele: "3.vhsOn". */
+  const limitKey = (id, on) => id + "." + on;
+  const ownerOf = key => parseInt(key);
+  // as dos efeitos ligados desta camada, em pares [interruptor, máscara]
+  const limitsOf = (l, masks) => Object.keys(l.fx).filter(on => l.fx[on] && masks[limitKey(l.id, on)]).map(on => [on, masks[limitKey(l.id, on)]]);
+
   /* ---------- contorno para o arrasto ----------
      smearLine diz de onde vem o contorno de cada direção: a lista de posições, quando a
      pessoa desenhou, ou "auto", para o app achar na foto. Uma direção que falta é de uma
@@ -125,7 +133,7 @@ const Layers = (() => {
     /* Devolve só o que mudou desde o quadro anterior: `image` (o resultado),
        `photo` (a foto revelada), `input` (o que a camada `sel` recebe), `hist`
        (o histograma dela), `line` (os contornos que ela usa) e `thumbs`.
-       masks: { id: { v, data } }. */
+       masks: { chave: { v, data } }. */
     function frame({ dev, layers, masks, sel, thumb }) {
       const res = { w, h, hist: null, line: null, thumbs: [] };
       if (raw && JSON.stringify(dev) !== devKey) {
@@ -134,16 +142,16 @@ const Layers = (() => {
       for (const id of kept.keys()) if (!layers.some(l => l.id === id)) kept.delete(id);
       let below = photo, belowV = photoV;
       for (const l of layers) {
-        const m = masks[l.id] || null, tint = !!m && l.keep === "color", held = isHeld(l, m);
+        const m = masks[l.id] || null, tint = !!m && l.keep === "color", held = isHeld(l, m), limits = limitsOf(l, masks);
         const src = l.over === "photo" ? photo : below, srcV = l.over === "photo" ? photoV : belowV;
         if (l.id === sel && srcV !== sent.input) { sent.input = srcV; res.input = src.slice(); }
         if (!l.on && l.id !== sel) continue;       // a escolhida é calculada mesmo escondida, por causa do histograma
         if (!kept.has(l.id)) kept.set(l.id, { out: new Uint8ClampedArray(w * h * 4) });
-        const c = kept.get(l.id), outKey = srcV + (tint ? " color " : " ") + (held ? m.v + " " : "") + JSON.stringify(l.fx);
+        const c = kept.get(l.id), outKey = srcV + (tint ? " color " : " ") + (held ? m.v + " " : "") + limits.map(([on, { v }]) => on + v + " ").join("") + JSON.stringify(l.fx);
         if (c.outKey !== outKey) {
           c.outKey = outKey; c.outV = ++stamp; c.hist = new Uint32Array(3 * 256);
           c.color = tint ? c.color || new Uint8ClampedArray(w * h * 4) : null;
-          const fx = lined(l.fx, find), out = Engine.run(src, w, h, 1, fx, Engine.lutsFor(fx).u, { hist: c.hist, bufA: c.out, bufB: spare, color: c.color, stop: held ? m.data : null });
+          const fx = lined(l.fx, find), out = Engine.run(src, w, h, 1, fx, Engine.lutsFor(fx).u, { hist: c.hist, bufA: c.out, bufB: spare, color: c.color, stop: held ? m.data : null, limits: Object.fromEntries(limits.map(([on, { data }]) => [on, data])) });
           c.line = fx.smearLine;
           if (out === spare) { spare = c.out; c.out = out; }
         }
@@ -185,7 +193,7 @@ const Layers = (() => {
       };
       // e o centro da lente, no mesmo lugar da foto
       const moved = ({ smearLine: lines, splitX, splitY, ...fx }) => ({ ...fx, smearLine: lines && Object.fromEntries(Object.entries(lines).map(cut)), splitX: (splitX * w / 100 - x0) * s / tw * 100, splitY: (splitY * h / 100 - y0) * s / th * 100 });
-      return full(small.data, tw, th, s, ready(layers).map(l => ({ ...l, fx: moved(l.fx) })), () => null);
+      return full(small.data, tw, th, s, ready(layers).map(l => ({ ...l, fx: moved(l.fx) })), {});
     }
     return { open, frame, small, tile, ready };
   }
@@ -207,32 +215,33 @@ const Layers = (() => {
   }
 
   /* ---------- a pilha inteira de uma vez, sem guardar nada: exportação e miniaturas ----------
-     maskFor(camada) devolve a máscara no tamanho da foto, ou null. `photo` vira
-     rascunho assim que ninguém mais precisa dela: em 32 MP, cada cópia são 128 MB. */
-  function full(photo, w, h, s, layers, maskFor, step) {
+     masks: { chave: função que devolve a máscara no tamanho da foto }. Cada uma só é chamada
+     na vez da camada dela, com a foto ainda inteira, porque é a cor da foto que guia a
+     máscara. `photo` vira rascunho assim que ninguém mais precisa dela: em 32 MP, cada
+     cópia são 128 MB. */
+  function full(photo, w, h, s, layers, masks, step) {
     let list = layers.filter(l => l.on && l.opacity > 0);
     // uma camada que cobre tudo e parte da foto esconde as de baixo
-    const masked = new Map(list.map(l => [l, !!maskFor(l, true)]));
-    const cover = list.map(l => isPlain(l, masked.get(l)) && l.over === "photo").lastIndexOf(true);
+    const cover = list.map(l => isPlain(l, masks[l.id]) && l.over === "photo").lastIndexOf(true);
     list = list.slice(Math.max(0, cover));
     const pool = [], take = () => pool.pop() || new Uint8ClampedArray(photo.length);
     let acc = photo;
     list.forEach((l, i) => {
       if (step) step(i + 1, list.length);
-      const luts = Engine.lutsFor(l.fx).u, src = l.over === "photo" ? photo : acc;
-      const photoBusy = list.slice(i + 1).some(n => masked.get(n) || n.over === "photo");
+      const luts = Engine.lutsFor(l.fx).u, src = l.over === "photo" ? photo : acc, whole = masks[l.id], limits = Object.fromEntries(limitsOf(l, masks).map(([on, get]) => [on, get()]));
+      const photoBusy = list.slice(i + 1).some(n => masks[n.id] || limitsOf(n, masks).length || n.over === "photo");
       const drop = buf => { if (buf !== photo || !photoBusy) pool.push(buf); };
-      if (isPlain(l, masked.get(l)) && (src !== photo || !photoBusy)) {
-        const spare = take(), out = Engine.run(src, w, h, s, l.fx, luts, { inPlace: true, bufA: spare });
+      if (isPlain(l, whole) && (src !== photo || !photoBusy)) {
+        const spare = take(), out = Engine.run(src, w, h, s, l.fx, luts, { inPlace: true, bufA: spare, limits });
         pool.push(out === src ? spare : src);
         if (acc !== src) drop(acc);
         acc = out; return;
       }
-      const tint = masked.get(l) && l.keep === "color" ? take() : null, a = take(), b = take();
-      const held = isHeld(l, masked.get(l)) ? maskFor(l) : null;
-      const out = Engine.run(src, w, h, s, l.fx, luts, { bufA: a, bufB: b, color: tint, stop: held });
+      const tint = whole && l.keep === "color" ? take() : null, a = take(), b = take();
+      const held = isHeld(l, whole) ? whole() : null;
+      const out = Engine.run(src, w, h, s, l.fx, luts, { bufA: a, bufB: b, color: tint, stop: held, limits });
       pool.push(out === a ? b : a);
-      let mask = held || maskFor(l);
+      let mask = held || (whole ? whole() : null);
       if (tint) { Mask.blend(out, tint, out, mask); mask = null; pool.push(tint); }
       blend(out, acc, out, l.mode, l.opacity, mask);
       drop(acc); acc = out;
@@ -244,9 +253,9 @@ const Layers = (() => {
      é a foto da pré-visualização, onde as máscaras foram pintadas. O corte vem por
      último: { x, y, w, h } em pontos da foto, ou null. As camadas passaram por ready(). */
   async function exportFile(job, step) {
-    const { data, w, h, guide } = job, m = job.masks;
-    const maskFor = (l, ask) => (!m[l.id] ? null : ask ? true : Mask.upscale(m[l.id].data, guide.data, guide.w, guide.h, data, w, h));
-    const out = full(data, w, h, job.scale, job.layers, maskFor, step);
+    const { data, w, h, guide } = job;
+    const masks = Object.fromEntries(Object.entries(job.masks).map(([key, m]) => [key, () => Mask.upscale(m.data, guide.data, guide.w, guide.h, data, w, h)]));
+    const out = full(data, w, h, job.scale, job.layers, masks, step);
     const cut = job.crop || { x: 0, y: 0, w, h }, c = new OffscreenCanvas(cut.w, cut.h);
     c.getContext("2d").putImageData(new ImageData(out, w, h), -cut.x, -cut.y);
     return c.convertToBlob({ type: job.type, quality: 0.95 });
@@ -270,7 +279,7 @@ const Layers = (() => {
     };
   }
 
-  return { NEW, MODES, blend, lined, renewed, sought, unhanded, renderer, full, crop, server };
+  return { NEW, MODES, blend, limitKey, ownerOf, lined, renewed, sought, unhanded, renderer, full, crop, server };
 })();
 
 if (typeof module !== "undefined") module.exports = Layers;
