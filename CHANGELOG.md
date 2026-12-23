@@ -1,5 +1,14 @@
 # Versões
 
+## 1.8.0
+
+- Três efeitos novos na aba Efeitos: "Separação RGB", "Eco (feedback)" e "Erro de bits". Cada um tem o seu sorteio, e a "Aleatória" também usa os três.
+- Separação RGB: o vermelho, o verde e o azul vão cada um para um lado e deixam franjas coloridas nas bordas. Em "Lente", eles se abrem a partir de um ponto da foto, e o que está em volta dele fica inteiro.
+- Eco (feedback): a foto se repete dentro dela mesma, como uma câmera filmando a própria TV, e cada cópia sai de outra cor. Em "Repetir", escolha "O claro" ou "O escuro" para só essa parte deixar um rastro.
+- Erro de bits: embaralha os bits de cada cor, como numa câmera com os fios trocados. A foto quebra inteira ou só em algumas faixas, e dá para deixar o vermelho, o verde ou o azul de fora.
+- Com a aba Efeitos aberta, a ponta do eco e o centro da lente podem ser arrastados na própria foto.
+- As edições que você já tinha abrem iguais.
+
 ## 1.7.0
 
 - No Pixel sorting, "Cores afetadas" escolhe em que cores o efeito mexe. Clique no vermelho, por exemplo, e tudo que é vermelho fica inteiro: não sai do lugar, e nada passa por cima. Dois cliques numa cor fazem o contrário, e o efeito mexe só nela.

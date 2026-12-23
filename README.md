@@ -78,14 +78,17 @@ Dentro de uma camada, eles são aplicados nesta ordem:
 
 1. **Cor**: exposição, contraste, ruído e as curvas R, G e B, que podem subir e descer à vontade. Elas leem o brilho da foto, que é pintada por cima, ou cada canal separado, o que mexe nas cores que ela já tem.
 2. **Pixel sorting**: ordena por brilho os trechos de cada coluna ou linha. Em **Cores afetadas**, um clique numa cor faz o efeito não mexer nela: o que é dessa cor fica no lugar, e nada passa por cima. Dois cliques fazem o contrário, e ele mexe só nela. Com o mouse na foto, a cor debaixo dele fica marcada na lista.
-3. **Datamosh**: blocos arrastados por um campo de vetores, como vídeo com quadros perdidos.
-4. **Blocos corrompidos**: blocos copiados de outro lugar, esticados ou com canais trocados, como um JPEG quebrado.
-5. **Fora de sincronia**: faixas de linhas deslocadas e canais R e B desalinhados.
-6. **Arrasto de pixels**: cada coluna repete um pixel até o fim do quadro. Em **Direções**, cada seta liga e desliga sozinha: com ↓ e ↑ ligadas, os riscos saem por baixo e por cima, e o meio da foto fica inteiro. Com **Começa em: Contorno**, eles nascem na borda do que está na foto, como o alto de um prédio, e não passam por cima dele. O app acha essa borda sozinho, uma para cada direção; onde ele errar, use **Desenhar na foto**. A **Imprecisão** diz quanto cada risco erra a borda, para eles não saírem todos exatamente da mesma linha.
-7. **Fita VHS**: cor escorrendo, faixa de tracking e falhas na fita.
-8. **Entrelaçado**: um campo de linhas deslocado e escurecido.
+3. **Erro de bits**: embaralha os 8 bits de cada cor, como numa câmera com os fios trocados por dentro. O defeito pega a foto inteira ou só algumas faixas, e dá para deixar o vermelho, o verde ou o azul de fora.
+4. **Datamosh**: blocos arrastados por um campo de vetores, como vídeo com quadros perdidos.
+5. **Blocos corrompidos**: blocos copiados de outro lugar, esticados ou com canais trocados, como um JPEG quebrado.
+6. **Fora de sincronia**: faixas de linhas deslocadas e canais R e B desalinhados.
+7. **Arrasto de pixels**: cada coluna repete um pixel até o fim do quadro. Em **Direções**, cada seta liga e desliga sozinha: com ↓ e ↑ ligadas, os riscos saem por baixo e por cima, e o meio da foto fica inteiro. Com **Começa em: Contorno**, eles nascem na borda do que está na foto, como o alto de um prédio, e não passam por cima dele. O app acha essa borda sozinho, uma para cada direção; onde ele errar, use **Desenhar na foto**. A **Imprecisão** diz quanto cada risco erra a borda, para eles não saírem todos exatamente da mesma linha.
+8. **Eco (feedback)**: repete a foto dentro dela mesma, como uma câmera que filma a própria TV. Cada cópia é a anterior outra vez reduzida, girada e deslocada, com outra cor. Em **Repetir**, **O claro** ou **O escuro** faz só essa parte da foto deixar um rastro, por trás dela mesma.
+9. **Separação RGB**: o vermelho, o verde e o azul vão cada um para um lado e deixam franjas nas bordas. Em **Lente**, eles se afastam de um ponto da foto, e o que está em volta dele fica inteiro.
+10. **Fita VHS**: cor escorrendo, faixa de tracking e falhas na fita.
+11. **Entrelaçado**: um campo de linhas deslocado e escurecido.
 
-Com a aba **Efeitos** aberta, o que tem um lugar na foto pode ser arrastado nela mesma: a faixa da fita VHS, que anda pelo meio e muda de altura pelas beiradas, e a linha ou o contorno em que os riscos do arrasto começam. Passe o mouse por cima para ver o que dá para pegar.
+Com a aba **Efeitos** aberta, o que tem um lugar na foto pode ser arrastado nela mesma: a faixa da fita VHS, que anda pelo meio e muda de altura pelas beiradas, a linha ou o contorno em que os riscos do arrasto começam, a ponta do eco e o centro da separação em lente. Passe o mouse por cima para ver o que dá para pegar.
 
 Cada efeito que tem algo de aleatório tem o seu **Sorteio**. O mesmo número faz sempre o mesmo desenho, e trocar um não mexe nos outros. **Sortear todos os efeitos** troca os números dos que estão ligados, e também o do ruído.
 
@@ -130,7 +133,7 @@ Uma predefinição guarda o glitch de uma camada ou a pilha inteira. As de fábr
 
 1. Em `frontend/engine.js`, escreva a função do efeito e chame-a em `run()`, na posição da ordem em que ela deve entrar.
 2. Ainda em `frontend/engine.js`, ponha os valores padrão em `BASE`.
-3. Em `frontend/controls.js`, acrescente uma entrada em `EFFECTS` com os controles.
+3. Em `frontend/controls.js`, acrescente uma entrada em `EFFECTS` com os controles. Um controle que nem sempre faz diferença pode ter um `when`, e some quando não faz.
 4. Se o efeito tiver algo de aleatório, crie em `BASE` uma chave para o sorteio dele, com valor `null`, leia-a com `seedOf()` e ponha o nome dela em `seed`, na entrada de `EFFECTS`.
 
 Todo valor em px precisa ser multiplicado pela escala `s`, e todo sorteio deve usar coordenadas da pré-visualização, para o arquivo exportado sair igual ao que aparece na tela.

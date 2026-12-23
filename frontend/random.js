@@ -7,6 +7,7 @@
    numa foto pequena antes de valer: se sai apagada, quase igual à foto, ou se os
    efeitos somem com o que havia nela, vem outra. */
 const Random = (() => {
+  const SEEDS = Object.keys(Engine.BASE).filter(k => k.endsWith("Seed"));      // o sorteio próprio de cada efeito
   const GROUPS = 10, KINDS = 27;       // em quantos brilhos e em quantas cores os pontos são divididos na hora de comparar
   const entropy = (counts, n) => counts.reduce((bits, m) => (m ? bits - (m / n) * Math.log2(m / n) : bits), 0);
 
@@ -149,13 +150,22 @@ const Random = (() => {
           smearDensity: whole(30, 100), smearStart: whole(both ? 55 : 35, 80), smearJitter: spread(4, 60), smearLen: chance(0.45) ? 100 : whole(20, 80), smearBand: spread(1, 12) };
       }],
       sortOn: [3, () => { const sortLo = whole(0, 55); return { sortDir: one(["down", "down", "up", "left", "right"]), sortLo, sortHi: Math.min(100, sortLo + whole(25, 70)), sortMax: spread(50, 900) }; }],
+      // quase sempre em faixas, para a foto aparecer entre elas; às vezes, a imagem inteira, como numa câmera mexida
+      bitsOn: [3, () => ({ bitsWay: weighted([[50, "mix"], [16, "swap"], [12, "turn"], [10, "late"], [7, "flip"], [5, "stuck"]]), bitsForce: weighted([[60, 8], [28, 7], [12, 6]]), bitsSkip: chance(0.3) ? one(["r", "g", "b"]) : "",
+        bitsRows: chance(0.25) ? 100 : whole(15, 75), bitsBand: spread(6, 140), bitsEach: chance(0.65), bitsLag: spread(8, 90) })],
+      echoOn: [2.5, () => {
+        const echoOf = weighted([[40, "all"], [30, "light"], [30, "dark"]]), straight = echoOf !== "all" && chance(0.5);       // um rastro reto, ou um que converge ou se abre
+        return { echoOf, echoPart: whole(15, 60), echoCount: whole(4, 14), echoSize: straight ? 100 : echoOf !== "all" && chance(0.3) ? whole(103, 109) : whole(84, 97), echoSpin: chance(0.4) ? one([-1, 1]) * whole(2, 14) : 0,
+          echoDist: straight ? spread(8, 50) : chance(0.5) ? 0 : spread(6, 40), echoAngle: whole(0, 71) * 5, echoTint: chance(0.2) ? 0 : whole(50, 100), echoForce: whole(75, 100) };
+      }],
+      splitOn: [3, () => ({ splitWay: weighted([[50, "line"], [30, "fan"], [20, "out"]]), splitDist: spread(6, 70), splitAngle: chance(0.6) ? 0 : whole(0, 71) * 5, splitVary: chance(0.4) ? whole(30, 100) : 0 })],
       blocksOn: [3, () => ({ blocksDensity: spread(2, 20), blocksSize: spread(8, 80), blocksShift: spread(40, 320) })],
       // a força acompanha o tamanho das manchas: acima disso, a foto vira confete
       moshOn: [2.5, () => { const moshBlock = spread(8, 40), moshTurb = spread(4, 14); return { moshBlock, moshTurb, moshAmt: Math.round(Math.min(200, Math.max(25, moshBlock * moshTurb * between(0.35, 1)))) }; }],
       vhsOn: [1.5, () => ({ vhsBleed: spread(4, 36), vhsTrackPos: whole(5, 92), vhsTrackH: chance(0.35) ? 0 : spread(3, 18), vhsTrackShift: spread(20, 130), vhsDrop: whole(0, 60) })],
       interOn: [1.5, () => ({ interLine: weighted([[65, 1], [25, 2], [10, 4]]), interShift: whole(0, 24), interDark: whole(0, 40) })]
     };
-    const HEAVY = ["sortOn", "moshOn", "smearOn"];          // os três juntos não deixam nada da foto
+    const HEAVY = ["sortOn", "moshOn", "smearOn", "echoOn"];          // três deles juntos não deixam nada da foto
     function effects(n) {
       const out = {};
       for (; n > 0; n--) {
@@ -185,7 +195,7 @@ const Random = (() => {
     const run = P => Engine.run(data, w, h, s, P, Engine.lutsFor(P).u);
     let best = null;
     for (let k = 0; k < 24; k++) {
-      const { color, damage } = idea(), state = { ...color, ...damage, seed: seed(), moshSeed: seed(), blocksSeed: seed(), syncSeed: seed(), smearSeed: seed(), vhsSeed: seed() };
+      const { color, damage } = idea(), state = { ...color, ...damage, seed: seed(), ...Object.fromEntries(SEEDS.map(k => [k, seed()])) };
       const P = Layers.lined({ ...Engine.BASE, ...state }, find);
       if (P.smearLine && !Object.values(P.smearLine).some(Boolean)) Object.assign(state, { smearFrom: "flat", smearLine: null });      // não há contorno daquele lado
       const worth = Math.min(...rate(seen, run({ ...Engine.BASE, ...color, noise: 0 }), run(P)));

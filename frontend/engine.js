@@ -6,8 +6,9 @@
    Todo valor em px é multiplicado por ela, e todo sorteio usa coordenadas da
    pré-visualização, para o arquivo final sair igual ao que aparece na tela.
 
-   Ordem das etapas: cor > pixel sorting > datamosh > blocos > sincronia >
-   arrasto > VHS > entrelaçado. Isso é uma camada; layers.js empilha várias.
+   Ordem das etapas: cor > pixel sorting > erro de bits > datamosh > blocos >
+   sincronia > arrasto > eco > separação RGB > VHS > entrelaçado. Isso é uma camada;
+   layers.js empilha várias.
    Para criar um efeito novo: escreva a função, chame-a em run(), ponha os
    valores padrão em BASE e os controles em controls.js. */
 const Engine = (() => {
@@ -42,15 +43,18 @@ const Engine = (() => {
     src: "luma", interp: "linear",             // um traçado para as três curvas, ou um para cada: { r, g, b }
     curves: { r: [[0, 0], [1, 1]], g: [[0, 0], [1, 1]], b: [[0, 0], [1, 1]] },
     sortOn: false, sortDir: "down", sortLo: 25, sortHi: 80, sortMax: 300, sortSkip: "",      // sortSkip: ver HUES
+    bitsOn: false, bitsWay: "mix", bitsForce: 8, bitsSkip: "", bitsRows: 50, bitsBand: 40, bitsEach: true, bitsLag: 40,
     moshOn: false, moshAmt: 60, moshBlock: 16, moshTurb: 6,
     blocksOn: false, blocksDensity: 8, blocksSize: 24, blocksShift: 120,
     syncOn: false, lineProb: 10, lineShift: 60, lineBand: 4, chan: 0,
     smearOn: false, smearDir: "down", smearDensity: 50, smearStart: 55, smearJitter: 30, smearLen: 100, smearBand: 2,
     smearFrom: "flat", smearLine: null, smearLoose: 0,      // "edge" começa no contorno; ver smearStage
+    echoOn: false, echoOf: "all", echoPart: 40, echoCount: 8, echoDist: 0, echoAngle: 90, echoSize: 92, echoSpin: 0, echoTint: 80, echoForce: 90,
+    splitOn: false, splitWay: "line", splitDist: 16, splitAngle: 0, splitX: 50, splitY: 50, splitVary: 0,
     vhsOn: false, vhsBleed: 8, vhsTrackPos: 82, vhsTrackH: 8, vhsTrackShift: 40, vhsDrop: 12,
     interOn: false, interLine: 1, interShift: 6, interDark: 35,
     seed: 1977,                                // vale para o ruído e para cada efeito sem um número só dele
-    moshSeed: null, blocksSeed: null, syncSeed: null, smearSeed: null, vhsSeed: null
+    bitsSeed: null, moshSeed: null, blocksSeed: null, syncSeed: null, smearSeed: null, echoSeed: null, splitSeed: null, vhsSeed: null
   };
   const seedOf = (P, k) => (P[k] ?? P.seed) | 0;
 
@@ -147,10 +151,10 @@ const Engine = (() => {
     if (c < 28 || c < 0.18 * most) return 6;
     return Math.round(most === r ? (g - b) / c + 6 : most === g ? (b - r) / c + 2 : (r - g) / c + 4) % 6;
   }
-  // põe uma família entre as poupadas, ou tira. Uma sempre sobra, senão o efeito não teria em que mexer
-  function spare(skip, hue) {
-    const now = [...HUES].filter(c => skip.includes(c) !== (c === hue)).join("");
-    return now === HUES ? skip : now;
+  // põe uma cor da lista entre as poupadas, ou tira. Uma sempre sobra, senão o efeito não teria em que mexer
+  function spare(skip, hue, list = HUES) {
+    const now = [...list].filter(c => skip.includes(c) !== (c === hue)).join("");
+    return now === list ? skip : now;
   }
   /* Onde a foto tem as cores poupadas. O mapa é do tamanho da pré-visualização, para a
      exportação decidir igual à tela. Um ponto é poupado se ao menos um quarto do quadrado
@@ -213,7 +217,53 @@ const Engine = (() => {
     }
   }
 
-  /* ---------- 3. datamosh: blocos arrastados por um campo de vetores ---------- */
+  /* ---------- 3. erro de bits: os fios que levam as cores, ligados errado ----------
+     Cada cor de um ponto é um número de 0 a 255, que na câmera chega por 8 fios. Os
+     defeitos são os de uma câmera mexida por dentro: fios trocados de lugar (swap), todos
+     algumas posições adiante (turn), um que diz o contrário (flip), um preso em 0 ou em 1
+     (stuck) e um atrasado, que traz o valor de um ponto ao lado (late). bitsForce é
+     quantos dos 8 entram nele, do que menos pesa na cor para o que mais pesa. */
+  const FAULTS = ["swap", "turn", "flip", "stuck", "late"];
+  // o que acontece com cada cor: { map } diz o que cada valor vira, { mask, lag } que bits se atrasam e quanto. null: nada
+  function wires(P, seed) {
+    const pick = (c, q, n) => Math.floor(hash2(c, q, seed) * n), top = P.bitsForce - 1, bit = n => 1 << Math.max(0, top - n);
+    const swap = (v, a, b) => (!(v & a) === !(v & b) ? v : v ^ a ^ b), place = [0, 1, 2];      // place: cada cor num caso diferente do mesmo defeito
+    for (let i = 2; i > 0; i--) { const j = pick(9, i, i + 1); [place[i], place[j]] = [place[j], place[i]]; }
+    return [0, 1, 2].map(c => {
+      if (P.bitsSkip.includes("rgb"[c])) return null;
+      const fault = P.bitsWay === "mix" ? FAULTS[pick(c, 1, 5)] : P.bitsWay, k = place[c], odd = pick(c, 2, 2) === 1, table = f => ({ map: Uint8Array.from({ length: 256 }, (_, v) => f(v)) });
+      if (fault === "swap") { const far = bit(2 + pick(c, 3, 2)); return table(v => (odd ? swap(swap(v, bit(0), bit(k + 1)), bit(1), far) : swap(v, bit(0), bit(k + 1)))); }
+      if (fault === "turn") { const n = P.bitsWay === "mix" ? 1 + pick(c, 3, 2) : k, all = (1 << P.bitsForce) - 1; return table(v => (v & ~all) | (((v & all) << n) | ((v & all) >> (P.bitsForce - n))) & all); }
+      if (fault === "flip") { const m = [bit(0), bit(1), odd ? bit(0) | bit(1) : 0][k]; return table(v => v ^ m); }
+      if (fault === "stuck") { const m = bit(k ? 1 : 0); return table(v => (odd ? v | m : v & ~m)); }
+      return { mask: [bit(0), bit(0) | bit(1), bit(1)][k], lag: [1, -1, 2][(k + pick(c, 3, 3)) % 3] };
+    });
+  }
+  // com bitsEach, cada faixa quebrada tem um entre quatro defeitos; sem, todas têm o mesmo
+  const faults = P => Array.from({ length: P.bitsEach ? 4 : 1 }, (_, i) => wires(P, seedOf(P, "bitsSeed") + 2718 + i * 1009));
+  const lagged = P => faults(P).some(list => list.some(one => one && one.mask));      // se algum deles é um atraso, bitsLag vale
+  function bitsStage(D, w, h, s, P) {
+    const seed = seedOf(P, "bitsSeed") + 2718, kinds = faults(P), hp = Math.ceil(h / s) + 1, line = new Uint8Array(hp), bands = [], row = new Uint8ClampedArray(w * 4);
+    for (let y = 0, k = 0; y < hp; k++) {
+      const end = y + 1 + Math.floor(hash2(k, 1, seed) ** 2 * P.bitsBand * 3);
+      bands.push([hash2(k, 2, seed), 1 + Math.floor(hash2(k, 3, seed) * kinds.length), y, end]); y = end;
+    }
+    // a faixa mais fácil de quebrar sempre quebra: com poucas, o efeito poderia não aparecer. A da última linha não conta, porque a exportação pode não ter essa linha
+    const part = Math.max(P.bitsRows / 100, Math.min(bands[0][0], ...bands.filter(b => b[2] < hp - 4).map(b => b[0])) + 1e-9);
+    for (const [luck, kind, y, end] of bands) if (luck < part) line.fill(kind, y, end);
+    for (let y = 0; y < h; y++) {
+      const kind = line[Math.min(hp - 1, (y / s) | 0)], base = y * w * 4;
+      if (kind) kinds[kind - 1].forEach((one, c) => {
+        if (!one) return;
+        if (one.map) { for (let o = base + c, end = base + w * 4; o < end; o += 4) D[o] = one.map[D[o]]; return; }
+        const lag = Math.round(one.lag * P.bitsLag * s), keep = 255 - one.mask;
+        row.set(D.subarray(base, base + w * 4));
+        for (let x = 0; x < w; x++) D[base + x * 4 + c] = (row[x * 4 + c] & keep) | (row[((((x + lag) % w) + w) % w) * 4 + c] & one.mask);
+      });
+    }
+  }
+
+  /* ---------- 4. datamosh: blocos arrastados por um campo de vetores ---------- */
   function moshStage(S, D, w, h, s, P) {
     const bs = Math.max(2, Math.round(P.moshBlock * s)), turb = Math.max(1, P.moshTurb), amt = P.moshAmt * s, seed = seedOf(P, "moshSeed") + 555;
     for (let by = 0; by * bs < h; by++) {
@@ -233,7 +283,7 @@ const Engine = (() => {
     }
   }
 
-  /* ---------- 4. blocos corrompidos, como um JPEG quebrado ---------- */
+  /* ---------- 5. blocos corrompidos, como um JPEG quebrado ---------- */
   function blocksStage(S, D, w, h, s, P) {
     D.set(S);
     const bs = Math.max(2, Math.round(P.blocksSize * s)), dens = P.blocksDensity / 100, shift = P.blocksShift * s, seed = seedOf(P, "blocksSeed") + 777;
@@ -271,7 +321,7 @@ const Engine = (() => {
     }
   }
 
-  /* ---------- 5. sincronia: faixas de linhas deslocadas, R e B desalinhados ---------- */
+  /* ---------- 6. sincronia: faixas de linhas deslocadas, R e B desalinhados ---------- */
   function syncStage(S, D, w, h, s, P) {
     const rng = mulberry32(seedOf(P, "syncSeed") + 7919), hp = Math.ceil(h / s) + 1, shifts = new Int32Array(hp);
     const prob = P.lineShift > 0 ? P.lineProb / 100 : 0;
@@ -291,7 +341,7 @@ const Engine = (() => {
     }
   }
 
-  /* ---------- 6. arrasto: cada coluna repete um pixel até o fim ----------
+  /* ---------- 7. arrasto: cada coluna repete um pixel até o fim ----------
      smearDir é a direção dos riscos ou, quando são várias, { direção: número }. O número
      muda o sorteio daquela direção: sem ele, os riscos de cima repetiriam os de baixo. */
   const upright = dir => dir === "up" || dir === "down";
@@ -357,7 +407,85 @@ const Engine = (() => {
     };
   }
 
-  /* ---------- 7. VHS: cor escorrendo, faixa de tracking, falhas na fita ---------- */
+  /* ---------- 8. eco: a foto dentro dela mesma, como uma câmera filmando a própria TV ----------
+     Cada cópia é a anterior reduzida, girada e deslocada outra vez, com outra cor. Com
+     "all", elas se empilham por cima da foto e formam um túnel. Com "light" ou "dark", só
+     a parte mais clara ou mais escura da foto se repete, por trás dela mesma: um rastro. */
+  const hueColor = (hue, v) => [5, 3, 1].map(n => { const k = (n + (((hue % 1) + 1) % 1) * 6) % 6; return v - v * Math.max(0, Math.min(k, 4 - k, 1)); });
+  /* que brilhos se repetem, dos 256: os da parte pedida da foto, a mais clara ou a mais
+     escura. Nunca todos nem nenhum, se há escolha: sem fundo não há onde o rastro apareça. */
+  function chosen(luma, dark, part) {
+    const count = new Uint32Array(256), n = luma.length, at = i => (dark ? i : 255 - i);
+    for (let p = 0; p < n; p++) count[luma[p]]++;
+    let last = 0, least = Infinity, seen = 0;
+    for (let i = 0; i < 256; i++) {
+      seen += count[at(i)];
+      if (seen && seen < n && Math.abs(seen / n - part) < least) { least = Math.abs(seen / n - part); last = i; }
+    }
+    return { last, ok: Uint8Array.from({ length: 256 }, (_, v) => (at(v) <= last ? 1 : 0)) };
+  }
+  /* As cópias, da mais próxima à mais funda: onde fica o centro de cada uma, contado do
+     centro da foto em px da pré-visualização, e quanto ela gira e encolhe ao todo. */
+  function copiesOf(P) {
+    const a = P.echoAngle * Math.PI / 180, dx = Math.cos(a) * P.echoDist, dy = -Math.sin(a) * P.echoDist, size = P.echoSize / 100, spin = P.echoSpin * Math.PI / 180, list = [];
+    for (let k = 1, x = 0, y = 0; k <= P.echoCount; k++) {
+      [x, y] = [(x * Math.cos(spin) - y * Math.sin(spin)) * size + dx, (x * Math.sin(spin) + y * Math.cos(spin)) * size + dy];
+      list.push({ k, x, y, size: size ** k, spin: spin * k });
+    }
+    return list;
+  }
+  function echoStage(S, D, w, h, s, P) {
+    const seed = seedOf(P, "echoSeed") + 9241, all = P.echoOf === "all", dark = P.echoOf === "dark", tint = P.echoTint / 100, luma = new Uint8Array(w * h);
+    for (let p = 0, o = 0; o < S.length; p++, o += 4) luma[p] = 0.2126 * S[o] + 0.7152 * S[o + 1] + 0.0722 * S[o + 2];
+    const { last, ok } = all ? {} : chosen(luma, dark, P.echoPart / 100);
+    const first = hash2(1, 1, seed), step = (hash2(2, 1, seed) < 0.5 ? -1 : 1) * (0.07 + 0.11 * hash2(3, 1, seed));      // a cor muda aos poucos de uma cópia para a outra
+    const cx = (w - 1) / 2, cy = (h - 1) / 2, copies = copiesOf(P);
+    /* No túnel, a cópia mais funda fica por cima, o preto e o branco ficam, e a cor pinta o
+       meio. No rastro, a mais próxima fica por cima, e cada uma é da sua cor, com um resto
+       da textura. */
+    const paint = (color, Y) => (all ? (Y < 128 ? color * Y * 2 : 255 * color + (1 - color) * (Y * 2 - 255)) : 255 * color * (0.55 + 0.45 * (dark ? Y : Y + last - 255) / (last || 1)));
+    // de que x até que x, numa linha, a conta from + x * step cai entre 0 e n: fora disso, a cópia já acabou
+    const within = (from, step, n) => (step ? [-from / step, (n - 1e-6 - from) / step].sort((p, q) => p - q) : from >= 0 && from < n ? [0, w] : [1, 0]);
+    D.set(S);
+    for (const { k, x: ox, y: oy, size, spin } of all ? copies : copies.reverse()) {
+      const force = (P.echoForce / 100) ** k, keep = 1 - force, own = force * (1 - tint), mx = cx + ox * s, my = cy + oy * s, co = Math.cos(spin) / size, si = Math.sin(spin) / size;
+      const [r, g, b] = hueColor(first + k * step, 1).map(color => Float32Array.from({ length: 256 }, (_, Y) => paint(color, Y) * force * tint));
+      for (let y = 0; y < h; y++) {
+        const u = cx + 0.5 - mx * co + (y - my) * si, v = cy + 0.5 + mx * si + (y - my) * co, [a1, b1] = within(u, co, w), [a2, b2] = within(v, -si, h);
+        for (let x = Math.ceil(Math.max(0, a1, a2)), end = Math.min(w - 1, b1, b2); x <= end; x++) {
+          const p = y * w + x, z = ((v - x * si) | 0) * w + ((u + x * co) | 0), Y = luma[z];
+          if (ok && (!ok[Y] || ok[luma[p]])) continue;
+          const o = p * 4, q = z * 4;
+          D[o] = D[o] * keep + S[q] * own + r[Y]; D[o + 1] = D[o + 1] * keep + S[q + 1] * own + g[Y]; D[o + 2] = D[o + 2] * keep + S[q + 2] * own + b[Y];
+        }
+      }
+    }
+  }
+
+  /* ---------- 9. separação RGB: cada cor vai para um lado ----------
+     "line": o vermelho para um lado e o azul para o outro. "fan": as três se abrem em
+     triângulo. "out": elas se afastam de um ponto da foto, como numa lente ruim, e em volta
+     dele tudo fica inteiro. Com splitVary, a distância muda ao longo da altura da foto. */
+  function splitStage(S, D, w, h, s, P) {
+    const seed = seedOf(P, "splitSeed") + 6151, vary = P.splitVary / 100, a = P.splitAngle * Math.PI / 180, cx = w * P.splitX / 100 - 0.5, cy = h * P.splitY / 100 - 0.5, half = Math.max(w, h) / 2;
+    const to = P.splitWay === "fan" ? [0, 1, 2].map(c => a + c * 2 * Math.PI / 3).map(t => [Math.cos(t), -Math.sin(t)]) : [[Math.cos(a), -Math.sin(a)], [0, 0], [-Math.cos(a), Math.sin(a)]];
+    const inside = (v, n) => { if (v < 0) v = -v - 1; else if (v >= n) v = 2 * n - 1 - v; return v < 0 ? 0 : v >= n ? n - 1 : v; };      // fora da foto, ela se repete no espelho
+    for (let y = 0; y < h; y++) {
+      const yp = Math.floor(y / s), wave = Math.max(0, (vnoise(yp / 90, 0.5, seed) * 0.7 + vnoise(yp / 17, 0.5, seed + 1) * 0.3 - 0.35) * 4.2), dist = P.splitDist * s * (1 + (wave - 1) * vary);
+      for (let c = 0; c < 3; c++) {
+        if (P.splitWay === "out") {
+          const k = 1 / Math.max(0.2, 1 + (1 - c) * dist / half), row = inside(Math.round(cy + (y - cy) * k), h) * w;
+          for (let x = 0; x < w; x++) D[(y * w + x) * 4 + c] = S[(row + inside(Math.round(cx + (x - cx) * k), w)) * 4 + c];
+          continue;
+        }
+        const dx = Math.round(to[c][0] * dist), row = inside(y - Math.round(to[c][1] * dist), h) * w;
+        for (let x = 0; x < w; x++) D[(y * w + x) * 4 + c] = S[(row + inside(x - dx, w)) * 4 + c];
+      }
+      for (let o = y * w * 4 + 3, end = o + w * 4; o < end; o += 4) D[o] = 255;
+    }
+  }
+
+  /* ---------- 10. VHS: cor escorrendo, faixa de tracking, falhas na fita ---------- */
   function vhsStage(D, w, h, s, P) {
     const seed = seedOf(P, "vhsSeed") + 4242;
     const rad = P.vhsBleed * s;
@@ -403,7 +531,7 @@ const Engine = (() => {
     }
   }
 
-  /* ---------- 8. entrelaçado: um campo deslocado e escurecido ---------- */
+  /* ---------- 11. entrelaçado: um campo deslocado e escurecido ---------- */
   function interlaceStage(D, w, h, s, P) {
     const t = Math.max(1, Math.round(P.interLine * s)), sh = Math.round(P.interShift * s), dark = 1 - P.interDark / 100;
     const row = new Uint8ClampedArray(w * 4);
@@ -440,16 +568,19 @@ const Engine = (() => {
       const t = cur; cur = alt; alt = t;
     };
     if (P.sortOn) sortStage(cur, w, h, s, P, opt.stop);
+    if (P.bitsOn && P.bitsRows > 0) bitsStage(cur, w, h, s, P);
     if (P.moshOn && P.moshAmt > 0) through(moshStage);
     if (P.blocksOn && P.blocksDensity > 0) through(blocksStage);
     if (P.syncOn && ((P.lineProb > 0 && P.lineShift > 0) || P.chan > 0)) through(syncStage);
     if (P.smearOn && P.smearDensity > 0) smearStage(cur, w, h, s, P);
+    if (P.echoOn && P.echoCount > 0 && P.echoForce > 0) through(echoStage);
+    if (P.splitOn && P.splitDist > 0) through(splitStage);
     if (P.vhsOn) vhsStage(cur, w, h, s, P);
     if (P.interOn) interlaceStage(cur, w, h, s, P);
     return cur;
   }
 
-  return { LUTN, BASE, seedOf, clamp01, mulberry32, hash2, slopes, buildLut, wayOf, lutsFor, preTable, snap, colorsOf, HUES, hueOf, spare, upright, dirsOf, turn, run };
+  return { LUTN, BASE, seedOf, clamp01, mulberry32, hash2, slopes, buildLut, wayOf, lutsFor, preTable, snap, colorsOf, HUES, hueOf, spare, lagged, copiesOf, upright, dirsOf, turn, run };
 })();
 
 if (typeof module !== "undefined") module.exports = Engine;

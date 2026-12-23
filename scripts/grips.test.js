@@ -9,7 +9,7 @@ const Grips = front("grips.js"), Controls = front("controls.js");
 
 const W = 400, H = 1000, none = () => null;
 const vhs = { ...Engine.BASE, vhsOn: true, vhsTrackPos: 40, vhsTrackH: 10 };
-const at = (fx, x, y, lineOf = none, reach = 7) => Grips.near(Grips.all(fx, lineOf), x, y, W, H, reach);
+const at = (fx, x, y, lineOf = none, reach = 7) => Grips.near(Grips.all(fx, lineOf, W, H), x, y, W, H, reach);
 
 test("a faixa da fita é pega pelo meio e pelas beiradas", () => {
   assert.equal(at(vhs, 200, 450).k, "band");
@@ -60,4 +60,45 @@ test("o contorno é pego em qualquer ponto dele, até na parede de um prédio, e
 test("dentro da faixa, a linha do arrasto que passa por baixo só é pega bem de perto", () => {
   const fx = { ...vhs, smearOn: true, smearStart: 45 };
   assert.equal(at(fx, 200, 452).k, "start"); assert.equal(at(fx, 200, 456).k, "band"); assert.equal(at({ ...fx, vhsOn: false }, 200, 456).k, "start");
+});
+
+const tail = (fx, area) => Grips.all({ ...Engine.BASE, echoOn: true, ...fx }, none, W, H, area).find(p => p.k === "echo");
+test("a ponta do eco vai para onde o mouse a leva, em qualquer forma de eco", () => {
+  const rng = Engine.mulberry32(8), whole = (a, b) => Math.floor(a + rng() * (b - a + 1));
+  let moved = 0;
+  for (let i = 0; i < 400; i++) {
+    const fx = { ...Engine.BASE, echoOn: true, echoCount: whole(1, 24), echoSize: whole(70, 130), echoSpin: rng() < 0.4 ? 0 : whole(-45, 45), echoDist: rng() < 0.2 ? 0 : whole(1, 60), echoAngle: whole(0, 360) }, p = tail(fx);
+    if (!p) continue;
+    assert.ok(Math.hypot(...p.pull) > 0.7, "uma ponta que quase não puxa nada: " + JSON.stringify(fx));
+    const to = [0.1 + rng() * 0.8, 0.1 + rng() * 0.8], set = Grips.drag(p, to[0] - p.spot[0], to[1] - p.spot[1]), copy = Engine.copiesOf({ ...fx, ...set })[p.path.length - 1];
+    assert.ok(set.echoDist >= 0 && set.echoDist <= Grips.FAR && set.echoAngle >= 0 && set.echoAngle <= 360, JSON.stringify(set));
+    if (set.echoDist === Grips.FAR) continue;
+    // os valores têm uma casa depois da vírgula, e quanto mais cópias, mais o arredondamento pesa
+    const off = Math.hypot(0.5 * W + copy.x - to[0] * W, 0.5 * H + copy.y - to[1] * H), slack = Math.hypot(...p.pull) * (0.08 + set.echoDist * 0.001);
+    assert.ok(off <= slack, `${off.toFixed(2)} px de erro, ${JSON.stringify({ fx, set })}`); moved++;
+  }
+  assert.ok(moved > 200, String(moved));
+});
+
+test("a ponta do eco é a cópia mais funda que ainda aparece, e parada ela não muda nada", () => {
+  const far = { echoCount: 20, echoSize: 100, echoDist: 50, echoAngle: 0 };       // sai da foto depois da quarta
+  assert.equal(tail(far).path.length, 4); assert.deepEqual(tail(far).spot, [1, 0.5]);
+  assert.equal(tail(far, [0, 0, 0.8, 1]).path.length, 2, "numa foto cortada, conta o que aparece");
+  assert.equal(tail(far, [0, 0, 0.55, 1]), undefined);
+  assert.equal(tail({ echoCount: 8, echoSize: 100, echoSpin: 45, echoDist: 20 }).path.length, 5, "a volta inteira acaba onde começou: a ponta é a mais longe");
+  assert.deepEqual(Grips.drag(tail({ echoDist: 24, echoAngle: 35 }), 0, 0), { echoDist: 24, echoAngle: 35 });
+  assert.deepEqual(tail({ echoDist: 0 }).spot, [0.5, 0.5]);
+  assert.deepEqual(Grips.drag(tail({ echoDist: 0, echoAngle: 35 }), 0, 0), { echoDist: 0, echoAngle: 35 }, "sem distância, a direção fica a que estava");
+  const dist = Controls.EFFECTS.flatMap(e => e.controls).find(c => c.k === "echoDist");
+  assert.equal(Grips.FAR, dist.max, "a distância arrastada tem de caber no controle");
+});
+
+test("o centro da lente é pego perto dele, anda com o mouse e não sai da foto", () => {
+  const fx = { ...Engine.BASE, splitOn: true, splitWay: "out", splitX: 30, splitY: 60 }, p = at(fx, 125, 607);
+  assert.equal(p.k, "lens");
+  assert.deepEqual(Grips.drag(p, 0.123, -0.2), { splitX: 42.3, splitY: 40 }); assert.deepEqual(Grips.drag(p, 5, -5), { splitX: 100, splitY: 0 });
+  assert.equal(at(fx, 150, 600), null); assert.equal(at({ ...fx, splitWay: "fan" }, 120, 600), null); assert.equal(at({ ...fx, splitOn: false }, 120, 600), null);
+  // por cima da faixa da fita, o ponto vem primeiro, e em volta dele a faixa continua pegável
+  const both = { ...vhs, ...fx, vhsOn: true, vhsTrackPos: 55, vhsTrackH: 10 };
+  assert.equal(at(both, 122, 600).k, "lens"); assert.equal(at(both, 200, 600).k, "band");
 });

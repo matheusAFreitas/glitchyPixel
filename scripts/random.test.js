@@ -44,6 +44,7 @@ test("os valores cabem nos controles, e as curvas andam sempre para a direita", 
       const c = limits.get(key);
       if (key === "smearLine") assert.ok(v === null || Object.entries(v).every(([dir, at]) => at === "auto" && dir in Object.fromEntries(Engine.dirsOf(rest))), where + JSON.stringify(v));
       else if (key === "smearDir") assert.ok(Engine.dirsOf(rest).every(([dir]) => c.options.some(([o]) => o === dir)), where + JSON.stringify(v));
+      else if (key === "bitsSkip") assert.match(v, /^[rgb]?$/, where + key);
       else if (key === "seed" || seeds.includes(key)) assert.ok(Number.isInteger(v) && v >= 0 && v < 1e6, where + key);
       else if (c.t === "toggle") assert.strictEqual(typeof v, "boolean", where + key);
       else if (c.options) assert.ok(c.options.some(([o]) => o === v), `${where}${key} = ${v}`);

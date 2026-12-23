@@ -53,9 +53,10 @@ test("cada curva tem o seu traçado, e um nome só vale para as três", () => {
   same(fresh(list), whole(list), "a exportação difere da tela");
 });
 test("cada efeito tem o seu sorteio, e sem ele vale o da camada", () => {
-  const KEYS = { moshOn: "moshSeed", blocksOn: "blocksSeed", syncOn: "syncSeed", smearOn: "smearSeed", vhsOn: "vhsSeed" };
+  const KEYS = { bitsOn: "bitsSeed", moshOn: "moshSeed", blocksOn: "blocksSeed", syncOn: "syncSeed", smearOn: "smearSeed", echoOn: "echoSeed", splitOn: "splitSeed", vhsOn: "vhsSeed" };
+  assert.deepEqual(Object.values(KEYS).sort(), Object.keys(Engine.BASE).filter(k => k.endsWith("Seed")).sort());
   for (const [on, key] of Object.entries(KEYS)) {
-    const run = more => lone({ ...Engine.BASE, src: "chan", blocksDensity: 40, lineProb: 60, vhsDrop: 150, [on]: true, ...more }), old = run({ seed: 5 });
+    const run = more => lone({ ...Engine.BASE, src: "chan", blocksDensity: 40, lineProb: 60, vhsDrop: 150, splitVary: 100, [on]: true, ...more }), old = run({ seed: 5 });
     same(run({ seed: 9, [key]: 5 }), old, key + ": o número próprio não valeu");
     for (const other of Object.values(KEYS)) if (other !== key) same(run({ seed: 5, [other]: 77 }), old, `${other} mexeu em ${on}`);
     assert.ok(!Buffer.from(run({ seed: 5, [key]: 6 })).equals(Buffer.from(old)), key + ": outro número deu o mesmo desenho");
@@ -126,7 +127,7 @@ test("mil mudanças ao acaso: tela, cálculo do zero e exportação concordam", 
     else if (r < 0.65) { l.keep = pick(["below", "color"]); l.hold = rng() < 0.5; }
     else if (r < 0.8) { if (masks[l.id] && rng() < 0.4) delete masks[l.id]; else masks[l.id] = { v: v++, data: mask(rng) }; }
     else if (r < 0.9) { list.splice(list.indexOf(l), 1); list.splice((rng() * (list.length + 1)) | 0, 0, l); }
-    else l.fx = { ...l.fx, exposure: rng() * 2 - 1, sortOn: rng() < 0.6, sortSkip: pick(["", "", "r", "gb", "n"]) };
+    else l.fx = { ...l.fx, exposure: rng() * 2 - 1, sortOn: rng() < 0.6, sortSkip: pick(["", "", "r", "gb", "n"]), bitsOn: rng() < 0.3, echoOn: rng() < 0.3, echoOf: pick(["all", "light", "dark"]), splitOn: rng() < 0.3, splitWay: pick(["line", "fan", "out"]) };
     const sel = rng() < 0.8 && list.length ? pick(list).id : 0, res = frame(R, list, masks, sel);
     if (res.image) shown = res.image;
     if (i % 5) continue;

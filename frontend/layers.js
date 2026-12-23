@@ -183,7 +183,9 @@ const Layers = (() => {
         const [n, from, many, start, size, room] = Engine.upright(dir) ? [tw, x0, w, y0, h, th] : [th, y0, h, x0, w, tw];
         return [dir, at && Array.from({ length: n }, (_, i) => Math.max(0, Math.min(1, (at[Math.min(at.length - 1, ((from + (i + 0.5) / s) / many * at.length) | 0)] * size - start) * s / room)))];
       };
-      return full(small.data, tw, th, s, ready(layers).map(l => (l.fx.smearLine ? { ...l, fx: { ...l.fx, smearLine: Object.fromEntries(Object.entries(l.fx.smearLine).map(cut)) } } : l)), () => null);
+      // e o centro da lente, no mesmo lugar da foto
+      const moved = ({ smearLine: lines, splitX, splitY, ...fx }) => ({ ...fx, smearLine: lines && Object.fromEntries(Object.entries(lines).map(cut)), splitX: (splitX * w / 100 - x0) * s / tw * 100, splitY: (splitY * h / 100 - y0) * s / th * 100 });
+      return full(small.data, tw, th, s, ready(layers).map(l => ({ ...l, fx: moved(l.fx) })), () => null);
     }
     return { open, frame, small, tile, ready };
   }

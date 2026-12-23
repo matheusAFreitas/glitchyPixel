@@ -310,10 +310,29 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   await page.keyboard.press("Control+z"); await settle();
   assert.equal(await where(), "82%"); assert.equal(await canvas(), tape, "Ctrl+Z não devolveu a faixa");
 
+  // erro de bits, eco e separação RGB: cada um muda a imagem, e a ponta do eco vai para onde o mouse a leva
+  await page.click("#btnNew"); await settle();
+  const under = await canvas(), tail = async () => [await page.inputValue("#echoDist-num"), await page.inputValue("#echoAngle-num")].join(), seenBy = {};
+  for (const k of ["bitsOn", "splitOn", "echoOn"]) {
+    await page.click(`label:has(#${k})`); await settle(); seenBy[k] = await canvas();
+    if (k !== "echoOn") await page.click(`label:has(#${k})`);
+  }
+  assert.equal(new Set([under, ...Object.values(seenBy)]).size, 4, "um dos efeitos não mudou a imagem");
+  await page.mouse.move(...spot(0.5, 0.5)); await page.mouse.down(); await page.mouse.move(...spot(0.7, 0.3), { steps: 12 }); await page.mouse.up(); await settle();
+  assert.equal(await tail(), "47 px,34°", "a ponta do eco não foi para onde o mouse a levou"); assert.notEqual(await canvas(), seenBy.echoOn);
+  await page.click("label:has(#bitsOn)"); await page.click("label:has(#splitOn)"); await settle(); await shot("11-efeitos");
+  // em JPEG porque o PNG disto, com mais de 50 MB, derruba a ligação do Playwright com a janela
+  assert.equal((await exportTo("efeitos.jpg")).readUInt16BE(0), 0xffd8, "o .jpg não é JPEG");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Control+z");
+  await settle();
+  assert.equal(await tail(), "0 px,90°"); assert.equal(await canvas(), seenBy.echoOn, "Ctrl+Z não devolveu o eco");
+  await page.click("#btnDelete"); await settle();
+  assert.equal(await canvas(), under);
+
   // corte: vale na tela, no arquivo e depois de reabrir, e não mexe no glitch
   const whole = await canvas(), stack = await layers();
   await page.keyboard.press("c"); await page.click('[data-ratio="1:1"]'); await settle();
-  await shot("11-corte");
+  await shot("12-corte");
   await page.click("#btnCropDone"); await settle();
   await opened("foto.jpg", `${H} × ${H}`);
   const square = await canvas();
@@ -334,7 +353,7 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   assert.deepEqual(await layers(), stack, "as camadas não voltaram");
   assert.equal(await canvas(), square, "a edição não voltou igual");
   await until("as predefinições salvas", () => ["u:Da 0.5.0", "u:Teste e2e"].every(k => document.querySelector(`.tile[data-key="${k}"]`)));
-  await shot("12-de-volta");
+  await shot("13-de-volta");
 
   // a mudança vai para o disco sem esperar a imagem: aqui ela nunca fica pronta, o app cai, e nada se perde
   await page.click("#layers li:first-child .name"); await page.click('[data-tab="color"]');
@@ -357,14 +376,14 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   await settle();
   assert.equal(await page.inputValue("#ev"), "1");
   assert.notEqual(await canvas(), plain, "a exposição do RAW não mudou a imagem");
-  await shot("13-raw");
+  await shot("14-raw");
   await page.keyboard.press("Control+z"); await settle();
   assert.equal(await canvas(), plain, "Ctrl+Z não desfez a revelação");
   assert.deepEqual(pngSize(await exportTo("raw.png")), [6240, 4160]);
   await page.keyboard.press("i");
   assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#infoCamera, #infoLens, #infoList dd")].slice(0, 6).map(n => n.textContent)),
     ["Canon EOS RP", "RF35mm F1.8 MACRO IS STM", "35 mm", "1/400 s", "f/1.8", "800"]);
-  await shot("14-info");
+  await shot("15-info");
 
   // o texto do post vai para a área de transferência do Windows, com os dados da foto
   await page.keyboard.press("l");
@@ -374,7 +393,7 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   const clip = execFileSync("pwsh", ["-NoProfile", "-Command", "[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Get-Clipboard -Raw)))"]);
   assert.equal(Buffer.from(clip.toString(), "base64").toString().replace(/\r/g, "").trim(),
     "ᵗᵉˢᵗⁱⁿᵍ ᵃ ⁿᵉʷ ᵃᵖᵖ\nf / 1.8\n35 mm\nISO 800\n-------------\n#photography #glitchcore #glitch");
-  await shot("15-legenda");
+  await shot("16-legenda");
   await page.keyboard.press("Escape"); await settle();
   const memo = JSON.parse(fs.readFileSync(path.join(data, "settings.json"))).post;
   assert.equal(memo.posts[0][1].phrase, "testing a new app", "a frase não ficou guardada");

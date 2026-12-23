@@ -387,15 +387,17 @@
   $("btnLine").addEventListener("click", () => reshape([curve.channel], () => [[0, 0], [1, 1]], (pts, r) => Span.fill(pts, r, Span.line(r))));
 
   /* ---------- painéis de ajuste ---------- */
-  const SYNC = [];                          // funções que levam o estado para cada controle
+  const SYNC = [], WHEN = [];               // funções que levam o estado para cada controle, e os que só aparecem às vezes
   function place(host, list, get, set) {
-    for (const c of list) { const k = control(c, () => get()[c.k], v => set(c.k, v)); $(host).append(k.node); SYNC.push(k.sync); }
+    for (const c of list) { const k = control(c, () => get()[c.k], v => set(c.k, v)); $(host).append(k.node); SYNC.push(k.sync); if (c.when) WHEN.push([k.node, c.when]); }
   }
   const fx = () => (cur() ? cur().fx : E.BASE);
+  const showRows = () => { for (const [row, when] of WHEN) row.hidden = !when(fx()); };
+  const SPARE = { sortSkip: E.HUES, bitsSkip: "rgb" };      // onde se escolhe que cores ficam de fora, e a lista de cada um
   function setFx(k, v) {
     const f = cur().fx, was = { ...f };
     if (v === "edge" && f.smearFrom !== v) f.smearLoose ||= Controls.LOOSE;
-    f[k] = k === "smearDir" ? E.turn(f, v) : k === "sortSkip" ? E.spare(f[k], v) : v; f.smearLine = Layers.sought(was, f); editedFx();
+    f[k] = k === "smearDir" ? E.turn(f, v) : k in SPARE ? E.spare(f[k], v, SPARE[k]) : v; f.smearLine = Layers.sought(was, f); editedFx();
   }
   /* Cada curva tem o seu traçado: a linha "Traçado" mostra e muda o do canal escolhido,
      e o desenho no botão de cada canal é o dele. */
@@ -425,7 +427,7 @@
     const head = control({ k: e.toggle, t: "toggle", label: e.title }, () => fx()[e.toggle], v => { setFx(e.toggle, v); syncControls(); });
     inside.id = e.toggle + "-controls"; box.append(head.node, inside); $("effects").append(box);
     place(inside.id, e.controls, fx, setFx);
-    if (e.seed) inside.append(seedRow(e.seed));
+    if (e.seed) { const row = seedRow(e.seed); inside.append(row); if (e.rolls) WHEN.push([row, e.rolls]); }
     SYNC.push(() => { head.sync(); box.classList.toggle("on", fx()[e.toggle]); });
   }
   // o sorteio de um efeito: o mesmo número faz sempre o mesmo desenho
@@ -439,7 +441,7 @@
     row.append(lab, inp, roll); SYNC.push(sync);
     return row;
   }
-  const rolls = () => Controls.EFFECTS.some(e => e.seed && fx()[e.toggle]) || fx().noise > 0;
+  const rolls = () => Controls.EFFECTS.some(e => e.seed && fx()[e.toggle] && (!e.rolls || e.rolls(fx()))) || fx().noise > 0;
   $("btnSeeds").addEventListener("click", () => {
     const f = cur().fx;
     // os desligados guardam o número que tinham
@@ -447,12 +449,12 @@
     f.seed = random(); syncControls(); editedFx();
   });
 
-  /* ---------- cores que o pixel sorting afeta ----------
+  /* ---------- cores que o pixel sorting e o erro de bits afetam ----------
      Uma cor apagada fica inteira. Dois cliques deixam só ela acesa, e outros dois
      acendem todas de novo. */
-  $("sortSkip").addEventListener("dblclick", e => {
-    const hue = e.target.closest("button")?.dataset.v, rest = E.HUES.replace(hue, "");
-    if (hue) { cur().fx.sortSkip = fx().sortSkip === rest ? "" : rest; syncControls(); editedFx(); }
+  for (const [k, list] of Object.entries(SPARE)) $(k).addEventListener("dblclick", e => {
+    const c = e.target.closest("button")?.dataset.v, rest = list.replace(c, "");
+    if (c) { cur().fx[k] = fx()[k] === rest ? "" : rest; syncControls(); editedFx(); }
   });
   // a cor da foto debaixo do mouse, como as curvas a deixam: a mais comum em 7 × 7 pontos
   function hueAt(x, y) {
@@ -552,11 +554,15 @@
   }
 
   /* ---------- o que dá para agarrar na foto ----------
-     Na aba Efeitos, a faixa da fita VHS e as linhas em que os riscos do arrasto começam
-     são arrastadas na própria foto (grips.js). Com o mouse na foto, cada uma mostra as
-     pontas; com ele em cima de uma, ela aparece inteira. */
+     Na aba Efeitos, a faixa da fita VHS, as linhas em que os riscos do arrasto começam, a
+     ponta do eco e o centro da lente são arrastados na própria foto (grips.js). Com o mouse
+     na foto, as linhas mostram só as pontas; com ele em cima de uma, ela aparece inteira. */
   let grip = null;                          // a peça que está debaixo do mouse ou na mão
-  const gripsNow = () => (tab === "fx" && cur()?.on && shown && !draft && !drawing && compare !== "photo" ? Grips.all(fx(), lineOf) : []);
+  function gripsNow() {
+    if (!(tab === "fx" && cur()?.on && shown && !draft && !drawing && compare !== "photo")) return [];
+    const { width: w, height: h } = shown, a = part();
+    return Grips.all(fx(), lineOf, w, h, [a.x / w, a.y / h, (a.x + a.w) / w, (a.y + a.h) / h]);
+  }
   const isGrip = p => !!grip && p.k === grip.k && p.dir === grip.dir;
   const gripTool = {
     from: null, moving: false,
@@ -564,7 +570,7 @@
       if (this.from) return;
       const was = grip;
       grip = onPhoto() ? Grips.near(gripsNow(), x, y, shown.width, shown.height, 7 / stage.scale) : null;
-      box.dataset.grip = !grip ? "" : grip.k === "band" ? "move" : grip.dir && !E.upright(grip.dir) ? "ew" : "ns";
+      box.dataset.grip = !grip ? "" : grip.k === "band" || grip.spot ? "move" : grip.dir && !E.upright(grip.dir) ? "ew" : "ns";
       if (was !== grip) { stage.cursor(); drawMarks(); }
     },
     down(x, y) { this.hover(x, y); this.from = grip && [x, y]; this.moving = false; },      // um Ctrl+Z pode ter mexido na peça com o mouse parado
@@ -584,6 +590,7 @@
     stage.spots(c.x, c.y).forEach((p, k) => {
       const x0 = p.x - c.x * s, y0 = p.y - c.y * s, x1 = Math.max(p.left, p.x), x2 = Math.min(p.right, ends[k].x), y1 = p.y, y2 = ends[k].y;
       for (const one of gripsNow().filter(q => q.k !== "top" && q.k !== "bottom")) {
+        if (one.spot) { spotMark(one, isGrip(one), x0, y0, w * s, h * s); continue; }
         const whole = isGrip(one) || (one.of && !!grip && !!grip.of), lying = !one.dir || E.upright(one.dir);
         g.save(); g.beginPath();
         if (whole) g.rect(x1, y1, x2 - x1, y2 - y1); else if (lying) { g.rect(x1, y1, TIP, y2 - y1); g.rect(x2 - TIP, y1, TIP, y2 - y1); } else { g.rect(x1, y1, x2 - x1, TIP); g.rect(x1, y2 - TIP, x2 - x1, TIP); }
@@ -593,6 +600,13 @@
         outline("#ffe14d", whole ? 2 : 1.5); g.restore();
       }
     });
+  }
+  // um anel no ponto que se agarra; no eco, com o caminho das cópias até ele
+  function spotMark({ spot, path }, whole, x0, y0, w, h) {
+    const at = ([x, y]) => [x0 + x * w, y0 + y * h], [x, y] = at(spot);
+    if (path) { g.beginPath(); for (const p of [[0.5, 0.5], ...path]) g.lineTo(...at(p)); outline("#ffe14d", whole ? 1.5 : 1); }
+    g.beginPath(); g.arc(x, y, whole ? 9 : 7, 0, 7); g.fillStyle = "#0008"; g.fill(); outline("#ffe14d", whole ? 2.5 : 1.5);
+    g.beginPath(); g.arc(x, y, 1, 0, 7); outline("#ffe14d", 1);
   }
   // uma linha de posições sobre a foto inteira, que começa em (x0, y0) e tem w × h na tela
   function trace(at, dir, x0, y0, w, h) {
@@ -604,7 +618,7 @@
     const l = cur();
     luts = l ? E.lutsFor(l.fx) : NO_LUTS;
     for (const f of SYNC) f();
-    syncEdge(); $("btnSeeds").disabled = !rolls();
+    showRows(); syncEdge(); $("btnSeeds").disabled = !rolls();
     const n = Controls.EFFECTS.filter(e => fx()[e.toggle]).length;
     $("fxCount").textContent = n || ""; $("maskDot").textContent = masks[sel] ? "●" : "";
     $("btnDuplicate").disabled = $("btnDelete").disabled = !l;
@@ -627,7 +641,7 @@
     const strip = document.querySelector(`#layers [data-id="${l.id}"] .strip`);
     if (strip) palette(strip, l.fx);
     const n = Controls.EFFECTS.filter(e => l.fx[e.toggle]).length; $("fxCount").textContent = n || ""; $("btnSeeds").disabled = !rolls();
-    curve.draw(); changed();
+    showRows(); curve.draw(); changed();
   }
   function setTab(t) {
     if (!cur() && t !== "photo" && t !== "info") return;
