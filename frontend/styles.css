@@ -261,7 +261,8 @@ button.wide { width: 100%; }
 .seed input { width: 74px; height: 100%; border: 0; border-radius: 0; background: transparent; text-align: right; font-variant-numeric: tabular-nums; }
 .seed input:hover { background: #37373a; }
 .seed button { height: 100%; border-radius: 0 4px 4px 0; background: #39393c; }
-#edgeTools { margin-bottom: 3px; }
+#edgeTools { flex-wrap: wrap; margin-bottom: 3px; }
+#edgeTools button { flex: 1 1 40%; }
 #edgeTools [aria-pressed=true] { background: #ffe14d; color: #221c00; }
 #ratios { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; }
 #ratios button { grid-column: span 3; flex-direction: column; gap: 7px; height: 58px; padding: 0; color: var(--dim); }

@@ -43,19 +43,19 @@ const Controls = (() => {
       { k: "lineBand", label: "Altura das faixas", min: 1, max: 80, unit: px },
       { k: "chan", label: "Desalinhar R e B", min: 0, max: 40, unit: px }] },
     { toggle: "smearOn", title: "Arrasto de pixels", seed: "smearSeed", controls: [
-      { k: "smearDir", t: "choice", label: "Direção", options: DIRS },
+      { k: "smearDir", t: "choice", label: "Direções", options: DIRS, title: "Dá para ligar mais de uma: para cima e para baixo, o meio da foto fica inteiro. No contorno, cada direção tem o seu." },
       { k: "smearDensity", label: "Quantidade de riscos", min: 0, max: 100, unit: pct },
       { k: "smearFrom", t: "choice", label: "Começa em", options: [["flat", "Linha reta"], ["edge", "Contorno"]],
         title: "Linha reta: todos os riscos começam na mesma linha. Contorno: cada risco nasce na borda do que está na foto, como o alto de um prédio, e não passa por cima dele." },
-      { k: "smearStart", label: "Onde começa", min: 0, max: 100, unit: pct },
+      { k: "smearStart", label: "Onde começa", min: 0, max: 100, unit: pct, title: "Também dá para agarrar a linha na foto e arrastar" },
       { k: "smearLoose", label: "Imprecisão", min: 0, max: 100, unit: pct, base: LOOSE, title: "Quanto os riscos erram o contorno. Em 0%, todos nascem exatamente na borda." },
       { k: "smearJitter", label: "Início irregular", min: 0, max: 100, unit: pct },
       { k: "smearLen", label: "Comprimento", min: 5, max: 100, unit: pct },
       { k: "smearBand", label: "Largura do risco", min: 1, max: 40, unit: px }] },
     { toggle: "vhsOn", title: "Fita VHS", seed: "vhsSeed", controls: [
       { k: "vhsBleed", label: "Cor escorrendo", min: 0, max: 60, unit: px },
-      { k: "vhsTrackPos", label: "Posição da faixa", min: 0, max: 100, unit: pct },
-      { k: "vhsTrackH", label: "Altura da faixa", min: 0, max: 30, unit: pct },
+      { k: "vhsTrackPos", label: "Posição da faixa", min: 0, max: 100, unit: pct, title: "Também dá para agarrar a faixa na foto e arrastar" },
+      { k: "vhsTrackH", label: "Altura da faixa", min: 0, max: 30, unit: pct, title: "Também dá para puxar a beirada da faixa na foto" },
       { k: "vhsTrackShift", label: "Tremor da faixa", min: 0, max: 200, unit: px },
       { k: "vhsDrop", label: "Falhas na fita", min: 0, max: 200 }] },
     { toggle: "interOn", title: "Entrelaçado", controls: [
@@ -102,10 +102,11 @@ const Controls = (() => {
     ["\\", "Ver o original, e voltar"], ["Y", "Original e editado lado a lado"], ["C", "Cortar"], ["Roda do mouse", "Aproximar"], ["Ctrl 0", "Ajustar à tela"], ["Espaço", "Segurar e arrastar: mover a foto"],
     ["Ctrl Z", "Desfazer"], ["Ctrl Y", "Refazer"], ["Ctrl J", "Duplicar a camada"], ["Ctrl Shift N", "Nova camada"], ["Delete", "Apagar a camada"], ["R", "Predefinição aleatória"],
     ["M", "Máscara"], ["I", "Info da foto"], ["X", "Trocar entre proteger e pôr glitch"], ["Shift", "Segurar: o pincel faz o contrário"], ["[ ]", "Tamanho do pincel"],
-    ["Ctrl O", "Abrir um arquivo"], ["Ctrl E", "Exportar"], ["L", "Legenda do Instagram"], ["Dois cliques", "Num controle: voltar ao padrão"]
+    ["Ctrl O", "Abrir um arquivo"], ["Ctrl E", "Exportar"], ["L", "Legenda do Instagram"], ["Dois cliques", "Num controle: voltar ao padrão"],
+    ["Arrastar na foto", "Em Efeitos: mover a faixa da VHS ou onde os riscos começam"]
   ];
 
-  return { LOOSE, CURVE, COLOR, EFFECTS, DEVELOP, LAYER, BRUSH, MASK, KEYS };
+  return { DIRS, LOOSE, CURVE, COLOR, EFFECTS, DEVELOP, LAYER, BRUSH, MASK, KEYS };
 })();
 
 if (typeof module !== "undefined") module.exports = Controls;

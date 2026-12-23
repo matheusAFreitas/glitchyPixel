@@ -62,14 +62,30 @@ const Layers = (() => {
   const isPlain = (l, mask) => l.mode === "normal" && l.opacity === 100 && !mask;
 
   /* ---------- contorno para o arrasto ----------
-     Quem começa no contorno usa o que foi desenhado à mão nesta direção; sem
-     desenho, o que o app acha na foto. find(direção) devolve esse último, ou null. */
-  const axisOf = dir => (dir === "up" || dir === "down" ? "y" : "x");
+     smearLine diz de onde vem o contorno de cada direção: a lista de posições, quando a
+     pessoa desenhou, ou "auto", para o app achar na foto. Uma direção que falta é de uma
+     edição até a 1.5.1, que procurava sem descontar o ruído. lined() troca tudo pelas
+     listas; find(direção, old) devolve o que o app acha, ou null. */
   function lined(fx, find) {
-    const axis = axisOf(fx.smearDir);
-    if (!fx.smearOn || fx.smearFrom !== "edge" || (fx.smearLine && fx.smearLine.axis === axis)) return fx;
-    const at = find(fx.smearDir);
-    return { ...fx, smearLine: at && { axis, at } };
+    if (!fx.smearOn || fx.smearFrom !== "edge") return { ...fx, smearLine: null };
+    const own = fx.smearLine || {};
+    return { ...fx, smearLine: Object.fromEntries(Engine.dirsOf(fx).map(([dir]) => [dir, Array.isArray(own[dir]) ? own[dir] : find(dir, !own[dir])])) };
+  }
+  // o smearLine de `fx` depois que a pessoa mudou `was`: o app procura o contorno das direções que não começavam nele
+  function sought(was, fx) {
+    const edged = f => (f.smearFrom === "edge" ? Engine.dirsOf(f).map(([dir]) => dir) : []), old = edged(was);
+    const lines = { ...Object.fromEntries(edged(fx).filter(dir => !old.includes(dir)).map(dir => [dir, "auto"])), ...fx.smearLine };
+    return Object.keys(lines).length ? lines : null;
+  }
+  // o que dele serve em outra foto: o desenho fica para trás, e o app procura no lugar
+  const unhanded = lines => lines && Object.fromEntries(Object.keys(lines).map(dir => [dir, "auto"]));
+  /* Até a 1.5.1, o desenhado era um só, { axis: "y" ou "x", at }, e valia para as duas
+     direções daquele eixo. Agora ele é o da direção em que os riscos dele estão indo. */
+  function renewed(fx) {
+    const old = fx.smearLine;
+    if (!old || !old.at) return fx;
+    const both = old.axis === "y" ? ["up", "down"] : ["left", "right"], now = both.filter(dir => dir === fx.smearDir);
+    return { ...fx, smearLine: Object.fromEntries((now.length ? now : both).map(dir => [dir, old.at])) };
   }
 
   /* ---------- pré-visualização ----------
@@ -81,7 +97,7 @@ const Layers = (() => {
     let raw = null, photo = null, w = 0, h = 0, photoV = 0, devKey = "", stamp = 0, spare = null;
     let last = null;            // a imagem do último quadro
     let sent = {};              // números do que a tela já recebeu
-    let found = {};             // direção -> contorno que o app achou nesta foto
+    let found = {};             // direção, e se é do jeito antigo -> contorno que o app achou nesta foto
     const kept = new Map();     // id da camada -> { out, outV, outKey, color, hist, acc, accV, accKey, thumbV }
 
     // p: { w, h, data } de uma foto comum, ou a versão reduzida do RAW, que é revelada em frame()
@@ -90,20 +106,21 @@ const Layers = (() => {
       spare = new Uint8ClampedArray(w * h * 4); last = photo; photoV = ++stamp; devKey = ""; sent = {}; found = {}; kept.clear();
     }
     // num RAW, a busca usa a revelação neutra: mexer na exposição não pode mudar o contorno
-    function find(dir) {
-      if (!(dir in found)) {
+    function find(dir, old) {
+      const key = dir + (old ? " old" : "");
+      if (!(key in found)) {
         const plain = raw ? new Uint8ClampedArray(w * h * 4) : photo;
         if (raw) Develop.preview(raw, Develop.NEUTRAL, plain);
-        found[dir] = Contour.find(plain, w, h, dir);
+        found[key] = Contour.find(plain, w, h, dir, old);
       }
-      return found[dir];
+      return found[key];
     }
     // as camadas com o contorno já escrito nelas, para a exportação sair igual à tela
     const ready = layers => layers.map(l => ({ ...l, fx: lined(l.fx, find) }));
 
     /* Devolve só o que mudou desde o quadro anterior: `image` (o resultado),
        `photo` (a foto revelada), `input` (o que a camada `sel` recebe), `hist`
-       (o histograma dela), `line` (o contorno que ela usa) e `thumbs`.
+       (o histograma dela), `line` (os contornos que ela usa) e `thumbs`.
        masks: { id: { v, data } }. */
     function frame({ dev, layers, masks, sel, thumb }) {
       const res = { w, h, hist: null, line: null, thumbs: [] };
@@ -123,7 +140,7 @@ const Layers = (() => {
           c.outKey = outKey; c.outV = ++stamp; c.hist = new Uint32Array(3 * 256);
           c.color = tint ? c.color || new Uint8ClampedArray(w * h * 4) : null;
           const fx = lined(l.fx, find), out = Engine.run(src, w, h, 1, fx, Engine.lutsFor(fx).u, { hist: c.hist, bufA: c.out, bufB: spare, color: c.color });
-          c.line = fx.smearFrom === "edge" ? fx.smearLine : null;
+          c.line = fx.smearLine;
           if (out === spare) { spare = c.out; c.out = out; }
         }
         if (l.id === sel) { res.hist = c.hist; res.line = c.line; }
@@ -157,12 +174,12 @@ const Layers = (() => {
     // uma lista de camadas aplicada numa miniatura da foto, para as predefinições
     function tile({ layers, tw, th }) {
       const small = crop(photo, w, h, tw, th), { x0, y0, s } = small;
-      // o mesmo contorno, no pedaço da foto que a miniatura mostra
-      const cut = ({ axis, at }) => {
-        const [n, from, many, start, size, room] = axis === "y" ? [tw, x0, w, y0, h, th] : [th, y0, h, x0, w, tw];
-        return { axis, at: Array.from({ length: n }, (_, i) => Math.max(0, Math.min(1, (at[Math.min(at.length - 1, ((from + (i + 0.5) / s) / many * at.length) | 0)] * size - start) * s / room))) };
+      // os mesmos contornos, no pedaço da foto que a miniatura mostra
+      const cut = ([dir, at]) => {
+        const [n, from, many, start, size, room] = Engine.upright(dir) ? [tw, x0, w, y0, h, th] : [th, y0, h, x0, w, tw];
+        return [dir, at && Array.from({ length: n }, (_, i) => Math.max(0, Math.min(1, (at[Math.min(at.length - 1, ((from + (i + 0.5) / s) / many * at.length) | 0)] * size - start) * s / room)))];
       };
-      return full(small.data, tw, th, s, ready(layers).map(l => (l.fx.smearLine ? { ...l, fx: { ...l.fx, smearLine: cut(l.fx.smearLine) } } : l)), () => null);
+      return full(small.data, tw, th, s, ready(layers).map(l => (l.fx.smearLine ? { ...l, fx: { ...l.fx, smearLine: Object.fromEntries(Object.entries(l.fx.smearLine).map(cut)) } } : l)), () => null);
     }
     return { open, frame, small, tile, ready };
   }
@@ -246,7 +263,7 @@ const Layers = (() => {
     };
   }
 
-  return { NEW, MODES, blend, lined, renderer, full, crop, server };
+  return { NEW, MODES, blend, lined, renewed, sought, unhanded, renderer, full, crop, server };
 })();
 
 if (typeof module !== "undefined") module.exports = Layers;

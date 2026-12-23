@@ -57,14 +57,15 @@ function makeStage({ box, main, twin, tool, hover, changed }) {
     if (t) t.down(...at(e, pane), e);
     cursor();
   });
+  const release = () => { const was = held; held = null; if (was && was.t && was.t.up) was.t.up(); cursor(); };
   box.addEventListener("pointermove", e => {
+    if (held && !e.buttons) release();      // o botão foi solto quando a janela não estava ouvindo
     hover(...at(e, held ? held.pane : undefined), e);
     if (!held) return;
     if (held.t) { for (const p of e.getCoalescedEvents?.() || [e]) held.t.move(...at(p, held.pane), p); return; }
     cx -= (e.clientX - held.pan[0]) / (main.canvas.width * fit * k); cy -= (e.clientY - held.pan[1]) / (main.canvas.height * fit * k);
     held.pan = [e.clientX, e.clientY]; place();
   });
-  const release = () => { const was = held; held = null; if (was && was.t && was.t.up) was.t.up(); cursor(); };
   for (const ev of ["pointerup", "pointercancel"]) box.addEventListener(ev, release);
   box.addEventListener("pointerleave", () => hover(null));
   new ResizeObserver(place).observe(box);

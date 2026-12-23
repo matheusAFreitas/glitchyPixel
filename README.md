@@ -79,9 +79,11 @@ Dentro de uma camada, eles são aplicados nesta ordem:
 3. **Datamosh**: blocos arrastados por um campo de vetores, como vídeo com quadros perdidos.
 4. **Blocos corrompidos**: blocos copiados de outro lugar, esticados ou com canais trocados, como um JPEG quebrado.
 5. **Fora de sincronia**: faixas de linhas deslocadas e canais R e B desalinhados.
-6. **Arrasto de pixels**: cada coluna repete um pixel até o fim do quadro. Com **Começa em: Contorno**, os riscos nascem na borda do que está na foto, como o alto de um prédio, e não passam por cima dele. O app acha essa borda sozinho; onde ele errar, use **Desenhar na foto**. A **Imprecisão** diz quanto cada risco erra a borda, para eles não saírem todos exatamente da mesma linha.
+6. **Arrasto de pixels**: cada coluna repete um pixel até o fim do quadro. Em **Direções**, cada seta liga e desliga sozinha: com ↓ e ↑ ligadas, os riscos saem por baixo e por cima, e o meio da foto fica inteiro. Com **Começa em: Contorno**, eles nascem na borda do que está na foto, como o alto de um prédio, e não passam por cima dele. O app acha essa borda sozinho, uma para cada direção; onde ele errar, use **Desenhar na foto**. A **Imprecisão** diz quanto cada risco erra a borda, para eles não saírem todos exatamente da mesma linha.
 7. **Fita VHS**: cor escorrendo, faixa de tracking e falhas na fita.
 8. **Entrelaçado**: um campo de linhas deslocado e escurecido.
+
+Com a aba **Efeitos** aberta, o que tem um lugar na foto pode ser arrastado nela mesma: a faixa da fita VHS, que anda pelo meio e muda de altura pelas beiradas, e a linha ou o contorno em que os riscos do arrasto começam. Passe o mouse por cima para ver o que dá para pegar.
 
 Cada efeito que tem algo de aleatório tem o seu **Sorteio**. O mesmo número faz sempre o mesmo desenho, e trocar um não mexe nos outros. **Sortear todos os efeitos** troca os números dos que estão ligados, e também o do ruído.
 

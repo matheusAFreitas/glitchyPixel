@@ -237,30 +237,47 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   assert.equal(await canvas(), both, "Ctrl+Z não desfez o traçado");
   await page.click("#layers li:first-child .name"); await page.click("[data-tab=fx]");
 
-  // arrasto para cima a partir de um contorno desenhado na foto: nada muda abaixo dele, fora a imprecisão
+  // arrasto para cima e para baixo, cada um a partir do contorno desenhado com o lápis dele: o meio fica inteiro
   await page.click("#btnNew"); await page.click("label:has(#smearOn)");
-  await page.click("#smearDir [data-v=up]"); await page.click("#smearFrom [data-v=edge]"); await page.click("#btnDraw"); await settle();
+  await page.click("#smearFrom [data-v=edge]"); await page.click("#smearDir [data-v=up]"); await settle();
   assert.equal(await page.inputValue("#smearLoose"), "35");
-  const area = await page.locator("#view").boundingBox(), line = area.y + area.height * 0.6;
-  // o traço começa e acaba fora da foto, para não sobrar na beirada um pedaço do contorno que o app achou
-  await page.mouse.move(area.x - 4, line); await page.mouse.down();
-  await page.mouse.move(area.x + area.width + 4, line, { steps: 25 }); await page.mouse.up();
-  await page.click("#btnDraw"); await settle();
-  // a primeira e a última linha da imagem que mudaram, de 0 (alto) a 1 (embaixo)
-  const [first, end] = await page.evaluate(async was => {
+  const area = await page.locator("#view").boundingBox(), spot = (x, y) => [area.x + area.width * x, area.y + area.height * y];
+  async function draw(dir, y) {
+    // o traço começa e acaba fora da foto, para não sobrar na beirada um pedaço do contorno que o app achou
+    await page.click(`[data-draw=${dir}]`); await page.mouse.move(...spot(-0.01, y)); await page.mouse.down();
+    await page.mouse.move(...spot(1.01, y), { steps: 25 }); await page.mouse.up(); await page.click(`[data-draw=${dir}]`); await settle();
+  }
+  await draw("up", 0.35); await draw("down", 0.7);
+  // em que alturas a imagem mudou, de 0 (alto) a 1 (embaixo): a primeira, as duas beiradas do maior pedaço que ficou igual e a última
+  const moved = () => page.evaluate(async was => {
     const old = new Image(), v = document.getElementById("view"), c = document.createElement("canvas"); old.src = was; await old.decode();
     c.width = v.width; c.height = v.height;
-    const x = c.getContext("2d", { willReadFrequently: true }), rows = [];
+    const x = c.getContext("2d", { willReadFrequently: true }), rows = new Set();
     x.drawImage(old, 0, 0); const a = x.getImageData(0, 0, c.width, c.height).data; x.drawImage(v, 0, 0); const b = x.getImageData(0, 0, c.width, c.height).data;
-    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) rows.push(Math.floor(i / 4 / c.width) / c.height);
-    return [rows[0], rows[rows.length - 1]];
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) rows.add(Math.floor(i / 4 / c.width));
+    const at = [...rows], k = at.reduce((best, r, i) => (i && r - at[i - 1] > at[best] - at[best - 1] ? i : best), 1);
+    return [at[0], at[k - 1], at[k], at[at.length - 1]].map(r => r / c.height);
   }, both);
-  assert.ok(first < 0.4 && end > 0.5 && end < 0.63, `o arrasto devia ficar acima do contorno, em 0.6: mudou de ${first} a ${end}`);
+  const [top, high, low, end] = await moved();
+  assert.ok(top < 0.02 && high > 0.3 && high < 0.4 && low > 0.65 && low < 0.75 && end > 0.98, `o meio devia ficar inteiro, de 0.35 a 0.7: mudou de ${top} a ${high} e de ${low} a ${end}`);
+  await page.click("#smearDir [data-v=down]"); await settle();
+  const alone = await moved();
+  assert.ok(alone[0] === top && alone[3] === high, `desligar os riscos de baixo mexeu nos de cima: ${alone}`);
+  await page.keyboard.press("Control+z"); await settle();
+
+  // a faixa da fita VHS agarrada na própria foto
+  await page.click("label:has(#vhsOn)"); await settle();
+  const tape = await canvas(), where = () => page.inputValue("#vhsTrackPos-num");
+  assert.equal(await where(), "82%");
+  await page.mouse.move(...spot(0.5, 0.86)); await page.mouse.down(); await page.mouse.move(...spot(0.55, 0.5), { steps: 12 }); await shot("9-agarrar"); await page.mouse.up(); await settle();
+  assert.equal(await where(), "46%"); assert.notEqual(await canvas(), tape);
+  await page.keyboard.press("Control+z"); await settle();
+  assert.equal(await where(), "82%"); assert.equal(await canvas(), tape, "Ctrl+Z não devolveu a faixa");
 
   // corte: vale na tela, no arquivo e depois de reabrir, e não mexe no glitch
   const whole = await canvas(), stack = await layers();
   await page.keyboard.press("c"); await page.click('[data-ratio="1:1"]'); await settle();
-  await shot("9-corte");
+  await shot("10-corte");
   await page.click("#btnCropDone"); await settle();
   await opened("foto.jpg", `${H} × ${H}`);
   const square = await canvas();
@@ -281,7 +298,7 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   assert.deepEqual(await layers(), stack, "as camadas não voltaram");
   assert.equal(await canvas(), square, "a edição não voltou igual");
   await until("as predefinições salvas", () => ["u:Da 0.5.0", "u:Teste e2e"].every(k => document.querySelector(`.tile[data-key="${k}"]`)));
-  await shot("10-de-volta");
+  await shot("11-de-volta");
 
   // a mudança vai para o disco sem esperar a imagem: aqui ela nunca fica pronta, o app cai, e nada se perde
   await page.click("#layers li:first-child .name"); await page.click('[data-tab="color"]');
@@ -304,14 +321,14 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   await settle();
   assert.equal(await page.inputValue("#ev"), "1");
   assert.notEqual(await canvas(), plain, "a exposição do RAW não mudou a imagem");
-  await shot("11-raw");
+  await shot("12-raw");
   await page.keyboard.press("Control+z"); await settle();
   assert.equal(await canvas(), plain, "Ctrl+Z não desfez a revelação");
   assert.deepEqual(pngSize(await exportTo("raw.png")), [6240, 4160]);
   await page.keyboard.press("i");
   assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#infoCamera, #infoLens, #infoList dd")].slice(0, 6).map(n => n.textContent)),
     ["Canon EOS RP", "RF35mm F1.8 MACRO IS STM", "35 mm", "1/400 s", "f/1.8", "800"]);
-  await shot("12-info");
+  await shot("13-info");
 
   // o texto do post vai para a área de transferência do Windows, com os dados da foto
   await page.keyboard.press("l");
@@ -321,7 +338,7 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   const clip = execFileSync("pwsh", ["-NoProfile", "-Command", "[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Get-Clipboard -Raw)))"]);
   assert.equal(Buffer.from(clip.toString(), "base64").toString().replace(/\r/g, "").trim(),
     "ᵗᵉˢᵗⁱⁿᵍ ᵃ ⁿᵉʷ ᵃᵖᵖ\nf / 1.8\n35 mm\nISO 800\n-------------\n#photography #glitchcore #glitch");
-  await shot("13-legenda");
+  await shot("14-legenda");
   await page.keyboard.press("Escape"); await settle();
   const memo = JSON.parse(fs.readFileSync(path.join(data, "settings.json"))).post;
   assert.equal(memo.posts[0][1].phrase, "testing a new app", "a frase não ficou guardada");

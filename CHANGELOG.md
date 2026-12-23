@@ -1,5 +1,15 @@
 # Versões
 
+## 1.6.0
+
+- No arrasto de pixels, os riscos podem ir para mais de um lado ao mesmo tempo. Em "Direções", cada seta liga e desliga sozinha: com ↓ e ↑ ligadas, eles saem por baixo e por cima de uma passarela, e ela fica inteira no meio.
+- Cada direção tem o seu contorno e o seu botão "Desenhar", com a seta dela.
+- Na aba Efeitos, dá para agarrar na própria foto a faixa da fita VHS: pelo meio ela anda, e pelas beiradas muda de altura. A linha e o contorno em que os riscos do arrasto começam também podem ser puxados. Passe o mouse na foto para ver o que dá para pegar.
+- O app acha melhor o contorno em fotos com ruído, como as noturnas, e não entra mais pela lateral de prédios lisos.
+- As edições que você já tinha abrem iguais. Para usar nelas a busca nova do contorno, clique em "Achar de novo".
+- Da 1.5, se você pulou: cada curva tem o seu "Traçado" (Reto, Suave ou Degrau), e o trecho marcado na barra fica no mesmo lugar quando você troca de canal.
+- Da 1.4.0, se você pulou: o botão "Legenda" (tecla L) escreve o texto do post para o Instagram, com a sua frase, os dados da foto e as hashtags.
+
 ## 1.5.1
 
 - O trecho marcado na barra agora fica no mesmo lugar quando você troca entre vermelho, verde e azul, ou muda o que a curva lê. Antes ele ia atrás das mesmas cores da foto, e por isso escorregava.

@@ -37,7 +37,7 @@
     return { ...l, name: l.auto ? now(l.name) : l.name, preset: l.preset.startsWith("b:") ? "b:" + now(l.preset.slice(2)) : l.preset };
   };
   // uma camada sem o que só serve nesta foto: o contorno desenhado à mão
-  const portable = ({ id, preset, ...l }) => ({ ...clone(l), fx: { ...clone(l.fx), smearLine: null } });
+  const portable = ({ id, preset, ...l }) => ({ ...clone(l), fx: { ...clone(l.fx), smearLine: Layers.unhanded(l.fx.smearLine) } });
 
   /* ---------- as contas, fora da tela ---------- */
   function startWorker() {
@@ -63,7 +63,7 @@
      estado mais novo, e idle() espera a tela alcançar a edição. */
   const view = $("view"), before = $("before"), [vctx, bctx] = [view, before].map(c => c.getContext("2d"));
   let px = null, shown = null;       // ImageData: a foto na pré-visualização e o resultado
-  let input = null, hist = null, line = null;     // o que a camada escolhida recebe, o histograma disso e o contorno que ela usa
+  let input = null, hist = null, line = null;     // o que a camada escolhida recebe, o histograma disso e os contornos que ela usa
   let dirty = false, flying = false, sent = {}, waiters = [];
   const faces = new Map();           // id da camada -> miniatura
 
@@ -264,7 +264,7 @@
         found[id] = { v: ++maskV, data: m.w === w && m.h === h ? data : data.constructor.from({ length: w * h },
           (_, p) => data[(((((p / w) | 0) + 0.5) * m.h / h) | 0) * m.w + (((p % w) + 0.5) * m.w / w | 0)]) };
       }
-      return { layers: doc.layers.map(l => renamed({ ...Layers.NEW, name: "Camada", auto: false, preset: "", ...l, fx: { ...clone(E.BASE), ...l.fx } })),
+      return { layers: doc.layers.map(l => renamed({ ...Layers.NEW, name: "Camada", auto: false, preset: "", ...l, fx: Layers.renewed({ ...clone(E.BASE), ...l.fx }) })),
         masks: found, D: { ...R.NEUTRAL, ...doc.dev }, crop: doc.crop, sel: doc.sel, stale: doc.stale };
     }
     return { read, text, save, finish, waiting, opened(stale) { saved = state(); step = take(); due = !!stale; } };
@@ -274,18 +274,24 @@
   let tab = "color", pulling = false, pointer = null;
   const stage = makeStage({
     box: $("stage"), main: { node: $("paneAfter"), canvas: view }, twin: { node: $("paneBefore"), canvas: before },
-    tool: () => (!photo || !shown ? null : draft ? cropTool : painting() ? brushTool : drawing ? lineTool : pulling && tab === "color" && cur() ? pullTool : null),
+    tool: () => (!photo || !shown ? null : draft ? cropTool : painting() ? brushTool : drawing ? lineTool : pulling && tab === "color" && cur() ? pullTool : grip && gripsNow().length ? gripTool : null),
     hover(x, y, e) {
       pointer = x === null ? null : { x, y, shift: e.shiftKey }; drawMarks();
-      if (draft) cropTool.hover(x, y); else if (tab === "color") curve.draw();
+      if (draft) cropTool.hover(x, y); else if (tab === "color") curve.draw(); else gripTool.hover(x, y);
     },
     changed() { $("btnFit").textContent = stage.zoomed === 1 ? "Ajustar" : stage.zoomed.toFixed(1).replace(".", ",") + "×"; drawMarks(); }
   });
-  // a cor que a camada escolhida recebe no ponto debaixo do mouse
+  // o mouse está em cima da parte da foto que aparece
+  function onPhoto() {
+    if (!pointer || !shown) return false;
+    const { x, y } = pointer, a = part();
+    return x >= a.x && y >= a.y && x < a.x + a.w && y < a.y + a.h;
+  }
+  // a cor que a camada escolhida recebe no ponto debaixo dele
   function pixel() {
-    if (!pointer || !input || !shown) return null;
-    const x = Math.floor(pointer.x), y = Math.floor(pointer.y), o = (y * shown.width + x) * 4, a = part();
-    return x < a.x || y < a.y || x >= a.x + a.w || y >= a.y + a.h ? null : [input[o], input[o + 1], input[o + 2]];
+    if (!input || !onPhoto()) return null;
+    const o = (Math.floor(pointer.y) * shown.width + Math.floor(pointer.x)) * 4;
+    return [input[o], input[o + 1], input[o + 2]];
   }
   $("btnFit").addEventListener("click", stage.reset);
   $("btnZoomIn").addEventListener("click", () => stage.zoom(1.5));
@@ -300,12 +306,13 @@
   $("btnSide").addEventListener("click", () => setCompare(compare === "side" ? "" : "side"));
 
   /* ---------- marcas por cima da foto ----------
-     A moldura do corte, o círculo do pincel ou a linha do contorno, em cada quadro. */
+     A moldura do corte, o círculo do pincel, a linha do contorno ou o que dá para
+     agarrar, em cada quadro. */
   const box = $("stage"), marks = $("marks"), g = marks.getContext("2d");
   let marked = false;
   function drawMarks() {
     const what = !shown || body.classList.contains("loading") ? null : draft ? frameMark
-      : painting() && pointer && !box.classList.contains("hand") ? ringMark : lineSeen() ? lineMark : null;
+      : painting() && pointer && !box.classList.contains("hand") ? ringMark : lineSeen() ? lineMark : gripsNow().length && (gripTool.from || onPhoto()) ? gripMark : null;
     if (!what && !marked) return;
     const d = window.devicePixelRatio || 1, w = Math.round(box.clientWidth * d), h = Math.round(box.clientHeight * d);
     if (marks.width !== w || marks.height !== h) { marks.width = w; marks.height = h; }
@@ -370,9 +377,9 @@
   }
   const fx = () => (cur() ? cur().fx : E.BASE);
   function setFx(k, v) {
-    const f = cur().fx;
+    const f = cur().fx, was = { ...f };
     if (v === "edge" && f.smearFrom !== v) f.smearLoose ||= Controls.LOOSE;
-    f[k] = v; editedFx();
+    f[k] = k === "smearDir" ? E.turn(f, v) : v; f.smearLine = Layers.sought(was, f); editedFx();
   }
   /* Cada curva tem o seu traçado: a linha "Traçado" mostra e muda o do canal escolhido,
      e o desenho no botão de cada canal é o dele. */
@@ -425,61 +432,136 @@
   });
 
   /* ---------- contorno do arrasto ----------
-     Com "Começa em: Contorno", os riscos nascem na borda do que está na foto. O app
-     acha essa borda sozinho (contour.js) e a pessoa conserta o que ele errar,
-     desenhando por cima da foto. */
+     Com "Começa em: Contorno", os riscos nascem na borda do que está na foto, e cada
+     direção ligada tem o seu contorno. O app acha essas bordas sozinho (contour.js) e a
+     pessoa conserta o que ele errar, desenhando por cima da foto. */
   $("smearFrom").closest(".row").after($("edgeTools"));
-  let drawing = false, peek = false, flash = 0;
-  const axis = () => (/up|down/.test(fx().smearDir) ? "y" : "x");
+  let drawing = "", peek = false, flash = 0;      // drawing: de que direção é o contorno que está sendo desenhado
+  const dirs = () => E.dirsOf(fx()).map(([dir]) => dir), toWhere = dir => Controls.DIRS.find(d => d[0] === dir)[1].toLowerCase();
   const edged = () => !!cur() && fx().smearOn && fx().smearFrom === "edge";
-  // o contorno em uso: o desenhado, se for nesta direção, ou o que o app achou
-  const lineNow = () => [fx().smearLine, line].find(l => l && l.axis === axis()) || null;
-  const lineSeen = () => tab === "fx" && (drawing || peek || flash) && edged() && !!lineNow();
-  function setDrawing(on) { drawing = on; $("btnDraw").setAttribute("aria-pressed", String(on)); box.classList.toggle("drawing", on); stage.cursor(); drawMarks(); }
+  const own = dir => (fx().smearLine || {})[dir];
+  const lineOf = dir => (Array.isArray(own(dir)) ? own(dir) : (line && line[dir]) || null);      // o desenhado ou o que o app achou
+  // por onde os riscos dela começam agora, em n pontos: sem contorno, eles partem da reta
+  function startOf(dir, n) {
+    const at = lineOf(dir), k = fx().smearStart / 100;
+    return Array.from({ length: n }, (_, i) => (at ? at[Math.floor((i + 0.5) / n * at.length)] : dir === "up" || dir === "left" ? 1 - k : k));
+  }
+  const lineSeen = () => tab === "fx" && edged() && (!!drawing || ((peek || flash) && dirs().some(lineOf)));
+  const pens = Controls.DIRS.map(([dir, , picture]) => {
+    const b = button("", "", () => setDrawing(drawing === dir ? "" : dir));
+    b.dataset.draw = dir; b.append(icon("pen"), el("span"), icon(picture)); $("btnFind").before(b);
+    return b;
+  });
+  function setDrawing(dir) { drawing = dir; press(pens, b => b.dataset.draw === dir); box.classList.toggle("drawing", !!dir); stage.cursor(); drawMarks(); }
   function syncEdge() {
-    const on = edged();
-    $("edgeTools").hidden = !on; $("btnFind").disabled = !fx().smearLine;
-    // sem contorno nenhum, os riscos partem da reta. No contorno, quem espalha o início é a imprecisão, e o outro controle só escolhe a cor
-    const free = !(on && lineNow()), row = k => $(k).closest(".row"), name = row("smearJitter").querySelector("label"), called = free ? "Início irregular" : "Variação de cor";
-    row("smearStart").hidden = !free; row("smearLoose").hidden = free;
+    const on = edged(), now = dirs(), many = now.length > 1;
+    $("edgeTools").hidden = !on; $("btnFind").disabled = now.every(dir => own(dir) === "auto");
+    for (const b of pens) {
+      const dir = b.dataset.draw;
+      b.hidden = !now.includes(dir); b.children[1].textContent = many ? "Desenhar" : "Desenhar na foto"; b.children[2].toggleAttribute("hidden", !many);
+      b.title = `Desenhe por cima da foto por onde os riscos ${many ? toWhere(dir) + " " : ""}devem começar. A linha gruda na borda mais próxima.`;
+      b.setAttribute("aria-label", many ? "Desenhar o contorno dos riscos " + toWhere(dir) : "Desenhar na foto");
+    }
+    /* A direção em que não há contorno parte da reta. No contorno, quem espalha o início é
+       a imprecisão, e o outro controle só escolhe a cor. Enquanto a imagem de uma direção
+       recém-ligada não chega, o painel conta com o contorno dela. */
+    const lost = now.filter(dir => !lineOf(dir) && line && dir in line).length, flat = !on || lost > 0, found = on && lost < now.length;
+    const row = k => $(k).closest(".row"), name = row("smearJitter").querySelector("label"), called = found ? "Variação de cor" : "Início irregular";
+    row("smearStart").hidden = !flat; row("smearLoose").hidden = !found;
     if (name.textContent !== called) {
       name.textContent = called; $("smearJitter-num").setAttribute("aria-label", called + ", valor");
-      row("smearJitter").title = free ? "" : "De onde cada risco tira a cor: da beira do contorno ou de mais longe";
+      row("smearJitter").title = found ? "De onde cada risco tira a cor: da beira do contorno ou de mais longe" : "";
     }
-    if (drawing && !(on && tab === "fx")) setDrawing(false);
+    if (drawing && !(on && tab === "fx" && now.includes(drawing))) setDrawing("");
   }
-  function setLine(at) { cur().fx.smearLine = at && { axis: axis(), at: Array.from(at, v => +v.toFixed(4)) }; editedFx(); syncEdge(); drawMarks(); }
+  function setLines(lines) { cur().fx.smearLine = lines; editedFx(); syncEdge(); drawMarks(); }
+  const setLine = (dir, at) => setLines({ ...fx().smearLine, [dir]: Array.from(at, v => +v.toFixed(4)) });
   // mostra por um instante o que o app achou
   async function showEdge() {
     await idle();
     if (!edged()) return;
     clearTimeout(flash); flash = setTimeout(() => { flash = 0; drawMarks(); }, 2500); drawMarks();
-    say(lineNow() ? "Contorno achado. Se algum pedaço ficou errado, desenhe por cima da foto." : "Não achei um contorno nesta foto. Desenhe nela por onde os riscos devem começar.");
+    const now = dirs(), lost = now.filter(dir => !lineOf(dir));
+    say(!lost.length ? (now.length > 1 ? "Contornos achados." : "Contorno achado.") + " Se algum pedaço ficou errado, desenhe por cima da foto."
+      : now.length > 1 ? `Não achei um contorno para os riscos ${lost.map(toWhere).join(" nem ")}. Desenhe na foto por onde eles devem começar.`
+      : "Não achei um contorno nesta foto. Desenhe nela por onde os riscos devem começar.");
   }
   $("smearFrom").addEventListener("click", () => { syncControls(); if (edged()) showEdge(); });
-  $("btnDraw").addEventListener("click", () => setDrawing(!drawing));
-  $("btnFind").addEventListener("click", () => { setLine(null); showEdge(); });
+  $("smearDir").addEventListener("click", () => { syncEdge(); if (edged()) showEdge(); });
+  $("btnFind").addEventListener("click", () => { setLines(Object.fromEntries(dirs().map(dir => [dir, "auto"]))); showEdge(); });
   for (const [ev, on] of [["pointerenter", true], ["pointerleave", false]]) $("edgeTools").addEventListener(ev, () => { peek = on; drawMarks(); });
   const lineTool = {
-    stroke: null,
+    stroke: null, dir: "",
     down(x, y) {
-      const { smearDir: dir, smearStart } = fx(), { width: w, height: h } = shown, n = axis() === "y" ? w : h, now = lineNow();
-      const flat = /up|left/.test(dir) ? 1 - smearStart / 100 : smearStart / 100;
-      this.stroke = Contour.stroke(Array.from({ length: n }, (_, i) => (now ? now.at[Math.floor((i + 0.5) / n * now.at.length)] : flat)), w, h, dir);
+      const { width: w, height: h } = shown;
+      this.dir = drawing; this.stroke = Contour.stroke(startOf(drawing, E.upright(drawing) ? w : h), w, h, drawing);
       this.move(x, y);
     },
-    move(x, y) { this.stroke.to(x, y); setLine(this.stroke.line); },
-    up() { setLine(this.stroke.snap(px.data, 10 / stage.scale)); this.stroke = null; }
+    move(x, y) { this.stroke.to(x, y); setLine(this.dir, this.stroke.line); },
+    up() { setLine(this.dir, this.stroke.snap(px.data, 10 / stage.scale)); this.stroke = null; }
   };
   function lineMark() {
-    const { axis: a, at } = lineNow(), { width: w, height: h } = shown, s = stage.scale, c = part(), ends = stage.spots(c.x + c.w, c.y + c.h);
+    const { width: w, height: h } = shown, s = stage.scale, c = part(), ends = stage.spots(c.x + c.w, c.y + c.h);
+    // a que está sendo desenhada vai por último, por cima das outras
+    const lines = dirs().filter(dir => dir === drawing || lineOf(dir)).sort((a, b) => (a === drawing) - (b === drawing)).map(dir => [dir, lineOf(dir) || startOf(dir, 1)]);
     stage.spots(c.x, c.y).forEach((p, k) => {
       const x0 = p.x - c.x * s, y0 = p.y - c.y * s;       // onde a foto inteira começaria
       g.save(); g.beginPath(); g.rect(Math.max(p.left, p.x), p.y, Math.min(p.right, ends[k].x) - Math.max(p.left, p.x), ends[k].y - p.y); g.clip();
-      g.beginPath();
-      for (let i = 0; i < at.length; i++) { const u = (i + 0.5) / at.length; if (a === "y") g.lineTo(x0 + u * w * s, y0 + at[i] * h * s); else g.lineTo(x0 + at[i] * w * s, y0 + u * h * s); }
-      outline("#ffe14d", 2); g.restore();
+      for (const [dir, at] of lines) {
+        g.globalAlpha = drawing && dir !== drawing ? 0.4 : 1; g.beginPath();
+        trace(at, dir, x0, y0, w * s, h * s); outline("#ffe14d", 2);
+      }
+      g.restore();
     });
+  }
+
+  /* ---------- o que dá para agarrar na foto ----------
+     Na aba Efeitos, a faixa da fita VHS e as linhas em que os riscos do arrasto começam
+     são arrastadas na própria foto (grips.js). Com o mouse na foto, cada uma mostra as
+     pontas; com ele em cima de uma, ela aparece inteira. */
+  let grip = null;                          // a peça que está debaixo do mouse ou na mão
+  const gripsNow = () => (tab === "fx" && cur()?.on && shown && !draft && !drawing && compare !== "photo" ? Grips.all(fx(), lineOf) : []);
+  const isGrip = p => !!grip && p.k === grip.k && p.dir === grip.dir;
+  const gripTool = {
+    from: null, moving: false,
+    hover(x, y) {
+      if (this.from) return;
+      const was = grip;
+      grip = onPhoto() ? Grips.near(gripsNow(), x, y, shown.width, shown.height, 7 / stage.scale) : null;
+      box.dataset.grip = !grip ? "" : grip.k === "band" ? "move" : grip.dir && !E.upright(grip.dir) ? "ew" : "ns";
+      if (was !== grip) { stage.cursor(); drawMarks(); }
+    },
+    down(x, y) { this.hover(x, y); this.from = grip && [x, y]; this.moving = false; },      // um Ctrl+Z pode ter mexido na peça com o mouse parado
+    move(x, y) {
+      if (!this.from) return;
+      const dx = x - this.from[0], dy = y - this.from[1], a = part(), h = shown.height;
+      if (!this.moving && Math.hypot(dx, dy) * stage.scale < 3) return;      // um clique que tremeu não muda nada
+      this.moving = true;
+      const { line: at, ...more } = Grips.drag(grip, dx / shown.width, dy / h, [a.y / h, (a.y + a.h) / h]);
+      if (at) return setLine(grip.dir, at);
+      Object.assign(cur().fx, more); syncControls(); editedFx();
+    },
+    up() { this.from = null; drawMarks(); }
+  };
+  function gripMark() {
+    const { width: w, height: h } = shown, s = stage.scale, c = part(), ends = stage.spots(c.x + c.w, c.y + c.h), TIP = 16;
+    stage.spots(c.x, c.y).forEach((p, k) => {
+      const x0 = p.x - c.x * s, y0 = p.y - c.y * s, x1 = Math.max(p.left, p.x), x2 = Math.min(p.right, ends[k].x), y1 = p.y, y2 = ends[k].y;
+      for (const one of gripsNow().filter(q => q.k !== "top" && q.k !== "bottom")) {
+        const whole = isGrip(one) || (one.of && !!grip && !!grip.of), lying = !one.dir || E.upright(one.dir);
+        g.save(); g.beginPath();
+        if (whole) g.rect(x1, y1, x2 - x1, y2 - y1); else if (lying) { g.rect(x1, y1, TIP, y2 - y1); g.rect(x2 - TIP, y1, TIP, y2 - y1); } else { g.rect(x1, y1, x2 - x1, TIP); g.rect(x1, y2 - TIP, x2 - x1, TIP); }
+        g.clip(); g.beginPath();
+        if (one.of) g.rect(x1 + 1, y0 + one.at[0] * h * s, x2 - x1 - 2, (one.at[1] - one.at[0]) * h * s);
+        else trace(one.at, one.dir, x0, y0, w * s, h * s);
+        outline("#ffe14d", whole ? 2 : 1.5); g.restore();
+      }
+    });
+  }
+  // uma linha de posições sobre a foto inteira, que começa em (x0, y0) e tem w × h na tela
+  function trace(at, dir, x0, y0, w, h) {
+    const pts = at.length === 1 ? [[0, at[0]], [1, at[0]]] : Array.from(at, (v, i) => [(i + 0.5) / at.length, v]);
+    for (const [u, v] of pts) if (E.upright(dir)) g.lineTo(x0 + u * w, y0 + v * h); else g.lineTo(x0 + v * w, y0 + u * h);
   }
 
   function syncControls() {
@@ -742,7 +824,8 @@
       let l = cur() || layers[layers.length - 1];
       if (!l) layers.push(l = makeLayer(cleanFx()));
       const was = l.fx;
-      l.fx = { ...clone(E.BASE), ...clone(p.state), smearLine: was.smearLine };      // o contorno desenhado é da foto
+      l.fx = { ...clone(E.BASE), ...clone(p.state) };
+      for (const [dir, at] of Object.entries(was.smearLine || {})) if (Array.isArray(at)) l.fx.smearLine = { ...l.fx.smearLine, [dir]: at };      // o contorno desenhado é da foto
       if (p.key.startsWith("b:")) for (const k of ["seed", ...SEEDS]) l.fx[k] = was[k];      // as de fábrica mantêm os sorteios da camada
       if (l.auto) l.name = p.name;
       l.preset = p.key; l.on = true; sel = l.id;
@@ -1032,7 +1115,7 @@
     work.ask({ do: "open", photo: open }).catch(err => console.error(err));
     if (tab === "mask") tab = "color";
     if (compare === "photo") setCompare("");
-    setErase(false); setPulling(false); setDrawing(false); presetForm(false); curve.free();
+    setErase(false); setPulling(false); setDrawing(""); presetForm(false); curve.free();
     Edits.opened(old && old.stale); History.reset(); showInfo(); say(trouble || hello, { bad: !!trouble });
     touch(); renderPresets(); syncAll();
     await idle();
@@ -1203,6 +1286,8 @@
   const biggerBrush = up => { brush.size = Math.max(4, Math.min(400, up ? Math.ceil(brush.size * 1.15) : Math.floor(brush.size / 1.15))); for (const f of SYNC) f(); drawMarks(); };
   window.addEventListener("keydown", e => {
     if (document.querySelector("dialog[open]")) return;
+    // no meio de um arrasto na foto os atalhos esperam: trocar de foto ou apagar a camada levaria o arrasto junto
+    if (stage.busy && e.key !== "Shift") return e.preventDefault();
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey, t = document.activeElement || body, writing = t.matches("input[type=text], select");
     const busy = body.classList.contains("loading"), inEdit = body.dataset.view === "edit", editing = inEdit && photo && !busy;
     const run = f => { e.preventDefault(); f(); };
@@ -1241,7 +1326,7 @@
     if (k === "i") return run(() => setTab(tab === "info" ? "photo" : "info"));
     if (k === "t") return run(() => $("btnFilm").click());
     if (k === "f") return run(() => { body.classList.toggle("bare"); stage.place(); });
-    if (k === "escape") { if (body.classList.contains("bare")) return run(() => { body.classList.remove("bare"); stage.place(); }); if (tab === "color" && curve.free()) return; if (pulling) setPulling(false); else if (drawing) setDrawing(false); else if (painting()) setTab("color"); else if (compare) setCompare(""); return; }
+    if (k === "escape") { if (body.classList.contains("bare")) return run(() => { body.classList.remove("bare"); stage.place(); }); if (tab === "color" && curve.free()) return; if (pulling) setPulling(false); else if (drawing) setDrawing(""); else if (painting()) setTab("color"); else if (compare) setCompare(""); return; }
     if (k === "shift" && pointer) { pointer.shift = true; drawMarks(); }
     if (painting() && k === "x") return run(() => setErase(!erase));
     if (painting() && (k === "[" || k === "]")) run(() => biggerBrush(k === "]"));

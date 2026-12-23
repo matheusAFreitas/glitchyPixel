@@ -251,18 +251,34 @@ const Engine = (() => {
   }
 
   /* ---------- 6. arrasto: cada coluna repete um pixel até o fim ----------
-     Com `smearFrom: "edge"`, o risco nasce no contorno do que está na foto:
-     smearLine é { axis: "y" ou "x", at: posições de 0 a 1 } (ver contour.js). O
-     sorteio em volta do início (smearJitter) passa a escolher só de onde vem a cor,
-     e smearLoose diz quanto cada risco erra o contorno. Em 0, nada é pintado antes
-     dele; mais que isso, os riscos nascem um pouco antes ou depois, quase sempre
-     perto e mais para fora do que para dentro, desfiados na ponta e com
-     comprimentos diferentes. */
+     smearDir é a direção dos riscos ou, quando são várias, { direção: número }. O número
+     muda o sorteio daquela direção: sem ele, os riscos de cima repetiriam os de baixo. */
+  const upright = dir => dir === "up" || dir === "down";
+  const dirsOf = P => (typeof P.smearDir === "string" ? [[P.smearDir, 0]] : Object.entries(P.smearDir));
+  // liga ou desliga uma direção sem mexer nos riscos das outras. Uma sempre fica ligada
+  function turn(P, dir) {
+    const now = Object.fromEntries(dirsOf(P)), used = Object.values(now);
+    if (!(dir in now)) now[dir] = [0, 1, 2, 3].find(n => !used.includes(n));
+    else if (used.length > 1) delete now[dir];
+    const list = Object.entries(now);
+    return list.length === 1 && list[0][1] === 0 ? list[0][0] : now;
+  }
+
+  /* Com `smearFrom: "edge"`, o risco nasce no contorno do que está na foto: smearLine
+     traz o de cada direção, { direção: posições de 0 a 1 } (ver contour.js). O sorteio
+     em volta do início (smearJitter) passa a escolher só de onde vem a cor, e
+     smearLoose diz quanto cada risco erra o contorno. Em 0, nada é pintado antes dele;
+     mais que isso, os riscos nascem um pouco antes ou depois, quase sempre perto e mais
+     para fora do que para dentro, desfiados na ponta e com comprimentos diferentes. */
   function smearStage(D, w, h, s, P) {
-    const vertical = P.smearDir === "down" || P.smearDir === "up", rev = P.smearDir === "up" || P.smearDir === "left";
-    const nLines = vertical ? w : h, len = vertical ? h : w, dens = P.smearDensity / 100, seed = seedOf(P, "smearSeed") + 31337;
+    // as cores de todas as direções são lidas antes do primeiro risco, para um lado não puxar os riscos do outro
+    for (const paint of dirsOf(P).map(([dir, salt]) => streaks(D, w, h, s, P, dir, salt))) paint();
+  }
+  function streaks(D, w, h, s, P, dir, salt) {
+    const vertical = upright(dir), rev = dir === "up" || dir === "left";
+    const nLines = vertical ? w : h, len = vertical ? h : w, dens = P.smearDensity / 100, seed = seedOf(P, "smearSeed") + 31337 + salt * 7919;
     const idx = vertical ? (i, j) => ((rev ? len - 1 - j : j) * w + i) * 4 : (i, j) => (i * w + (rev ? len - 1 - j : j)) * 4;
-    const line = P.smearFrom === "edge" && P.smearLine && P.smearLine.axis === (vertical ? "y" : "x") ? P.smearLine.at : null;
+    const line = (P.smearFrom === "edge" && P.smearLine && P.smearLine[dir]) || null;
     // o ponto do contorno mais adiante dentro de um risco, porque um risco largo não pode invadir pela ponta
     const per = line ? (line.length * s) / nLines : 0, loose = line ? P.smearLoose / 100 : 0;
     function edge(band) {
@@ -271,6 +287,7 @@ const Engine = (() => {
       for (let k = Math.min(z - 1, Math.floor(band * P.smearBand * per)); k < z; k++) far = Math.max(far, rev ? 1 - line[k] : line[k]);
       return Math.min(len - 1, Math.floor(far * len));
     }
+    const todo = [];
     for (let i = 0; i < nLines; i++) {
       const band = Math.floor(i / s / P.smearBand);
       if (hash2(band, 1, seed) >= dens) continue;
@@ -284,14 +301,19 @@ const Engine = (() => {
         if (long < 1) long *= 1 - 0.5 * loose * hash2(band, 5, seed);
         frayed = 0.06 * loose * hash2(band, 6, seed) * len;
       } else start = from = Math.floor(clamp01(P.smearStart / 100 + off) * (len - 1));
-      const end = Math.min(len, from + 1 + Math.floor(long * len));
-      const a = idx(i, start), r = D[a], g = D[a + 1], b = D[a + 2];
-      const cell = j => Math.floor((rev ? len - 1 - j : j) / s), first = cell(from);
-      for (let j = from + 1; j < end; j++) {
-        if (j - from < frayed) { const c = cell(j); if (hash2(Math.floor(i / s), c, seed + 9) * frayed > Math.abs(c - first) * s) continue; }
-        const o = idx(i, j); D[o] = r; D[o + 1] = g; D[o + 2] = b;
-      }
+      const a = idx(i, start);
+      todo.push([i, from, Math.min(len, from + 1 + Math.floor(long * len)), frayed, D[a], D[a + 1], D[a + 2]]);
     }
+    const cell = j => Math.floor((rev ? len - 1 - j : j) / s);
+    return () => {
+      for (const [i, from, end, frayed, r, g, b] of todo) {
+        const first = cell(from);
+        for (let j = from + 1; j < end; j++) {
+          if (j - from < frayed) { const c = cell(j); if (hash2(Math.floor(i / s), c, seed + 9) * frayed > Math.abs(c - first) * s) continue; }
+          const o = idx(i, j); D[o] = r; D[o + 1] = g; D[o + 2] = b;
+        }
+      }
+    };
   }
 
   /* ---------- 7. VHS: cor escorrendo, faixa de tracking, falhas na fita ---------- */
@@ -385,7 +407,7 @@ const Engine = (() => {
     return cur;
   }
 
-  return { LUTN, BASE, seedOf, clamp01, mulberry32, hash2, slopes, buildLut, wayOf, lutsFor, preTable, snap, colorsOf, run };
+  return { LUTN, BASE, seedOf, clamp01, mulberry32, hash2, slopes, buildLut, wayOf, lutsFor, preTable, snap, colorsOf, upright, dirsOf, turn, run };
 })();
 
 if (typeof module !== "undefined") module.exports = Engine;

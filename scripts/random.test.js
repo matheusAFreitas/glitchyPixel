@@ -42,7 +42,9 @@ test("os valores cabem nos controles, e as curvas andam sempre para a direita", 
     }
     for (const [key, v] of Object.entries(rest)) {
       const c = limits.get(key);
-      if (key === "seed" || seeds.includes(key)) assert.ok(Number.isInteger(v) && v >= 0 && v < 1e6, where + key);
+      if (key === "smearLine") assert.ok(v === null || Object.entries(v).every(([dir, at]) => at === "auto" && dir in Object.fromEntries(Engine.dirsOf(rest))), where + JSON.stringify(v));
+      else if (key === "smearDir") assert.ok(Engine.dirsOf(rest).every(([dir]) => c.options.some(([o]) => o === dir)), where + JSON.stringify(v));
+      else if (key === "seed" || seeds.includes(key)) assert.ok(Number.isInteger(v) && v >= 0 && v < 1e6, where + key);
       else if (c.t === "toggle") assert.strictEqual(typeof v, "boolean", where + key);
       else if (c.options) assert.ok(c.options.some(([o]) => o === v), `${where}${key} = ${v}`);
       else assert.ok(Number.isInteger(v) && v >= c.min && v <= c.max, `${where}${key} = ${v}`);
@@ -72,6 +74,11 @@ test("o risco só começa no contorno quando a foto tem um", () => {
   const starts = input => Array.from({ length: 60 }, (_, k) => pick(input, k)).filter(fx => fx.smearOn).map(fx => fx.smearFrom), checks = photo((x, y) => gray((Math.floor(x * 30) + Math.floor(y * 45)) % 2 ? 230 : 20));
   assert.ok(starts(COMMON["céu azul"]).includes("edge"));
   assert.deepStrictEqual([...new Set(starts(checks))], ["flat"]);
+});
+
+test("às vezes os riscos vão para os dois lados", () => {
+  const many = Array.from({ length: 80 }, (_, k) => pick(COMMON["céu nublado"], k)).filter(fx => fx.smearOn).map(fx => Engine.dirsOf(fx).length), both = many.filter(n => n === 2).length;
+  assert.ok(both > 0 && both < many.length / 2 && Math.max(...many) === 2, `${both} de ${many.length}`);
 });
 
 test("reduzir só um pedaço dá o mesmo que cortar antes", () => {

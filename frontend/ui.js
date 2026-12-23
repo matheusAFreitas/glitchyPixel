@@ -75,9 +75,11 @@ const UI = (() => {
     return { node: row, sync: () => { inp.checked = !!get(); } };
   }
 
-  // options: [valor, texto] ou [valor, texto, desenho]
+  /* options: [valor, texto] ou [valor, texto, desenho]. Onde dá para ligar mais de uma,
+     get() pode devolver um objeto com as ligadas, e set() recebe a que foi clicada. */
   function choice(c, get, set) {
-    const row = el("div", "row choice"), box = el("div", "group"), sync = () => press(box.children, b => b.dataset.v === get());
+    const row = el("div", "row choice"), box = el("div", "group");
+    const sync = () => { const now = get(); press(box.children, b => (typeof now === "object" ? b.dataset.v in now : b.dataset.v === now)); };
     box.id = c.k; box.setAttribute("role", "group"); box.setAttribute("aria-label", c.label);
     if (c.title) row.title = c.title;
     for (const [v, text, picture] of c.options) {

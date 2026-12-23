@@ -143,8 +143,10 @@ const Random = (() => {
       syncOn: [4, () => ({ lineProb: spread(4, 45), lineShift: spread(12, 220), lineBand: spread(1, 26), chan: chance(0.45) ? 0 : spread(1, 14) })],
       smearOn: [5, () => {
         const edge = chance(0.45);           // no contorno, os riscos quase sempre sobem: é em cima que está o céu
-        return { smearFrom: edge ? "edge" : "flat", smearDir: weighted(edge ? [[60, "up"], [18, "left"], [18, "right"], [4, "down"]] : [[40, "down"], [18, "up"], [21, "left"], [21, "right"]]),
-          smearDensity: whole(30, 100), smearStart: whole(35, 80), smearJitter: spread(4, 60), ...(edge && { smearLoose: whole(15, 75) }), smearLen: chance(0.45) ? 100 : whole(20, 80), smearBand: spread(1, 12) };
+        const way = weighted(edge ? [[60, "up"], [18, "left"], [18, "right"], [4, "down"]] : [[40, "down"], [18, "up"], [21, "left"], [21, "right"]]);
+        const both = chance(0.2), smearDir = both ? { [way]: 0, [{ up: "down", down: "up", left: "right", right: "left" }[way]]: 1 } : way;       // às vezes, para os dois lados
+        return { ...(edge ? { smearFrom: "edge", smearLine: Layers.sought({}, { smearFrom: "edge", smearDir }), smearLoose: whole(15, 75) } : { smearFrom: "flat" }), smearDir,
+          smearDensity: whole(30, 100), smearStart: whole(both ? 55 : 35, 80), smearJitter: spread(4, 60), smearLen: chance(0.45) ? 100 : whole(20, 80), smearBand: spread(1, 12) };
       }],
       sortOn: [3, () => { const sortLo = whole(0, 55); return { sortDir: one(["down", "down", "up", "left", "right"]), sortLo, sortHi: Math.min(100, sortLo + whole(25, 70)), sortMax: spread(50, 900) }; }],
       blocksOn: [3, () => ({ blocksDensity: spread(2, 20), blocksSize: spread(8, 80), blocksShift: spread(40, 320) })],
@@ -185,7 +187,7 @@ const Random = (() => {
     for (let k = 0; k < 24; k++) {
       const { color, damage } = idea(), state = { ...color, ...damage, seed: seed(), moshSeed: seed(), blocksSeed: seed(), syncSeed: seed(), smearSeed: seed(), vhsSeed: seed() };
       const P = Layers.lined({ ...Engine.BASE, ...state }, find);
-      if (state.smearFrom === "edge" && !P.smearLine) state.smearFrom = "flat";      // não há contorno daquele lado
+      if (P.smearLine && !Object.values(P.smearLine).some(Boolean)) Object.assign(state, { smearFrom: "flat", smearLine: null });      // não há contorno daquele lado
       const worth = Math.min(...rate(seen, run({ ...Engine.BASE, ...color, noise: 0 }), run(P)));
       if (!best || worth > best.worth) best = { worth, state };
       if (worth >= 1) break;
