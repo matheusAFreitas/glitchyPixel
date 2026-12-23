@@ -145,6 +145,66 @@ const Controls = (() => {
       title: "Tudo abaixo: o glitch destrói o que as camadas de baixo fizeram. A foto: ele começa da foto limpa e só depois se mistura." }
   ];
 
+  /* Uma camada de texto, em grupos; os valores padrão ficam em Lettering.BASE. busy(T) diz se
+     o grupo está fazendo alguma coisa, para um fechado não esconder isso. A janela de erro e
+     os recortes têm as próprias cores. */
+  const bare = T => T.back !== "window" && T.back !== "paper", rows = T => T.say.includes("\n") || T.wrap > 0;
+  const TEXT = [
+    { title: "Letra", open: true, controls: [
+      { k: "font", t: "select", label: "Fonte", options: Object.entries(Lettering.FONTS).map(([k, [name]]) => [k, name]) },
+      { k: "size", label: "Tamanho", min: TextBox.SIZE[0], max: TextBox.SIZE[1], unit: px, log: true, title: "A altura de uma maiúscula. Também dá para puxar um canto do texto na foto." },
+      { k: "caps", t: "choice", label: "Maiúsculas", options: [["as", "Livre"], ["up", "ABC"], ["low", "abc"], ["mix", "aBc"]] },
+      { k: "align", t: "choice", label: "Alinhar", options: [["left", "À esquerda", "alignleft"], ["center", "No meio", "aligncenter"], ["right", "À direita", "alignright"]], when: rows },
+      { k: "track", label: "Entre as letras", min: -20, max: 150, unit: pct },
+      { k: "lead", label: "Entre as linhas", min: 40, max: 200, unit: pct, when: rows },
+      { k: "wrap", label: "Quebrar a linha em", min: 0, max: 60, step: 0.5, text: v => (v ? "" : "livre"), title: "A largura da linha, em alturas de letra. Também dá para puxar um lado do texto na foto." },
+      { k: "tall", label: "Esticar para cima", min: 40, max: 300, unit: pct },
+      { k: "slant", label: "Inclinar", min: -45, max: 45, unit: deg },
+      { k: "arch", label: "Arco", min: -100, max: 100, unit: pct },
+      { k: "spin", label: "Girar", min: -180, max: 180, unit: deg, title: "Também dá para girar pela bolinha em cima do texto, na foto" }] },
+    { title: "Cor", open: true, controls: [
+      { k: "fill", t: "select", label: "Preenchimento", options: [["flat", "Uma cor"], ["fade", "Degradê"], ["chrome", "Cromado"], ["two", "Duas cores alternadas"], ["many", "Uma cor por letra"], ["rainbow", "Arco-íris"], ["none", "Só o contorno"]], when: bare },
+      { k: "ink", t: "color", label: "Cor", when: T => T.back !== "paper" && (T.back === "window" || (T.fill !== "many" && T.fill !== "rainbow")) },
+      { k: "ink2", t: "color", label: "Segunda cor", when: T => bare(T) && ["fade", "chrome", "two"].includes(T.fill) },
+      { k: "back", t: "select", label: "Fundo", options: [["none", "Nenhum"], ["bar", "Tarja"], ["window", "Janela de erro"], ["paper", "Recortes de revista"]],
+        title: "Na janela de erro, a primeira linha do texto é o título" },
+      { k: "backInk", t: "color", label: "Cor da tarja", when: T => T.back === "bar" }] },
+    { title: "Contorno, sombra e brilho", busy: T => T.edge || T.deep || T.glow, controls: [
+      { k: "edge", label: "Contorno", min: 0, max: 30, unit: pct, when: bare },
+      { k: "edgeInk", t: "color", label: "Cor do contorno", when: T => bare(T) && T.edge > 0 && T.fill !== "none" },
+      { k: "edge2", label: "Segundo contorno", min: 0, max: 30, unit: pct, when: T => bare(T) && T.edge > 0 && T.fill !== "none" },
+      { k: "edge2Ink", t: "color", label: "Cor do segundo", when: T => bare(T) && T.edge > 0 && T.edge2 > 0 && T.fill !== "none" },
+      { k: "deep", label: "Volume", min: 0, max: 100, unit: pct, title: "A letra ganha uma lateral. Um valor baixo faz uma sombra dura.", when: bare },
+      { k: "deepTurn", label: "Direção do volume", min: 0, max: 360, step: 5, unit: deg, title: angle, when: T => bare(T) && T.deep > 0 },
+      { k: "deepInk", t: "color", label: "Cor do volume", when: T => bare(T) && T.deep > 0 },
+      { k: "glow", label: "Brilho", min: 0, max: 100, unit: pct },
+      { k: "glowInk", t: "color", label: "Cor do brilho", when: T => T.glow > 0 }] },
+    { title: "Glitch do texto", seed: true, busy: T => T.split || T.slice || T.wave || T.melt || T.holes || T.scan || T.pixel || T.blur || T.loose || T.marks, controls: [
+      { k: "split", label: "Separação RGB", min: 0, max: 60, unit: pct },
+      { k: "splitTurn", label: "Direção da separação", min: 0, max: 360, step: 5, unit: deg, title: angle, when: T => T.split > 0 },
+      { k: "slice", label: "Fatias fora do lugar", min: 0, max: 100, unit: pct },
+      { k: "wave", label: "Onda", min: 0, max: 100, unit: pct },
+      { k: "melt", label: "Tinta escorrendo", min: 0, max: 100, unit: pct, when: bare },
+      { k: "holes", label: "Falhas na tinta", min: 0, max: 100, unit: pct },
+      { k: "scan", label: "Linhas de TV", min: 0, max: 100, unit: pct },
+      { k: "pixel", label: "Pixels", min: 0, max: 20, unit: pct, title: "O tamanho de cada quadradinho, como num texto do Paint ampliado" },
+      { k: "blur", label: "Desfoque", min: 0, max: 100, unit: pct },
+      { k: "loose", label: "Letras soltas", min: 0, max: 100, unit: pct },
+      { k: "marks", label: "Zalgo", min: 0, max: 100, unit: pct, title: "Acentos empilhados em cima e embaixo de cada letra" }] },
+    { title: "Cópias", busy: T => T.echo, controls: [
+      { k: "echo", label: "Quantas", min: 0, max: 12 },
+      { k: "echoLook", t: "select", label: "Como elas são", options: [["same", "Iguais ao texto"], ["solid", "De uma cor só"], ["fade", "Sumindo aos poucos"], ["hollow", "Só o contorno"]], when: T => T.echo > 0 },
+      { k: "echoInk", t: "color", label: "Cor das cópias", when: T => T.echo > 0 && (T.echoLook === "solid" || T.echoLook === "fade") },
+      { k: "echoX", label: "Distância para o lado", min: -200, max: 200, unit: pct, when: T => T.echo > 0 },
+      { k: "echoY", label: "Distância para baixo", min: -200, max: 200, unit: pct, when: T => T.echo > 0 },
+      { k: "echoBoth", t: "toggle", label: "Dos dois lados", when: T => T.echo > 0 }] },
+    { title: "Enfeites", busy: T => T.charm !== "none", controls: [
+      { k: "charm", t: "select", label: "Desenho", options: [["none", "Nenhum"], ["spark", "Brilhos"], ["star", "Estrelas"], ["heart", "Corações"], ["cross", "Cruzes"], ["eye", "Olhos"]] },
+      { k: "charms", label: "Quantos", min: 1, max: 30, when: T => T.charm !== "none" },
+      { k: "charmInk", t: "color", label: "Cor deles", when: T => T.charm !== "none" }] }
+  ];
+  for (const c of TEXT.flatMap(g => g.controls)) c.base = Lettering.BASE[c.k];
+
   // painel Máscara: de quem ela é, a varinha e o pincel
   const AIM = [
     { k: "aim", t: "select", label: "Vale para", options: [["", "A camada toda"], ...EFFECTS.map(e => [e.toggle, e.title])],
@@ -171,14 +231,14 @@ const Controls = (() => {
 
   const KEYS = [
     ["G", "Fotos"], ["E", "Editar"], ["← →", "Foto anterior e próxima"], ["T", "Tira de fotos"], ["F", "Só a foto, sem os painéis"], ["F11", "Tela cheia"],
-    ["\\", "Ver o original, e voltar"], ["Y", "Original e editado lado a lado"], ["C", "Cortar"], ["Roda do mouse", "Aproximar"], ["Ctrl 0", "Ajustar à tela"], ["Espaço", "Segurar e arrastar: mover a foto"],
-    ["Ctrl Z", "Desfazer"], ["Ctrl Y", "Refazer"], ["Ctrl J", "Duplicar a camada"], ["Ctrl Shift N", "Nova camada"], ["Delete", "Apagar a camada"], ["R", "Predefinição aleatória"],
+    ["\\", "Ver o original, e voltar"], ["Y", "Original e editado lado a lado"], ["C", "Cortar"], ["A", "Texto na foto"], ["Roda do mouse", "Aproximar"], ["Ctrl 0", "Ajustar à tela"], ["Espaço", "Segurar e arrastar: mover a foto"],
+    ["Ctrl Z", "Desfazer"], ["Ctrl Y", "Refazer"], ["Ctrl J", "Duplicar a camada"], ["Ctrl Shift N", "Nova camada"], ["Delete", "Apagar a camada"], ["R", "Predefinição ou estilo aleatório"],
     ["M", "Máscara"], ["W", "Varinha da máscara"], ["B", "Pincel da máscara"], ["[ ]", "Tamanho do pincel"], ["X", "Trocar entre proteger e pôr glitch"], ["Shift", "Segurar: a varinha e o pincel fazem o contrário"], ["O", "Listras na área protegida"], ["I", "Info da foto"],
-    ["Ctrl O", "Abrir um arquivo"], ["Ctrl E", "Exportar"], ["L", "Legenda do Instagram"], ["Dois cliques", "Num controle: voltar ao padrão"],
-    ["Arrastar na foto", "Em Efeitos: mover a faixa da VHS, onde os riscos começam, a onda, a ponta do eco e o centro da lente"]
+    ["Ctrl O", "Abrir um arquivo"], ["Ctrl E", "Exportar"], ["L", "Legenda do Instagram"], ["Dois cliques", "Num controle: voltar ao padrão. Num texto da foto: mudar as palavras"],
+    ["Arrastar na foto", "Em Efeitos: mover a faixa da VHS, onde os riscos começam, a onda, a ponta do eco e o centro da lente. Em Texto: mover, girar e mudar o tamanho"]
   ];
 
-  return { DIRS, LOOSE, CURVE, COLOR, EFFECTS, DEVELOP, LAYER, AIM, SHOW, WAND, BRUSH, MASK, KEYS };
+  return { DIRS, LOOSE, CURVE, COLOR, EFFECTS, TEXT, DEVELOP, LAYER, AIM, SHOW, WAND, BRUSH, MASK, KEYS };
 })();
 
 if (typeof module !== "undefined") module.exports = Controls;

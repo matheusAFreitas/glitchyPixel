@@ -5,8 +5,9 @@
    segundo só aparece com split(true), ao lado do primeiro e no mesmo lugar da foto.
    tool(): a ferramenta que recebe o clique, { down(x, y, e), move(x, y, e), up() },
    ou null para o clique mover a foto. hover(x, y): o mouse passou por ali, ou
-   saiu, com null. changed(): a foto mudou de tamanho ou lugar na tela. */
-function makeStage({ box, main, twin, tool, hover, changed }) {
+   saiu, com null. clicked(x, y): um clique sem ferramenta, que não moveu a foto.
+   changed(): a foto mudou de tamanho ou lugar na tela. */
+function makeStage({ box, main, twin, tool, hover, clicked, changed }) {
   const PAD = 16, MAX = 24;
   let k = 1, cx = 0.5, cy = 0.5, fit = 1;    // ampliação além do ajuste, e o ponto da foto (0 a 1) que fica no centro
   let panes = [main], ox = 0, oy = 0;        // os quadros na tela, da esquerda para a direita, e onde o corte começa na foto
@@ -53,15 +54,16 @@ function makeStage({ box, main, twin, tool, hover, changed }) {
     if (held || e.button > 1) return;
     const t = e.button === 0 && !space ? tool() : null, pane = under(e);
     box.setPointerCapture(e.pointerId);
-    held = t ? { t, pane } : { pan: [e.clientX, e.clientY], pane };
+    held = t ? { t, pane } : { pan: [e.clientX, e.clientY], pane, from: e.button === 0 && !space && [e.clientX, e.clientY], at: at(e, pane) };
     if (t) t.down(...at(e, pane), e);
     cursor();
   });
-  const release = () => { const was = held; held = null; if (was && was.t && was.t.up) was.t.up(); cursor(); };
+  const release = () => { const was = held; held = null; if (was && was.t && was.t.up) was.t.up(); if (was && was.from) clicked(...was.at); cursor(); };
   box.addEventListener("pointermove", e => {
     if (held && !e.buttons) release();      // o botão foi solto quando a janela não estava ouvindo
     hover(...at(e, held ? held.pane : undefined), e);
     if (!held) return;
+    if (held.from && Math.hypot(e.clientX - held.from[0], e.clientY - held.from[1]) > 3) held.from = null;
     if (held.t) { for (const p of e.getCoalescedEvents?.() || [e]) held.t.move(...at(p, held.pane), p); return; }
     cx -= (e.clientX - held.pan[0]) / (main.canvas.width * fit * k); cy -= (e.clientY - held.pan[1]) / (main.canvas.height * fit * k);
     held.pan = [e.clientX, e.clientY]; place();

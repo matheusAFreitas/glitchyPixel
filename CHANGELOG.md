@@ -1,5 +1,14 @@
 # Versões
 
+## 1.11.0
+
+- Textos em cima da foto, com a cara dos textos de edits: clique em "Texto", no topo, ou aperte A. São 22 estilos prontos: Dreamcore, Weirdcore, Breakcore, Glitchcore, Zalgo, Erro, Old web, Webcore, Vaporwave, Y2K, Bubble, Cybersigilism, Phonk, Scenecore, VHS, Câmera, Cinema, Recortes, Grunge, Frutiger Aero, Negativo e Acid.
+- Escreva por cima da frase que já vem, ou clique em "Outra frase". Na própria foto, arraste o texto para mudar de lugar, puxe um canto para mudar o tamanho, um lado para quebrar a linha e a bolinha de cima para girar. Dois cliques no texto voltam para as palavras.
+- Cada texto é uma camada. "O glitch pega no texto" deixa as outras camadas estragarem ele junto com a foto. Com a máscara, um clique da varinha num prédio esconde o pedaço que cai ali, e o texto passa para trás do prédio.
+- Na aba Texto dá para mudar tudo: a letra, em 24 fontes, as cores, o contorno, o brilho, o glitch das próprias letras, as cópias e os enfeites. "Aleatório" (tecla R) inventa um estilo, e "Salvar" guarda o seu.
+- O estilo Câmera já vem com a data em que a foto foi tirada.
+- As edições que você já tinha abrem iguais.
+
 ## 1.10.0
 
 - Cada efeito pode pegar só num pedaço da foto, sem mexer nos outros. Na aba Efeitos, em "Onde pega", escolha "Um pedaço" e clique na foto: a fita VHS fica só no céu, por exemplo, e o resto da camada continua na foto toda.

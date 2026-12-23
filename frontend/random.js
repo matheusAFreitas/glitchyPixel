@@ -1,5 +1,6 @@
 "use strict";
-/* glitchyPixel: inventa uma predefinição. Funções puras, sem tocar na tela.
+/* glitchyPixel: inventa uma predefinição, ou um estilo de texto. Funções puras, sem tocar
+   na tela.
 
    Um visual tem duas partes: as curvas, que dizem que cor cada brilho vira, e os
    efeitos por cima delas. As trocas de cor caem onde a foto tem o que mostrar: num
@@ -56,19 +57,25 @@ const Random = (() => {
     return [clean / need, told(seen, out) / Math.max(need * 0.6, clean * 0.42), contrast / 0.4, light / 0.45, changed / 0.35];
   }
 
-  /* ---------- as ideias ---------- */
-  function ideas(rnd, { at }) {
+  /* ---------- os dados ---------- */
+  function dice(rnd) {
     const chance = p => rnd() < p, between = (a, b) => a + rnd() * (b - a), whole = (a, b) => Math.floor(between(a, b + 1)), one = list => list[Math.floor(rnd() * list.length)];
     const spread = (a, b) => Math.round(a * Math.pow(b / a, rnd()));      // os valores pequenos saem tanto quanto os grandes
-    const mixed = list => list.map(v => [rnd(), v]).sort((a, b) => a[0] - b[0]).map(p => p[1]);
     function weighted(list) {
       let r = rnd() * list.reduce((sum, [p]) => sum + p, 0);
       return (list.find(([p]) => (r -= p) < 0) || list[list.length - 1])[1];
     }
+    return { chance, between, whole, one, spread, weighted };
+  }
+  const hsv = (h, s, v) => [5, 3, 1].map(n => { const k = (n + h * 6) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); });
+
+  /* ---------- as ideias ---------- */
+  function ideas(rnd, { at }) {
+    const { chance, between, whole, one, spread, weighted } = dice(rnd);
+    const mixed = list => list.map(v => [rnd(), v]).sort((a, b) => a[0] - b[0]).map(p => p[1]);
 
     /* n cores, quase sempre do escuro ao claro. Os tons combinam entre si e são
        puros, o que sobra de um sinal digital quebrado, e as vizinhas nunca se parecem. */
-    const hsv = (h, s, v) => [5, 3, 1].map(n => { const k = (n + h * 6) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); });
     const HUES = [[0, 0.5], [0, 0.33, 0.67], [0, 0.08, 0.5], [0, 0.17, 0.33], [0, 0.42, 0.58], [0, 0.25, 0.5, 0.75]];
     function colors(n) {
       const base = rnd(), hues = mixed(one(HUES)), digital = chance(0.5), list = [];
@@ -210,7 +217,35 @@ const Random = (() => {
     }
     return best.state;
   }
-  return { preset, study, rate };
+
+  /* ---------- um estilo de texto ----------
+     Uma cara conhecida, com as medidas e as cores sorteadas. A tinta é viva ou clara, e
+     sempre há alguma coisa em volta da letra, para ela aparecer em qualquer foto. Devolve
+     { text, mode }, como em styles.js. */
+  function text(rnd = Math.random) {
+    const { chance, between, whole, one, weighted } = dice(rnd), hue = rnd(), some = (p, v) => (chance(p) ? v : {});
+    const hex = c => "#" + c.map(v => Math.round(v * 255).toString(16).padStart(2, "0")).join("");
+    const near = d => (hue + d + between(-0.03, 0.03) + 1) % 1;
+    const vivid = (d = 0) => hex(hsv(near(d), between(0.8, 1), 1)), pale = (d = 0) => hex(hsv(near(d), between(0.05, 0.3), 1)), deep = (d = 0) => hex(hsv(near(d), between(0.5, 1), between(0.05, 0.3)));
+    const other = one([0.5, 0.33, 0.67, 0.42]), bright = () => (chance(0.45) ? "#ffffff" : vivid()), dark = () => (chance(0.7) ? "#000000" : deep());
+    const LOOKS = {
+      dream: () => ({ font: one(["italic", "italic", "serif", "script", "hand", "type"]), caps: "low", size: whole(70, 100), track: whole(0, 14), ink: chance(0.7) ? pale() : "#ffffff", glow: whole(38, 80), glowInk: vivid(), blur: whole(0, 7),
+        ...some(0.65, { charm: one(["spark", "spark", "star", "heart", "eye"]), charms: whole(4, 10), charmInk: pale(other) }), ...some(0.2, { arch: one([-1, 1]) * whole(10, 30) }) }),
+      weird: () => ({ font: one(["sans", "sans", "serif", "comic", "type"]), caps: chance(0.7) ? "low" : "as", size: whole(60, 100), lead: whole(76, 92), ink: chance(0.5) ? "#ffffff" : vivid(), pixel: chance(0.75) ? whole(3, 7) : 0,
+        ...(chance(0.7) ? { edge: whole(6, 12), edgeInk: "#000000" } : { back: "bar", backInk: dark() }), ...some(0.25, { fill: "rainbow" }), ...some(0.15, { charm: "eye", charms: whole(2, 6) }) }),
+      break: () => ({ font: one(["dela", "dela", "reggae", "tall", "tech", "glitch"]), caps: "up", size: whole(95, 150), track: whole(-5, 6), lead: whole(76, 90), ink: bright(), edge: whole(4, 9), edgeInk: "#000000", slice: whole(20, 62), split: whole(3, 14), ...some(0.3, { slant: whole(5, 18) }),
+        ...some(0.7, { echo: whole(1, 4), echoX: one([-1, 1]) * whole(8, 30), echoY: whole(6, 26), echoLook: one(["hollow", "solid"]), echoInk: vivid(other) }) }),
+      web: () => ({ font: one(["pixel", "bit", "scan", "term", "osd", "comic"]), size: whole(60, 100), pixel: chance(0.6) ? whole(3, 7) : 0, scan: chance(0.5) ? whole(15, 45) : 0,
+        ...(chance(0.5) ? { ink: vivid(), back: "bar", backInk: chance(0.6) ? "#000000" : deep(other) } : { fill: one(["flat", "rainbow", "many", "fade"]), ink: vivid(), ink2: vivid(other), deep: whole(6, 14), deepInk: "#000000", edge: chance(0.5) ? whole(4, 8) : 0 }) }),
+      goth: () => ({ font: one(["goth", "metal", "metal", "jacq", "rough"]), size: whole(110, 150), lead: 80, ...(chance(0.5) ? { fill: "chrome", ink: chance(0.6) ? "#c0c0c0" : pale(), ink2: chance(0.6) ? "#1a1a1a" : deep() } : { ink: chance(0.5) ? "#ff1717" : vivid() }),
+        edge: whole(3, 6), edgeInk: "#000000", glow: whole(24, 60), glowInk: vivid(), ...some(0.45, { charm: one(["cross", "cross", "spark", "eye"]), charms: whole(2, 6), charmInk: "#c0c0c0" }), ...some(0.35, { melt: whole(25, 65) }) }),
+      pop: () => ({ font: one(["bubble", "wide", "comic", "tech"]), caps: one(["low", "low", "as", "mix"]), size: whole(78, 105), fill: one(["fade", "chrome", "many", "two"]), ink: chance(0.5) ? "#ffffff" : pale(), ink2: vivid(), edge: whole(5, 11), edgeInk: chance(0.4) ? "#000000" : deep(), edge2: whole(4, 8), edge2Ink: chance(0.6) ? "#ffffff" : vivid(other),
+        ...some(0.6, { charm: one(["heart", "star", "spark"]), charms: whole(3, 8), charmInk: vivid(other) }), ...some(0.4, { arch: one([-1, 1, 1]) * whole(8, 32) }), ...some(0.25, { loose: whole(12, 36) }) })
+    };
+    const look = weighted([[22, "dream"], [18, "weird"], [20, "break"], [14, "web"], [13, "goth"], [13, "pop"]]), more = weighted([[70, {}], [7, { marks: whole(35, 80) }], [8, { wave: whole(10, 35) }], [8, { holes: whole(20, 45) }], [7, { split: whole(4, 12) }]]);
+    return { text: { ...LOOKS[look](), ...more, seed: Math.floor(rnd() * 1e6) }, mode: chance(0.03) ? "difference" : undefined };
+  }
+  return { preset, study, rate, text };
 })();
 
 if (typeof module !== "undefined") module.exports = Random;

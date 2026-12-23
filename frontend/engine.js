@@ -793,7 +793,7 @@ const Engine = (() => {
     return cur;
   }
 
-  return { LUTN, BASE, seedOf, clamp01, mulberry32, hash2, slopes, buildLut, wayOf, lutsFor, preTable, snap, colorsOf, HUES, hueOf, spare, lagged, copiesOf, swing, upright, dirsOf, turn, run };
+  return { LUTN, BASE, seedOf, clamp01, mulberry32, hash2, vnoise, slopes, buildLut, wayOf, lutsFor, preTable, snap, colorsOf, HUES, hueOf, spare, lagged, copiesOf, swing, upright, dirsOf, turn, run };
 })();
 
 if (typeof module !== "undefined") module.exports = Engine;

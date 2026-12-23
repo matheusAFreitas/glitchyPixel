@@ -8,6 +8,7 @@ const Engine = global.Engine = front("engine.js");
 global.Mask = front("mask.js");
 global.Develop = front("develop.js");
 global.Contour = front("contour.js");
+global.Lettering = front("lettering.js"); global.TextBox = front("textbox.js");
 const Layers = global.Layers = front("layers.js"), Controls = front("controls.js"), Random = front("random.js");
 
 // uma foto de mentira: paint(x, y) dá a cor de cada ponto, com x e y de 0 a 1

@@ -107,7 +107,23 @@ const UI = (() => {
     return { node: row, sync: () => { s.value = get(); } };
   }
 
-  const KINDS = { fader, toggle, choice, select };
+  /* Uma cor: as mais usadas ficam à mão, e o quadrado abre a paleta do navegador, que tem
+     conta-gotas. */
+  const INKS = ["#ffffff", "#000000", "#ff1f1f", "#ffe92e", "#25e6ff", "#ff2f9e"];
+  function color(c, get, set) {
+    const row = el("div", "row inks"), inp = el("input"), lab = el("label", "", c.label), quick = INKS.map(v => {
+      const b = button("ink", "", () => { set(v); sync(); });
+      b.style.setProperty("--ink", v); b.dataset.v = v; b.title = v; b.setAttribute("aria-label", `${c.label}: ${v}`);
+      return b;
+    });
+    inp.type = "color"; inp.id = lab.htmlFor = c.k; inp.title = "Escolher outra cor";
+    row.append(lab, ...quick, inp);
+    const sync = () => { inp.value = get(); press(quick, b => b.dataset.v === get()); };
+    inp.addEventListener("input", () => { set(inp.value); sync(); });
+    return { node: row, sync };
+  }
+
+  const KINDS = { fader, toggle, choice, select, color };
   const control = (c, get, set) => KINDS[c.t || "fader"](c, get, set);
 
   /* ---------- faixa com as cores que as curvas produzem, do escuro ao claro ----------

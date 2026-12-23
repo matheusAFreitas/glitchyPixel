@@ -49,6 +49,18 @@ const shot = name => page.screenshot({ path: path.join(out, name + ".png") });
 const canvas = (id = "view") => page.evaluate(i => document.getElementById(i).toDataURL(), id);
 const layers = () => page.evaluate(() => [...document.querySelectorAll("#layers .name")].map(n => n.textContent));
 const settle = () => page.waitForTimeout(1200);   // a imagem fica pronta e a edição vai para o disco
+// quantos pontos da foto mudaram desde a imagem `was`, e o retângulo em volta deles, de 0 a 1: [x0, y0, x1, y1]
+const changes = was => page.evaluate(async was => {
+  const old = new Image(), v = document.getElementById("view"), c = document.createElement("canvas"), box = [1, 1, 0, 0];
+  old.src = was; await old.decode(); c.width = v.width; c.height = v.height;
+  const x = c.getContext("2d", { willReadFrequently: true }), read = i => { x.drawImage(i, 0, 0); return x.getImageData(0, 0, c.width, c.height).data; }, a = read(old), b = read(v);
+  let n = 0;
+  for (let p = 0, o = 0; o < a.length; p++, o += 4) if (a[o] !== b[o] || a[o + 1] !== b[o + 1] || a[o + 2] !== b[o + 2]) {
+    const px = (p % c.width) / c.width, py = Math.floor(p / c.width) / c.height; n++;
+    box[0] = Math.min(box[0], px); box[1] = Math.min(box[1], py); box[2] = Math.max(box[2], px); box[3] = Math.max(box[3], py);
+  }
+  return { n, box };
+}, was);
 async function exportTo(name) {
   const file = path.join(out, name), t = Date.now();
   await page.click("#btnExport");
@@ -341,15 +353,7 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   await page.keyboard.press("b"); await page.check("#edges"); await page.click("#btnProtect");
   await page.fill("#size-num", "1"); await page.keyboard.press("Enter");
   await page.mouse.click(...spot(0.5, 0.15)); await page.mouse.move(5, 5); await settle();
-  const points = await page.evaluate(async was => {
-    const old = new Image(), v = document.getElementById("view"), c = document.createElement("canvas"); old.src = was; await old.decode();
-    c.width = v.width; c.height = v.height;
-    const x = c.getContext("2d", { willReadFrequently: true });
-    x.drawImage(old, 0, 0); const a = x.getImageData(0, 0, c.width, c.height).data; x.drawImage(v, 0, 0); const b = x.getImageData(0, 0, c.width, c.height).data;
-    let n = 0; for (let o = 0; o < a.length; o += 4) if (a[o] !== b[o] || a[o + 1] !== b[o + 1] || a[o + 2] !== b[o + 2]) n++;
-    return n;
-  }, limited);
-  assert.equal(points, 1, "o pincel de 1 px mudou outro tanto de pontos");
+  assert.equal((await changes(limited)).n, 1, "o pincel de 1 px mudou outro tanto de pontos");
   await page.keyboard.press("Control+z"); await settle();
   assert.equal(await canvas(), limited);
   await page.keyboard.press("Escape");
@@ -378,10 +382,48 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   await page.click("#btnDelete"); await settle();
   assert.equal(await canvas(), under);
 
+  // um texto por cima de tudo: as palavras, o estilo, o lugar e o tamanho, mexidos na própria foto
+  const wordless = await canvas(), others0 = await layers();
+  await page.keyboard.press("a"); await until("o texto novo", () => document.activeElement.id === "say");
+  await page.keyboard.type("Olá, Windows"); await page.keyboard.press("Escape"); await settle();
+  assert.deepEqual(await layers(), ["Olá, Windows", ...others0]);
+  await preset("s:Weirdcore"); await settle();
+  assert.equal(await page.inputValue("#say"), "Olá, Windows", "o estilo trocou as palavras");
+  const middle = ({ box: [x0, y0, x1, y1] }) => [(x0 + x1) / 2, (y0 + y1) / 2], close = (a, b, msg) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 0.02, `${msg}: ${a} e ${b}`));
+  const written = await canvas(), text0 = await changes(wordless);
+  close(middle(text0), [0.5, 0.5], "o texto novo não está no meio");
+  await page.mouse.move(...spot(0.5, 0.5)); await page.mouse.down(); await page.mouse.move(...spot(0.6, 0.8), { steps: 12 }); await page.mouse.up(); await page.mouse.move(5, 5); await settle();
+  const text1 = await changes(wordless);
+  close(middle(text1), [0.6, 0.8], "o texto não foi para onde o mouse o levou");
+  const letter = async () => parseFloat(await page.inputValue("#t-size-num")), small = await letter(), [cx, cy] = middle(text1), corner = [text1.box[2], text1.box[3]], away = k => [cx + (corner[0] - cx) * k, cy + (corner[1] - cy) * k];
+  const [hx, hy] = spot(...corner); await page.mouse.move(hx + 5, hy + 5); await page.mouse.down(); await page.mouse.move(...spot(...away(0.5)), { steps: 12 }); await page.mouse.up(); await page.mouse.move(5, 5); await settle();
+  assert.ok(await letter() < small * 0.65, `puxar o canto não mudou o tamanho: ${small} e ${await letter()}`);
+  for (let i = 0; i < 2; i++) await page.keyboard.press("Control+z");
+  await settle();
+  assert.equal(await canvas(), written, "Ctrl+Z não devolveu o texto ao meio");
+  // todas as fontes abrem, e os ideogramas dos estilos têm desenho neste Windows: sem ele, sairiam todos com o mesmo quadradinho
+  assert.deepEqual(await page.evaluate(async () => {
+    await Lettering.load(Object.keys(Lettering.FONTS).map(font => ({ ...Lettering.BASE, font })));
+    const g = document.createElement("canvas").getContext("2d", { willReadFrequently: true }), bad = [];
+    for (const [name, { say, text }] of Object.entries(TEXT_STYLES)) {
+      const seen = new Map();
+      for (const c of new Set(say.join("").match(/[\u3040-\u9fff]/g) || [])) {
+        g.clearRect(0, 0, 300, 150); g.font = "60px " + Lettering.familyOf(text.font); g.fillText(c, 20, 90);
+        const d = g.getImageData(0, 0, 120, 120).data.join(); if (seen.has(d) || !/[1-9]/.test(d)) bad.push(name + " " + c); seen.set(d, c);
+      }
+    }
+    return bad;
+  }), []);
+  await shot("13-texto");
+  // embaixo das outras camadas, o glitch delas pega no texto; e um que ninguém arrastou se ajeita no corte
+  await preset("s:VHS"); await page.click("label:has(#t-hurt)"); await settle();
+  assert.deepEqual(await layers(), [...others0.slice(0, -1), "Olá, Windows", others0.at(-1)]);
+  assert.notEqual(await canvas(), wordless);
+
   // corte: vale na tela, no arquivo e depois de reabrir, e não mexe no glitch
   const whole = await canvas(), stack = await layers();
   await page.keyboard.press("c"); await page.click('[data-ratio="1:1"]'); await settle();
-  await shot("13-corte");
+  await shot("14-corte");
   await page.click("#btnCropDone"); await settle();
   await opened("foto.jpg", `${H} × ${H}`);
   const square = await canvas();
@@ -401,11 +443,11 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   await opened("foto.jpg", `${H} × ${H}`);
   assert.deepEqual(await layers(), stack, "as camadas não voltaram");
   assert.equal(await canvas(), square, "a edição não voltou igual");
+  await page.click("#layers li:first-child .name"); await page.click('[data-tab="color"]');      // voltou com o texto escolhido, e as predefinições são das camadas de glitch
   await until("as predefinições salvas", () => ["u:Da 0.5.0", "u:Teste e2e"].every(k => document.querySelector(`.tile[data-key="${k}"]`)));
-  await shot("14-de-volta");
+  await shot("15-de-volta");
 
   // a mudança vai para o disco sem esperar a imagem: aqui ela nunca fica pronta, o app cai, e nada se perde
-  await page.click("#layers li:first-child .name"); await page.click('[data-tab="color"]');
   const contrast = () => page.inputValue("#contrast"), from = await contrast();
   await page.evaluate(() => { Worker.prototype.postMessage = () => {}; });
   await page.focus("#contrast");
@@ -425,7 +467,7 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   await settle();
   assert.equal(await page.inputValue("#ev"), "1");
   assert.notEqual(await canvas(), plain, "a exposição do RAW não mudou a imagem");
-  await shot("15-raw");
+  await shot("16-raw");
   await page.keyboard.press("Control+z"); await settle();
   assert.equal(await canvas(), plain, "Ctrl+Z não desfez a revelação");
   for (const name of ["raw.png", "raw.jpg"]) {
@@ -435,7 +477,7 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   await page.keyboard.press("i");
   assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#infoCamera, #infoLens, #infoList dd")].slice(0, 6).map(n => n.textContent)),
     ["Canon EOS RP", "RF35mm F1.8 MACRO IS STM", "35 mm", "1/400 s", "f/1.8", "800"]);
-  await shot("16-info");
+  await shot("17-info");
 
   // o texto do post vai para a área de transferência do Windows, com os dados da foto
   await page.keyboard.press("l");
@@ -445,7 +487,7 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   const clip = execFileSync("pwsh", ["-NoProfile", "-Command", "[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Get-Clipboard -Raw)))"]);
   assert.equal(Buffer.from(clip.toString(), "base64").toString().replace(/\r/g, "").trim(),
     "ᵗᵉˢᵗⁱⁿᵍ ᵃ ⁿᵉʷ ᵃᵖᵖ\nf / 1.8\n35 mm\nISO 800\n-------------\n#photography #glitchcore #glitch");
-  await shot("17-legenda");
+  await shot("18-legenda");
   await page.keyboard.press("Escape"); await settle();
   const memo = JSON.parse(fs.readFileSync(path.join(data, "settings.json"))).post;
   assert.equal(memo.posts[0][1].phrase, "testing a new app", "a frase não ficou guardada");

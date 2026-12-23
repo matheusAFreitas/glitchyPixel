@@ -5,6 +5,7 @@ const path = require("node:path");
 const front = f => require(path.join(__dirname, "..", "frontend", f));
 const Engine = global.Engine = front("engine.js");
 global.Develop = front("develop.js");
+global.Lettering = front("lettering.js"); global.TextBox = front("textbox.js");
 const Grips = front("grips.js"), Controls = front("controls.js");
 
 const W = 400, H = 1000, none = () => null;

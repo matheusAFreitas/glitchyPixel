@@ -34,6 +34,16 @@ Para mexer só numa parte das cores, arraste na barra e marque um trecho. No gr�
 
 No editor, a roda do mouse aproxima, dois cliques num controle voltam ao padrão e o **?** no topo mostra todos os atalhos.
 
+## Textos
+
+**Texto** (tecla **A**) põe uma frase em cima da foto, com a cara dos textos de edits. São 22 estilos prontos: Dreamcore, Weirdcore, Breakcore, Glitchcore, Zalgo, Erro, Old web, Webcore, Vaporwave, Y2K, Bubble, Cybersigilism, Phonk, Scenecore, VHS, Câmera, Cinema, Recortes, Grunge, Frutiger Aero, Negativo e Acid. Escreva por cima da frase que já vem, ou peça **Outra frase**. Trocar de estilo não mexe nas palavras que você escreveu, nem no lugar e no tamanho que você escolheu.
+
+Na própria foto, arraste o texto para mudar de lugar, puxe um canto para mudar o tamanho, um lado para dizer onde a linha quebra e a bolinha de cima para girar. Dois cliques nele voltam para as palavras. Enquanto ninguém mexe no tamanho, o texto quebra a linha e encolhe sozinho para caber na foto.
+
+Cada texto é uma camada. Em cima das outras, ele fica inteiro. Com **O glitch pega no texto**, ou arrastado para baixo na lista, ele é estragado junto com a foto. A mistura, a opacidade e a máscara também valem para ele: com a varinha, um clique num prédio esconde o pedaço que cai ali, e o texto passa para trás do prédio.
+
+Na aba **Texto** ficam a letra, as cores, o contorno, o volume, o brilho, o glitch das próprias letras, as cópias e os enfeites. **Aleatório** (tecla **R**) inventa um estilo, e **Salvar** guarda o seu, no mesmo arquivo das predefinições.
+
 ## Comparar e cortar
 
 **Original** (tecla **\\**) troca entre a foto original e a editada. **Lado a lado** (tecla **Y**) mostra as duas, e o zoom vale para ambas.
@@ -132,14 +142,16 @@ Uma predefinição guarda o glitch de uma camada ou a pilha inteira. As de fábr
 | `frontend/contour.js` | Acha o contorno de onde sai o arrasto de pixels, também só com funções puras |
 | `frontend/crop.js` | O corte: proporções e o arrastar das bordas |
 | `frontend/layers.js` | Empilha as camadas: modos de mistura, o que recalcular a cada mudança e a exportação |
+| `frontend/lettering.js` | Os textos em cima da foto: o lugar de cada letra, o desenho e o estrago delas |
+| `frontend/textbox.js` | O quadro do texto na foto: mover, girar, mudar o tamanho e caber, só com funções puras |
 | `frontend/worker.js` | Roda as camadas fora da tela, para ela não travar |
 | `frontend/app.js` | O editor: o que está sendo editado, desfazer, edição guardada, painéis, abrir e exportar |
 | `frontend/library.js` | A tela de fotos e a tira do editor |
 | `frontend/caption.js`, `frontend/post.js` | O texto do post: as letras e a montagem, em funções puras, e a janela |
 | `frontend/stage.js`, `frontend/curve.js` | A foto no meio (zoom, mover, ferramentas) e o editor de curva |
 | `frontend/controls.js`, `frontend/ui.js` | A lista de controles de cada painel e as peças que os desenham |
-| `frontend/presets.js` | Predefinições de fábrica |
-| `frontend/random.js` | Inventa uma predefinição para a foto aberta, também só com funções puras |
+| `frontend/presets.js`, `frontend/styles.js` | As predefinições de fábrica e os estilos de texto, com as frases deles |
+| `frontend/random.js` | Inventa uma predefinição para a foto aberta, ou um estilo de texto, também só com funções puras |
 | `frontend/demo.js` | A foto de exemplo |
 | `scripts/` | Compilar e testar: as contas (`*.test.js`, com `node --test`) e o `.exe` num Windows (`e2e.js`, `e2e_update.js`) |
 | `frontend/styles.css`, `frontend/index.html` | Aparência e esqueleto da tela |
@@ -153,13 +165,17 @@ Uma predefinição guarda o glitch de uma camada ou a pilha inteira. As de fábr
 
 Todo valor em px precisa ser multiplicado pela escala `s`, e todo sorteio deve usar coordenadas da pré-visualização, para o arquivo exportado sair igual ao que aparece na tela.
 
+## Criar um estilo de texto novo
+
+Em `frontend/styles.js`, acrescente uma entrada em `TEXT_STYLES`, com as frases em `say` e, em `text`, só o que difere de `Lettering.BASE`. `place` é o lugar dele, de `[0, 0]`, no alto à esquerda da foto, a `[1, 1]`, embaixo à direita, e `mode` é a mistura da camada. `size` é a altura de uma maiúscula, e as outras medidas são partes dela: por isso o texto cresce com tudo que tem.
+
 ## Créditos
 
 Ideia, direção e testes: [matheusAFreitas](https://github.com/matheusAFreitas).
 
 ## Fontes
 
-Michroma e Saira Semi Condensed, ambas sob a SIL Open Font License 1.1, incluídas em `frontend/fonts/`.
+As da interface são a Michroma e a Saira Semi Condensed. As dos textos são 24, da Anton à VT323. Todas são livres para usar e distribuir, sob a SIL Open Font License 1.1 ou a Apache License 2.0, e os autores e as licenças estão em [LICENCAS.txt](frontend/fonts/LICENCAS.txt).
 
 ## Licença
 

@@ -21,6 +21,8 @@
 
   const SEEDS = Controls.EFFECTS.map(e => e.seed).filter(Boolean);
   const cur = () => layers.find(l => l.id === sel) || null;
+  const words = () => ({ ...Lettering.BASE, ...cur()?.text }), wordy = () => !!cur()?.text;      // o texto da camada escolhida, e se ela é um
+  const textsOf = stack => stack.filter(l => l.text).map(l => ({ ...Lettering.BASE, ...l.text }));
   const random = () => Math.floor(Math.random() * 1e6);
   function makeLayer(fx, more) {
     const id = nextId++;
@@ -30,7 +32,7 @@
   const cleanFx = () => ({ ...clone(E.BASE), ...BUILTIN_PRESETS["Limpo"], seed: random() });
   const bare = fx => JSON.stringify({ ...clone(E.BASE), ...fx, ...Object.fromEntries(SEEDS.map(k => [k, null])), seed: 0 }), clean = bare(cleanFx());
   // nada foi feito nesta foto ainda
-  const isBlank = () => !crop && JSON.stringify(D) === JSON.stringify(R.NEUTRAL) && !Object.keys(masks).length && layers.every(l => l.mode === "normal" && bare(l.fx) === clean);
+  const isBlank = () => !crop && JSON.stringify(D) === JSON.stringify(R.NEUTRAL) && !Object.keys(masks).length && layers.every(l => !l.text && l.mode === "normal" && bare(l.fx) === clean);
   // uma camada de uma versão anterior, com os nomes de agora
   const renamed = l => {
     const now = n => RENAMED_PRESETS[n] || n;
@@ -168,7 +170,7 @@
     }, true);
     for (const ev of ["pointerup", "pointercancel"]) window.addEventListener(ev, () => { down = false; if (pos >= 0) later(); }, true);
     window.addEventListener("keydown", e => {
-      if (timer && !(e.target === hand && /^(Arrow|Page|Home|End)/.test(e.key))) commit();
+      if (timer && !(e.target === hand && (e.target.tagName === "TEXTAREA" || /^(Arrow|Page|Home|End)/.test(e.key)))) commit();
       hand = e.target;
     }, true);
     // o mouse saiu da janela, talvez para fechar: grava já, sem esperar o meio segundo
@@ -180,7 +182,7 @@
   function changed() { reveal(); touch(); History.later(); }
   // com "Original" ligado, a mudança não apareceria: a tela volta para o glitch. Só o contorno pode ser desenhado no original, onde a borda aparece inteira
   function reveal() { if (compare === "photo" && !drawing) setCompare(""); }
-  function endTyping(which = "input[type=text]") { const a = document.activeElement; if (a && a.matches(which)) a.blur(); }
+  function endTyping(which = "input[type=text], textarea") { const a = document.activeElement; if (a && a.matches(which)) a.blur(); }
 
   /* ---------- edição guardada de cada foto ----------
      Cada passo do histórico vai para o disco na hora, sem esperar a imagem dele: uma
@@ -262,15 +264,16 @@
   })();
 
   /* ---------- palco ---------- */
-  let tab = "color", pulling = false, pointer = null;
+  let tab = "color", home = tab, pulling = false, pointer = null;      // home: a última aba de uma camada de glitch
   const stage = makeStage({
     box: $("stage"), main: { node: $("paneAfter"), canvas: view }, twin: { node: $("paneBefore"), canvas: before },
-    tool: () => (!photo || !shown ? null : draft ? cropTool : painting() ? (tool === "wand" ? wandTool : brushTool) : drawing ? lineTool : pulling && tab === "color" && cur() ? pullTool : grip && gripsNow().length ? gripTool : null),
+    tool: () => (!photo || !shown ? null : draft ? cropTool : painting() ? (tool === "wand" ? wandTool : brushTool) : hot && textSeen() ? textTool : drawing ? lineTool : pulling && tab === "color" && cur() ? pullTool : grip && gripsNow().length ? gripTool : null),
     hover(x, y, e) {
       pointer = x === null ? null : { x, y, shift: e.shiftKey }; if (!stroke) drawMarks();
-      if (draft) cropTool.hover(x, y); else if (tab === "color") curve.draw(); else gripTool.hover(x, y);
+      if (draft) cropTool.hover(x, y); else if (tab === "text") textTool.hover(x, y); else { if (tab === "color") curve.draw(); gripTool.hover(x, y); }
       markHue();
     },
+    clicked(x, y) { const l = !draft && compare !== "photo" && shown && textAt(x, y); if (l) { select(l.id); setTab("text"); textTool.hover(x, y); } },
     changed() { $("btnFit").textContent = stage.zoomed === 1 ? "Ajustar" : stage.zoomed.toFixed(1).replace(".", ",") + "×"; drawMarks(); }
   });
   // o ponto está na parte da foto que aparece, e o mouse, em cima dela
@@ -301,7 +304,7 @@
   let marked = false;
   function drawMarks() {
     const area = painting() ? brush.maskShow && masks[where()] : tab === "fx" && peeked && masks[Layers.limitKey(sel, peeked)], round = painting() && tool === "brush" && !!pointer && !box.classList.contains("hand");
-    const what = !shown || body.classList.contains("loading") ? null : draft ? frameMark
+    const what = !shown || body.classList.contains("loading") ? null : draft ? frameMark : textSeen() && (pointer || textTool.was) ? textMark
       : area || round ? () => { if (area) stripes(area); if (round) ringMark(); } : lineSeen() ? lineMark : gripsNow().length && (gripTool.from || onPhoto()) ? gripMark : null;
     if (!what && !marked) return;
     const d = window.devicePixelRatio || 1, w = Math.round(box.clientWidth * d), h = Math.round(box.clientHeight * d);
@@ -392,11 +395,12 @@
 
   /* ---------- painéis de ajuste ---------- */
   const SYNC = [], WHEN = [];               // funções que levam o estado para cada controle, e os que só aparecem às vezes
-  function place(host, list, get, set) {
-    for (const c of list) { const k = control(c, () => get()[c.k], v => set(c.k, v)); $(host).append(k.node); SYNC.push(k.sync); if (c.when) WHEN.push([k.node, c.when]); }
+  // mark: o começo do id, para dois painéis poderem ter a mesma chave
+  function place(host, list, get, set, mark = "", syncs = SYNC) {
+    for (const c of list) { const k = control({ ...c, k: mark + c.k }, () => get()[c.k], v => set(c.k, v)); $(host).append(k.node); syncs.push(k.sync); if (c.when) WHEN.push([k.node, () => c.when(get())]); }
   }
   const fx = () => (cur() ? cur().fx : E.BASE);
-  const showRows = () => { for (const [row, when] of WHEN) row.hidden = !when(fx()); };
+  const showRows = () => { for (const [row, when] of WHEN) row.hidden = !when(); };
   const SPARE = { sortSkip: E.HUES, bitsSkip: "rgb" };      // onde se escolhe que cores ficam de fora, e a lista de cada um
   function setFx(k, v) {
     const f = cur().fx, was = { ...f };
@@ -431,7 +435,7 @@
     const head = control({ k: e.toggle, t: "toggle", label: e.title }, () => fx()[e.toggle], v => { setFx(e.toggle, v); syncControls(); });
     inside.id = e.toggle + "-controls"; box.append(head.node, inside); $("effects").append(box);
     inside.append(areaRow(e.toggle)); place(inside.id, e.controls, fx, setFx);
-    if (e.seed) { const row = seedRow(e.seed); inside.append(row); if (e.rolls) WHEN.push([row, e.rolls]); }
+    if (e.seed) { const row = seedRow(e.seed, () => E.seedOf(fx(), e.seed), v => setFx(e.seed, v), "Só este efeito muda"); inside.append(row); if (e.rolls) WHEN.push([row, () => e.rolls(fx())]); }
     SYNC.push(() => { head.sync(); box.classList.toggle("on", fx()[e.toggle]); });
   }
   // onde um efeito pega: na foto toda ou só na área que a pessoa escolher, no painel Máscara. Com o mouse em cima, ela aparece na foto
@@ -443,12 +447,12 @@
     SYNC.push(sync);
     return node;
   }
-  // o sorteio de um efeito: o mesmo número faz sempre o mesmo desenho
-  function seedRow(k) {
+  // um sorteio: o mesmo número faz sempre o mesmo desenho
+  function seedRow(k, get, set, hint) {
     const row = el("div", "row seed"), lab = el("label", "", "Sorteio"), inp = el("input"), roll = button("", "Sortear", () => put(random()));
-    const sync = () => { inp.value = E.seedOf(fx(), k); }, put = v => { setFx(k, Math.max(0, Math.min(999999, Math.floor(v) || 0))); sync(); };
+    const sync = () => { inp.value = get(); }, put = v => { set(Math.max(0, Math.min(999999, Math.floor(v) || 0))); sync(); };
     inp.type = "text"; inp.id = lab.htmlFor = k; inp.inputMode = "numeric"; inp.maxLength = 6; inp.autocomplete = "off"; inp.title = "O mesmo número faz sempre o mesmo desenho";
-    roll.id = k + "-roll"; roll.title = "Só este efeito muda"; roll.prepend(icon("dice"));
+    roll.id = k + "-roll"; roll.title = hint; roll.prepend(icon("dice"));
     inp.addEventListener("change", () => put(+inp.value.replace(/\D/g, "")));
     inp.addEventListener("keydown", e => { if (e.key === "Enter") inp.blur(); });
     row.append(lab, inp, roll); SYNC.push(sync);
@@ -583,7 +587,7 @@
       if (this.from) return;
       const was = grip;
       grip = onPhoto() ? Grips.near(gripsNow(), x, y, shown.width, shown.height, 7 / stage.scale) : null;
-      box.dataset.grip = !grip ? "" : grip.k === "band" || grip.k === "wave" || grip.spot ? "move" : grip.dir && !E.upright(grip.dir) ? "ew" : "ns";
+      box.dataset.grip = !grip ? (tab !== "mask" && !drawing && !pulling && x !== null && compare !== "photo" && textAt(x, y) ? "pick" : "") : grip.k === "band" || grip.k === "wave" || grip.spot ? "move" : grip.dir && !E.upright(grip.dir) ? "ew" : "ns";
       if (was !== grip) { stage.cursor(); drawMarks(); }
     },
     down(x, y) { this.hover(x, y); this.from = grip && [x, y]; this.moving = false; },      // um Ctrl+Z pode ter mexido na peça com o mouse parado
@@ -636,10 +640,14 @@
     $("fxCount").textContent = n || ""; $("maskDot").textContent = keysOf(sel).length ? "●" : "";
     $("btnDuplicate").disabled = $("btnDelete").disabled = !l;
     $("layerControls").hidden = !l; syncForm();
-    $("over").parentNode.classList.toggle("off", !!l && layers[0] === l);     // embaixo de todas, as duas opções dão no mesmo
+    $("over").closest(".row").hidden = wordy(); $("over").closest(".row").classList.toggle("off", !!l && layers.slice(0, layers.indexOf(l)).every(o => o.text));     // embaixo de todas, as duas opções dão no mesmo
     $("hold").closest(".row").classList.toggle("off", !fx().sortOn);
-    if (tab === "photo") tab = "color";       // "Revelação" é da foto; numa camada, o primeiro painel é a cor
-    for (const b of $("tabs").children) b.hidden = b.dataset.tab !== "info" && (b.dataset.tab === "photo") === !!l;
+    // cada tipo de camada tem as suas abas; quem volta para uma de glitch volta para a aba em que estava
+    const tabs = !l ? ["photo", "info"] : l.text ? ["text", "mask", "info"] : ["color", "fx", "mask", "info"];
+    if (l && !tabs.includes(tab)) { tab = l.text ? "text" : home; hot = null; }
+    if (tab === "color" || tab === "fx") home = tab;
+    for (const b of $("tabs").children) b.hidden = !tabs.includes(b.dataset.tab);
+    syncText();
     $("tab-photo").hidden = $("tab-info").hidden = !photo; $("develop").hidden = !(photo && photo.raw); $("noDevelop").hidden = !$("develop").hidden;
     $("noLayer").textContent = layers.length ? "Para mexer no glitch, escolha uma camada à esquerda." : "Esta foto está sem camadas. Escolha uma predefinição ou crie uma camada no +.";
     body.dataset.tab = draft ? "crop" : l || tab === "info" ? tab : "photo";
@@ -659,6 +667,7 @@
   // on: o efeito que o painel Máscara vai limitar; sem ele, a máscara é a da camada
   function setTab(t, on = "") {
     if (!cur() && t !== "photo" && t !== "info") return;
+    if (t === "text" && !wordy()) return;
     if (t === "mask" && tab !== t) cameFrom = tab;
     tab = t; peeked = ""; if (t !== "color" && pulling) setPulling(false);
     setAim(on); paint();
@@ -688,7 +697,8 @@
       const row = el("li"), text = el("div", "text"), name = el("span", "name", l.name), strip = el("canvas", "strip");
       const eye = button("tool eye", l.on ? "Esconder a camada" : "Mostrar a camada", () => { l.on = !l.on; renderLayers(); syncBrush(); changed(); }, l.on ? "eye" : "hidden");
       row.dataset.id = l.id; row.tabIndex = 0; row.classList.toggle("off", !l.on);
-      palette(strip, l.fx); text.append(name, strip); row.append(eye, canvas("face", 48), text);
+      if (l.text) text.append(name, el("span", "hint", "Texto")); else { palette(strip, l.fx); text.append(name, strip); }
+      row.append(eye, canvas("face", 48), text);
       if (masks[l.id]) {
         const m = button("mask", "Editar a máscara", () => { select(l.id); setTab("mask"); }), c = canvas("", 24);
         m.textContent = ""; m.title = "Editar a máscara"; m.setAttribute("aria-label", "Editar a máscara"); drawMaskFace(c, masks[l.id]); m.append(c); row.append(m);
@@ -709,7 +719,7 @@
   }
   function select(id) {
     if (sel === id) return;
-    sel = id; markLayer(); syncControls(); syncBrush(); markPresets(); touch();
+    sel = id; markLayer(); syncControls(); syncBrush(); syncShelf(); touch();
   }
   // pelo teclado: setas escolhem, Ctrl e setas mudam a ordem, F2 muda o nome
   list.addEventListener("keydown", e => {
@@ -763,6 +773,7 @@
     const l = cur(); if (!l) return;
     const copy = { ...clone(l), id: nextId++, name: l.name.replace(/ \(cópia\)$/, "") + " (cópia)", auto: false };
     masks = { ...masks, ...Object.fromEntries(keysOf(l.id).map(key => [key.replace(/^\d+/, copy.id), masks[key]])) };
+    if (l.text) Object.assign(copy.text, { x: l.text.x + 24 / px.width, y: l.text.y + 24 / px.height, place: null });      // um pouco ao lado, para dar para ver que são dois
     insert(copy);
   }
   function deleteLayer() {
@@ -811,13 +822,15 @@
   function syncBrush() {
     const on = aimed(), m = masks[where()], wand = tool === "wand", names = Object.fromEntries(Controls.AIM[0].options);
     press($("maskTool").children, b => b.dataset.tool === tool); press($("maskWay").children, b => (b.dataset.way === "reveal") === erase);
-    $("wandControls").hidden = !wand; $("brushControls").hidden = wand; $("maskControls").hidden = !!on;
+    $("wandControls").hidden = !wand; $("brushControls").hidden = wand;
     // na lista ficam só os efeitos ligados, e uma bolinha marca quem já tem a sua área
     for (const o of $("aim").children) { o.hidden = !!o.value && !fx()[o.value]; o.textContent = names[o.value] + (masks[o.value ? Layers.limitKey(sel, o.value) : sel] ? " ●" : ""); }
-    const who = on ? `“${names[on]}”` : "o glitch desta camada", free = on ? "livre de " + who : "livre desta camada";
+    const text = wordy(), who = on ? `“${names[on]}”` : text ? "o texto" : "o glitch desta camada", free = text ? "na frente do texto" : on ? "livre de " + who : "livre desta camada";
+    $("btnProtect").textContent = text ? "Esconder o texto" : "Proteger"; $("btnReveal").textContent = text ? "Mostrar" : "Pôr glitch"; $("btnMaskAll").textContent = text ? "Esconder tudo" : "Proteger tudo";
+    $("aimControls").hidden = text; $("maskControls").hidden = text || !!on;
     $("maskHint").textContent = (wand && fresh() ? "Pegou coisa demais? Baixe a tolerância, que o clique se refaz. Faltou um pedaço? Clique nele também."
-      : (erase ? `${wand ? "Clique no pedaço da foto" : "Pinte na foto"} onde ${who} deve entrar.${m ? "" : " Ele sai do resto."}`
-        : `${wand ? "Clique no pedaço da foto que" : "Pinte na foto o que"} deve ficar ${free}.`) + (m && brush.maskShow ? " O que está listrado já está protegido." : ""))
+      : (erase ? `${wand ? "Clique no pedaço da foto" : "Pinte na foto"} onde ${who} deve ${text ? "aparecer" : "entrar"}.${m ? "" : " Ele sai do resto."}`
+        : `${wand ? "Clique no pedaço da foto que" : "Pinte na foto o que"} deve ficar ${free}${text ? ", como uma árvore ou um prédio" : ""}.`) + (m && brush.maskShow ? ` O que está listrado já está ${text ? "na frente dele" : "protegido"}.` : ""))
       + (cur() && !cur().on ? " A camada está escondida: clique no olho dela para ver o resultado." : "");
     $("tol").closest(".row").classList.toggle("off", !brush.edges);
     $("btnMaskInvert").disabled = $("btnMaskClear").disabled = !m;
@@ -868,7 +881,9 @@
 
   /* ---------- predefinições ----------
      "b:" de fábrica, "u:" da pessoa e "last" para as camadas da foto anterior.
-     Uma com `state` vale para a camada escolhida; uma com `layers` troca todas. */
+     Uma com `state` vale para a camada escolhida; uma com `layers` troca todas.
+     Com um texto escolhido, a lista é a dos estilos de texto, que têm `text` e, se não for a
+     normal, a mistura em `mode`: "s:" de fábrica (styles.js) e "v:" da pessoa. */
   let presets = [], unknown = [], lastLook = null, saveAll = false;   // unknown: as que esta versão não entende, que ficam no arquivo como estão
   const TW = 128, TH = 88, drawn = new Map();       // predefinição -> miniatura feita com a foto atual
   const Store = native
@@ -880,23 +895,38 @@
     const all = await Store.load() || [];
     presets = all.filter(usable); unknown = all.filter(p => !usable(p)); loaded = true; renderPresets();
   }
-  const usable = p => { try { return typeof p.name === "string" && !!(p.state || p.layers) && stackOf(p).every(l => E.lutsFor(l.fx)); } catch (_) { return false; } };
+  const usable = p => { try { return typeof p.name === "string" && (p.text ? typeof p.text.say === "string" && p.text.font in Lettering.FONTS : !!(p.state || p.layers) && stackOf(p).every(l => E.lutsFor(l.fx))); } catch (_) { return false; } };
   const stackOf = p => p.layers || [{ ...Layers.NEW, fx: { ...clone(E.BASE), ...p.state } }];
   function presetList() {
     const all = Object.entries(BUILTIN_PRESETS).map(([name, state]) => ({ key: "b:" + name, name, state }));
     if (lastLook) all.unshift({ key: "last", name: "Da foto anterior", layers: lastLook });
-    return all.concat(presets.map(p => ({ ...p, key: "u:" + p.name, user: true })));
+    return all.concat(presets.filter(p => !p.text).map(p => ({ ...p, key: "u:" + p.name, user: true })));
+  }
+  const styleList = () => Object.entries(TEXT_STYLES).map(([name, { mode, text }]) => ({ key: "s:" + name, name, mode, text: { ...text, say: phrasesOf(name)[0] } }))
+    .concat(presets.filter(p => p.text).map(p => ({ ...p, key: "v:" + p.name, user: true })));
+  let shelf = "glitch", rolled = { glitch: 0, text: 0 };       // a lista que está à mostra, e até onde cada uma foi rolada
+  const shelfList = () => (shelf === "text" ? styleList() : presetList());
+  // troca a lista quando a pessoa escolhe uma camada do outro tipo
+  function syncShelf() {
+    const now = wordy() ? "text" : "glitch";
+    if (now === shelf) { markPresets(); return; }
+    rolled[shelf] = $("presets").scrollTop; shelf = now; presetForm(false);
+    const text = now === "text";
+    $("presetsTitle").textContent = text ? "Estilos" : "Predefinições"; $("btnInvent").lastChild.textContent = text ? "Aleatório" : "Aleatória";
+    $("btnInvent").title = text ? "Inventar um estilo para este texto, sem salvar (R)" : "Inventar um visual para esta foto, sem salvar (R)";
+    $("presetName").placeholder = text ? "Nome do estilo" : "Nome da predefinição"; $("presetName").setAttribute("aria-label", $("presetName").placeholder);
+    renderPresets(); $("presets").scrollTop = rolled[now];
   }
   function renderPresets() {
-    $("presets").replaceChildren(...presetList().map(p => {
-      const tile = el("div", "tile"), use = button("use", p.name, () => applyPreset(p)), pic = el("canvas", "pic"), strips = el("span", "strips");
-      pic.width = TW; pic.height = TH; use.textContent = "";
-      for (const l of stackOf(p).slice().reverse()) { const s = el("canvas", "strip"); palette(s, l.fx); strips.append(s); }
+    $("presets").replaceChildren(...shelfList().map(p => {
+      const tile = el("div", "tile"), use = button("use", p.name, () => (p.text ? applyStyle(p) : applyPreset(p))), pic = el("canvas", "pic"), strips = el("span", "strips"), k = p.text ? 2 : 1;      // letras precisam de mais pontos
+      pic.width = TW * k; pic.height = TH * k; use.textContent = "";
+      if (!p.text) for (const l of stackOf(p).slice().reverse()) { const s = el("canvas", "strip"); palette(s, l.fx); strips.append(s); }
       use.append(pic, strips, el("span", "name", p.name)); use.title = p.name + (p.layers ? ` (${p.layers.length} camada${p.layers.length > 1 ? "s" : ""}, troca todas)` : "");
       tile.dataset.key = p.key; tile.append(use);
       if (p.user) {
         const del = button("del", "×", () => {
-          if (del.dataset.armed) { deletePreset(p.name); return; }
+          if (del.dataset.armed) { deletePreset(p); return; }
           del.dataset.armed = "1"; del.textContent = "Apagar?";
           setTimeout(() => { delete del.dataset.armed; del.textContent = "×"; }, 2500);
         });
@@ -913,15 +943,16 @@
     if (tiling || !photo || flying || dirty) return;
     tiling = true;
     const version = () => `${photo.id} ${photo.raw ? JSON.stringify(D) : ""} `;
-    for (const p of presetList()) {
-      const tile = $("presets").querySelector(`[data-key="${CSS.escape(p.key)}"]`), want = version() + JSON.stringify(stackOf(p));
+    for (const p of shelfList()) {
+      const tile = $("presets").querySelector(`[data-key="${CSS.escape(p.key)}"]`), want = version() + JSON.stringify(p.text ? [p.text, p.mode] : stackOf(p));
       if (!tile || tile.dataset.done === want) continue;
       if (flying || dirty) break;             // a foto em si vem antes
       if (!drawn.has(want)) {
-        const d = await work.ask({ do: "tile", layers: stackOf(p), tw: TW, th: TH }).catch(err => { console.error(err); return new Uint8ClampedArray(TW * TH * 4); });
+        const k = p.text ? 2 : 1, tw = TW * k, th = TH * k;
+        const d = await work.ask(p.text ? { do: "look", text: p.text, mode: p.mode, tw, th } : { do: "tile", layers: stackOf(p), tw, th }).catch(err => { console.error(err); return new Uint8ClampedArray(tw * th * 4); });
         if (!want.startsWith(version())) break;   // a foto mudou no meio
         if (drawn.size > 200) drawn.clear();
-        drawn.set(want, new ImageData(d, TW, TH));
+        drawn.set(want, new ImageData(d, tw, th));
       }
       if (tile.isConnected) { tile.querySelector(".pic").getContext("2d").putImageData(drawn.get(want), 0, 0); tile.dataset.done = want; }
     }
@@ -932,20 +963,26 @@
   function applyPreset(p) {
     if (!photo) return;
     curve.free();
-    if (p.layers) {
-      layers = p.layers.map(l => makeLayer(l.fx, renamed({ ...clone(l), preset: p.key }))); masks = {};
-      sel = layers.length ? layers[layers.length - 1].id : 0;
-      say(`Camadas trocadas por “${p.name}”. Ctrl+Z desfaz.`);
-    } else {
-      let l = cur() || layers[layers.length - 1];
-      if (!l) layers.push(l = makeLayer(cleanFx()));
-      const was = l.fx;
-      l.fx = { ...clone(E.BASE), ...clone(p.state) };
-      for (const [dir, at] of Object.entries(was.smearLine || {})) if (Array.isArray(at)) l.fx.smearLine = { ...l.fx.smearLine, [dir]: at };      // o contorno desenhado é da foto
-      if (p.key.startsWith("b:")) for (const k of ["seed", ...SEEDS]) l.fx[k] = was[k];      // as de fábrica mantêm os sorteios da camada
-      if (l.auto) l.name = p.name;
-      l.preset = p.key; l.on = true; sel = l.id;
-    }
+    if (p.layers) { applyStack(p); return; }
+    let l = cur() || layers.findLast(o => !o.text);
+    if (!l) layers.unshift(l = makeLayer(cleanFx()));      // embaixo dos textos, para eles continuarem inteiros
+    const was = l.fx;
+    l.fx = { ...clone(E.BASE), ...clone(p.state) };
+    for (const [dir, at] of Object.entries(was.smearLine || {})) if (Array.isArray(at)) l.fx.smearLine = { ...l.fx.smearLine, [dir]: at };      // o contorno desenhado é da foto
+    if (p.key.startsWith("b:")) for (const k of ["seed", ...SEEDS]) l.fx[k] = was[k];      // as de fábrica mantêm os sorteios da camada
+    if (l.auto) l.name = p.name;
+    l.preset = p.key; l.on = true; sel = l.id;
+    syncAll(); changed();
+  }
+  // uma pilha inteira no lugar da que está na foto; um texto que estava no tamanho automático se ajeita nesta
+  async function applyStack(p) {
+    const now = photo;
+    await Lettering.load(textsOf(p.layers));
+    if (photo !== now || draft || body.classList.contains("loading")) return;
+    layers = p.layers.map(l => makeLayer(l.fx, renamed({ ...clone(l), preset: p.key }))); masks = {};
+    for (const l of layers) if (l.text) l.text = TextBox.settle(l.text, px.width, px.height, part());
+    sel = layers.length ? layers[layers.length - 1].id : 0;
+    say(`Camadas trocadas por “${p.name}”. Ctrl+Z desfaz.`);
     syncAll(); changed();
   }
   /* Um visual inventado para o pedaço da foto que aparece (ver random.js). Não entra na
@@ -953,6 +990,7 @@
   let explained = false;
   function invent() {
     if (!photo || !shown) return;
+    if (wordy()) { const p = Random.text(); applyStyle({ key: "", ...p, text: { ...p.text, say: words().say } }); return; }
     const a = part(), s = Math.min(1, 160 / Math.max(a.w, a.h)), w = Math.max(1, Math.round(a.w * s)), h = Math.max(1, Math.round(a.h * s));
     applyPreset({ key: "", name: "Aleatória", state: Random.preset({ ...Layers.crop(cur() && input || px.data, px.width, px.height, w, h, a), w, h }) });
     if (!explained) say("Gostou? Clique em Salvar. O Ctrl+Z volta ao anterior.");
@@ -960,12 +998,12 @@
   }
   $("btnInvent").addEventListener("click", invent);
 
-  const single = () => cur() || (layers.length === 1 ? layers[0] : null);   // a camada de "Só esta camada"
+  const single = () => cur() || (layers.length === 1 && !layers[0].text ? layers[0] : null);   // a camada de "Só esta camada"
   function presetForm(open) {
     $("presetForm").hidden = !open; setSaveAll(false); syncForm();
     if (open) { $("presetName").value = ""; $("presetName").focus(); }
   }
-  function syncForm() { const l = single(); $("presetWhat").hidden = layers.length < 2 || !l; if (!l || layers.length < 2) setSaveAll(!l); }
+  function syncForm() { const l = single(), one = !!l && (l.text || layers.length < 2); $("presetWhat").hidden = !l || one; if (!l || one) setSaveAll(!l); }
   function setSaveAll(on) { saveAll = on; press($("presetWhat").children, b => (b.dataset.what === "all") === on); }
   for (const b of $("presetWhat").children) b.addEventListener("click", () => setSaveAll(b.dataset.what === "all"));
   $("btnSavePreset").addEventListener("click", () => presetForm($("presetForm").hidden));
@@ -979,23 +1017,173 @@
     if (!loaded) { say("Não consegui ler as suas predefinições, então não dá para salvar outra agora.", { bad: true }); return; }
     if (!name) { say("Dê um nome à predefinição antes de salvar."); $("presetName").focus(); return; }
     if (!layers.length) { say("Crie uma camada antes de salvar uma predefinição."); return; }
-    const entry = saveAll ? { name, layers: layers.map(portable) } : { name, state: portable(single()).fx };
-    const at = presets.findIndex(p => p.name === name), next = presets.slice(), owners = saveAll ? layers.slice() : [single()];
+    const entry = saveAll ? { name, layers: layers.map(portable) } : single().text ? styleOf(name, single()) : { name, state: portable(single()).fx };
+    const at = presets.findIndex(p => p.name === name && !p.text === !entry.text), next = presets.slice(), owners = saveAll ? layers.slice() : [single()];
     if (at >= 0) next[at] = entry; else next.push(entry);
     if (!await savePresets(next)) return;
-    for (const l of owners) l.preset = "u:" + name;
+    for (const l of owners) l.preset = (entry.text ? "v:" : "u:") + name;
     presetForm(false); renderPresets(); History.later();
-    say((at >= 0 ? "Predefinição atualizada: " : "Predefinição salva: ") + name);
+    say(entry.text ? (at >= 0 ? "Estilo atualizado: " : "Estilo salvo: ") + name : (at >= 0 ? "Predefinição atualizada: " : "Predefinição salva: ") + name);
   });
-  async function deletePreset(name) {
-    if (await savePresets(presets.filter(p => p.name !== name))) { renderPresets(); say("Predefinição apagada: " + name); }
+  async function deletePreset({ name, text }) {
+    if (await savePresets(presets.filter(p => p.name !== name || !p.text !== !text))) { renderPresets(); say((text ? "Estilo apagado: " : "Predefinição apagada: ") + name); }
   }
   async function savePresets(next) {
     try { await Store.save([...next, ...unknown]); presets = next; return true; }
     catch (err) { console.error(err); say("Não consegui gravar as predefinições. Confira se o disco está cheio.", { bad: true }); return false; }
   }
 
-  function syncAll() { renderLayers(); syncControls(); syncBrush(); markPresets(); syncCrop(); paint(); }
+  function syncAll() {
+    renderLayers(); syncControls(); syncBrush(); syncShelf(); syncCrop(); paint();
+    const T = textsOf(layers);
+    if (!T.every(Lettering.loaded)) Lettering.load(T).then(drawMarks);      // o quadro de um texto só aparece com a fonte dele
+  }
+
+  /* ---------- textos ----------
+     Um texto é uma camada que só escreve por cima das de baixo (ver lettering.js). Embaixo
+     das outras, o glitch delas pega nele também. O lugar, o giro e o tamanho se mexem na
+     própria foto, na aba Texto (ver textbox.js). */
+  const REACH = 11, ARM = 26, PAD = 8;       // em px da tela: até onde uma alça pega, a distância da que gira e a folga do quadro
+  let hot = null, lastStyle = "", greeted = false;       // hot: { l, piece }, o texto debaixo do mouse e por onde ele seria pego
+  const phrase = $("say");
+  const frameOf = l => TextBox.of({ ...Lettering.BASE, ...l.text }, px.width, px.height, PAD / stage.scale);
+  // o texto que está à vista neste ponto da foto
+  const textAt = (x, y) => layers.findLast(l => { const q = l.text && l.on && l.opacity > 0 && frameOf(l); return !!q && TextBox.has(q, x, y); });
+  const textSeen = () => tab === "text" && wordy() && !!shown && !draft && compare !== "photo";
+  // o nome da camada enquanto a pessoa não dá outro
+  const titleOf = T => (T.say.split("\n").find(row => row.trim()) || "Texto").trim().slice(0, 40);
+  // as frases que combinam com um estilo; a data da câmera é a da foto
+  function phrasesOf(name) {
+    const { say, date } = TEXT_STYLES[name], [, y, m, d] = /^\d\d(\d\d):(\d\d):(\d\d)/.exec(photo?.info?.taken || "") || [];
+    return date && y ? [`${y} ${m} ${d}`, ...say] : say;
+  }
+
+  /* O texto da camada escolhida mudou. mine: só mudou o que é da pessoa, como as palavras e o
+     lugar, e o estilo continua o mesmo. */
+  function setText(more, mine) {
+    const l = cur(), T = { ...l.text, ...more }, ready = Lettering.loaded(T), w = px.width, h = px.height, now = ready ? TextBox.settle(T, w, h, part()) : T;
+    l.text = ready && "say" in more && !T.place ? TextBox.keep(l.text, now, w, h) : now;
+    if (!mine && l.preset) { l.preset = ""; markPresets(); }
+    if (l.auto) { l.name = titleOf(T); const n = list.querySelector(`[data-id="${l.id}"] .name`); if (n) n.textContent = l.name; }
+    syncText(); showRows(); changed();
+    if (!ready) Lettering.load([T]).then(() => { if (cur() === l) setText({}, true); });      // só com a fonte dá para medir
+  }
+  // o que muda num controle; o tamanho, a quebra e o giro que a pessoa escolhe deixam de ser automáticos
+  function setPart(k, v) {
+    const own = { size: { want: 0 }, wrap: { want: 0 }, spin: { place: null }, align: {} }[k];
+    setText({ [k]: v, ...own }, !!own);
+  }
+  const textSyncs = [];
+  // embaixo de alguma camada de glitch, ele também se estraga
+  const hurt = control({ k: "t-hurt", t: "toggle", label: "O glitch pega no texto", title: "O texto vai para baixo das outras camadas, e o glitch delas estraga ele junto com a foto. Dá no mesmo arrastar a camada na lista." },
+    () => wordy() && layers.slice(layers.indexOf(cur())).some(l => !l.text),
+    on => moveLayer(cur(), on ? layers.filter(l => l !== cur()).findIndex(l => !l.text) : layers.length - 1));
+  $("textControls").append(hurt.node);
+  for (const [i, { title, open, busy, seed, controls }] of Controls.TEXT.entries()) {
+    const box = el("section", "effect"), inside = el("div", "inside"), dot = el("i", "", "●"), head = button("fold", "", () => { const on = box.classList.toggle("on"); head.setAttribute("aria-expanded", String(on)); });
+    head.append(icon("fold"), el("span", "", title), dot); head.setAttribute("aria-expanded", String(!!open)); box.classList.toggle("on", !!open);
+    inside.id = "text-" + i; box.append(head, inside); $("textControls").append(box);
+    place(inside.id, controls, words, setPart, "t-", textSyncs);
+    if (seed) { const row = seedRow("t-seed", () => words().seed, v => setText({ seed: v }), "As letras se estragam de outro jeito"); inside.append(row); }
+    textSyncs.push(() => { dot.hidden = !busy || !busy(words()); });
+  }
+  function syncText() {
+    if (!wordy()) return;
+    const { say: now } = words();
+    if (phrase.value !== now) phrase.value = phrase.was = now;
+    hurt.sync(); hurt.node.hidden = layers.every(l => l.text);
+    for (const f of textSyncs) f();
+  }
+
+  // um texto novo, por cima de tudo, com o último estilo usado e a frase dele pronta para ser trocada
+  async function newText() {
+    if (!photo || !shown || body.classList.contains("loading")) return;
+    closeCrop(true); body.classList.remove("bare");
+    const now = photo, all = styleList(), p = all.find(s => s.key === lastStyle) || all[0];
+    await Lettering.load([p.text]);
+    if (photo !== now || draft || body.classList.contains("loading")) return;
+    const T = TextBox.dress(null, p.text, px.width, px.height, part());
+    const l = makeLayer(cleanFx(), { preset: p.key, mode: p.mode || "normal", text: p.mode ? T : Lettering.suit(T, shown.data, px.width, px.height) });
+    l.name = titleOf(T); layers.push(l); sel = l.id; tab = "text"; syncAll(); changed(); phrase.focus(); phrase.select();
+    if (!greeted) say("Escreva o que quiser. Na foto, arraste o texto ou puxe um canto dele.");
+    greeted = true;
+  }
+  async function applyStyle(p) {
+    const l = cur(), was = l.text;
+    await Lettering.load([was, p.text]);
+    if (cur() !== l || l.text !== was) return;
+    const T = TextBox.dress(was, p.text, px.width, px.height, part());
+    l.text = p.mode ? T : Lettering.suit(T, input || shown.data, px.width, px.height); l.mode = p.mode || "normal"; l.preset = p.key; l.on = true;
+    if (l.auto) l.name = titleOf(l.text);
+    if (p.key) lastStyle = p.key; else if (!explained) { say("Gostou? Clique em Salvar. O Ctrl+Z volta ao anterior."); explained = true; }
+    syncAll(); changed();
+  }
+  // o estilo de um texto, para guardar: o lugar e o tamanho contam a partir da foto que aparece
+  function styleOf(name, { text: T, mode }) {
+    const a = part(), { typed, want, x, y, ...look } = T;
+    return { name, ...(mode !== "normal" && { mode }), text: { ...look, place: TextBox.placeOf(T, px.width, px.height, a), size: want || +(T.size * PREVIEW_LONG / Math.max(a.w, a.h)).toFixed(1) } };
+  }
+  function editWords() { setTab("text"); phrase.focus(); phrase.setSelectionRange(phrase.value.length, phrase.value.length); }
+
+  phrase.addEventListener("focus", () => { phrase.was = phrase.value; });
+  phrase.addEventListener("input", () => setText({ say: phrase.value, typed: true }, true));
+  phrase.addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); phrase.blur(); } });
+  $("btnText").addEventListener("click", newText);
+  $("btnPhrase").addEventListener("click", () => {
+    const T = words(), name = cur().preset.slice(2), own = T.back === "window" ? phrasesOf("Erro") : T.font === "digits" ? phrasesOf("Câmera") : cur().preset.startsWith("s:") ? phrasesOf(name) : [];
+    const free = T.back !== "window" && T.font !== "digits", all = (own.length > 1 && (!free || Math.random() < 0.6) ? own : TEXT_PHRASES).filter(s => s !== T.say);
+    setText({ say: all[Math.floor(Math.random() * all.length)], typed: true }, true);
+  });
+  $("btnMiddle").addEventListener("click", () => setText({ place: [0.5, 0.5], spin: 0 }, true));
+  box.addEventListener("dblclick", () => { if (textSeen() && hot && hot.piece.k === "move") editWords(); });
+
+  const textTool = {
+    was: null, from: null, piece: null, moving: false, mids: [],        // was: o texto no começo do arrasto
+    // uma alça ou o meio do texto escolhido; fora dele, outro texto que esteja à vista
+    at(x, y) {
+      const l = cur(), q = l.on && frameOf(l), piece = q && TextBox.grab(q, x, y, REACH / stage.scale, ARM / stage.scale), other = piece ? null : textAt(x, y);
+      return piece ? { l, piece } : other ? { l: other, piece: { k: "move" } } : null;
+    },
+    hover(x, y) {
+      if (this.was) return;
+      const had = hot;
+      hot = x !== null && textSeen() ? this.at(x, y) : null;
+      box.dataset.grip = hot ? TextBox.cursor(frameOf(hot.l), hot.piece) : "";
+      if (!had !== !hot || (had && had.l !== hot.l)) { stage.cursor(); drawMarks(); }
+    },
+    down(x, y) {
+      this.hover(x, y);
+      if (!hot) return;
+      select(hot.l.id); this.was = words(); this.from = [x, y]; this.piece = hot.piece; this.moving = false;
+    },
+    move(x, y) {
+      if (!this.was || (!this.moving && Math.hypot(x - this.from[0], y - this.from[1]) * stage.scale < 3)) return;      // um clique que tremeu não muda nada
+      const { k } = this.piece, { set, mids = [] } = TextBox.drag(this.was, this.piece, this.from, [x, y], px.width, px.height, part(), 7 / stage.scale);
+      this.moving = true; this.mids = mids;
+      setText({ ...set, place: null, ...((k === "size" || k === "wrap") && { want: 0 }) }, true); drawMarks();
+    },
+    up() { this.was = null; this.mids = []; drawMarks(); }
+  };
+  // o quadro do texto escolhido, com as alças, e o do que está debaixo do mouse; no lado a lado, só na editada
+  function textMark() {
+    const a = part(), s = stage.scale, spot = (x, y) => { const p = stage.spots(x, y).pop(); return [p.x, p.y]; }, { left, right } = stage.spots(a.x, a.y).pop(), [midX, midY] = textTool.mids;
+    const ring = l => { const q = frameOf(l), [x0, y0, x1, y1] = q.box; g.beginPath(); for (const [u, v] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) g.lineTo(...spot(...TextBox.out(q, u, v))); g.closePath(); return q; };
+    g.save(); g.beginPath(); g.rect(left, 0, right - left, box.clientHeight); g.clip(); g.beginPath();
+    if (midX) { g.moveTo(...spot(a.x + a.w / 2, a.y)); g.lineTo(...spot(a.x + a.w / 2, a.y + a.h)); }
+    if (midY) { g.moveTo(...spot(a.x, a.y + a.h / 2)); g.lineTo(...spot(a.x + a.w, a.y + a.h / 2)); }
+    outline("#ff4fa0", 1);
+    if (hot && hot.l !== cur() && layers.includes(hot.l)) { ring(hot.l); outline("#fff", 1); }
+    if (cur().on && frameOf(cur())) {
+      const q = ring(cur()), dots = TextBox.handles(q, ARM / s), [turn] = dots;
+      g.moveTo(...spot(...TextBox.out(q, turn.at[0], q.box[1]))); g.lineTo(...spot(...TextBox.out(q, ...turn.at))); outline("#fff", 1.5);
+      for (const { k, at } of dots) {
+        g.save(); g.translate(...spot(...TextBox.out(q, ...at))); g.rotate(q.turn); g.beginPath();
+        if (k === "turn") g.arc(0, 0, 6, 0, 7); else if (k === "size") g.rect(-5, -5, 10, 10); else g.rect(-3, -8, 6, 16);
+        g.strokeStyle = "#000"; g.lineWidth = 3; g.stroke(); g.fillStyle = k === "turn" ? "#ff4fa0" : "#fff"; g.fill(); g.restore();
+      }
+    }
+    g.restore();
+  }
 
   /* ---------- corte ----------
      Durante o corte a foto aparece inteira, e o que está sendo arrastado é `draft`. Ele
@@ -1013,6 +1201,7 @@
     if (!draft) return;
     const c = keep ? (Crop.cuts(draft, photo.w, photo.h) ? draft : null) : crop, same = JSON.stringify(c) === JSON.stringify(crop);
     draft = null; crop = c; delete box.dataset.grip;
+    if (!same) for (const l of layers) if (l.text && Lettering.loaded(l.text)) l.text = TextBox.settle(l.text, px.width, px.height, part());      // o que ninguém arrastou se ajeita no corte
     syncControls(); syncCrop(); paint(); stage.cursor(); touch();
     if (!same) History.commit();
   }
@@ -1404,7 +1593,7 @@
     if (document.querySelector("dialog[open]")) return;
     // no meio de um arrasto na foto os atalhos esperam: trocar de foto ou apagar a camada levaria o arrasto junto
     if (stage.busy && e.key !== "Shift") return e.preventDefault();
-    const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey, t = document.activeElement || body, writing = t.matches("input[type=text], select");
+    const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey, t = document.activeElement || body, writing = t.matches("input[type=text], select") || (t === phrase && !(mod && /^[zy]$/.test(k) && phrase.value === phrase.was));      // sem nada digitado, o Ctrl+Z é o do app
     const busy = body.classList.contains("loading"), inEdit = body.dataset.view === "edit", editing = inEdit && photo && !busy;
     const run = f => { e.preventDefault(); f(); };
     if (k === "f11" && native) return run(() => window.runtime.WindowIsFullscreen().then(on => (on ? window.runtime.WindowUnfullscreen() : window.runtime.WindowFullscreen())));
@@ -1436,6 +1625,8 @@
     if (k === "\\" || k === "y") return run(() => { if (!e.repeat) $(k === "y" ? "btnSide" : "btnOriginal").click(); });
     if (k === "c") return run(openCrop);
     if (k === "l") return run(openPost);
+    if (k === "a") return run(newText);
+    if (k === "enter" && t === body && textSeen()) return run(editWords);
     if (k === "delete") return run(deleteLayer);
     if (k === "r") return run(() => { if (!e.repeat) invent(); });
     if (k === "m") return run(() => setTab(tab === "mask" ? cameFrom : "mask"));

@@ -10,7 +10,9 @@
      keep: "below" ou "color", o que aparece onde a máscara protege,
      hold: o pixel sorting para na borda da máscara, em vez de levar para fora dela o
        que está protegido. Uma camada com máscara de até a 1.6.0 não tem isto ligado,
-     fx: o estado do Engine } */
+     fx: o estado do Engine,
+     text: o texto (ver Lettering.BASE), numa camada de texto. Ela não faz glitch: só
+       escreve por cima das de baixo } */
 const Layers = (() => {
   const NEW = { on: true, opacity: 100, mode: "normal", over: "below", keep: "below", hold: true };
 
@@ -72,6 +74,11 @@ const Layers = (() => {
   // as dos efeitos ligados desta camada, em pares [interruptor, máscara]
   const limitsOf = (l, masks) => Object.keys(l.fx).filter(on => l.fx[on] && masks[limitKey(l.id, on)]).map(on => [on, masks[limitKey(l.id, on)]]);
 
+  /* ---------- textos ----------
+     Os que estão embaixo de todas as outras camadas contam como parte da foto: as que partem
+     dela também pegam neles. */
+  const wordsOf = text => ({ ...Lettering.BASE, ...text });
+
   /* ---------- contorno para o arrasto ----------
      smearLine diz de onde vem o contorno de cada direção: a lista de posições, quando a
      pessoa desenhou, ou "auto", para o app achar na foto. Uma direção que falta é de uma
@@ -110,7 +117,7 @@ const Layers = (() => {
     let last = null;            // a imagem do último quadro
     let sent = {};              // números do que a tela já recebeu
     let found = {};             // direção, e se é do jeito antigo -> contorno que o app achou nesta foto
-    const kept = new Map();     // id da camada -> { out, outV, outKey, color, hist, acc, accV, accKey, thumbV }
+    const kept = new Map();     // id da camada -> { out, outV, outKey, color, hist, acc, accV, accKey, thumbV }; num texto, `piece` fica no lugar de out, color e hist
 
     // p: { w, h, data } de uma foto comum, ou a versão reduzida do RAW, que é revelada em frame()
     function open(p) {
@@ -140,11 +147,24 @@ const Layers = (() => {
         devKey = JSON.stringify(dev); Develop.preview(raw, dev, photo); photoV = ++stamp;
       }
       for (const id of kept.keys()) if (!layers.some(l => l.id === id)) kept.delete(id);
-      let below = photo, belowV = photoV;
+      let below = photo, belowV = photoV, ground = photo, groundV = photoV, glitched = false;      // ground: a foto com os textos que estão embaixo de tudo
       for (const l of layers) {
         const m = masks[l.id] || null, tint = !!m && l.keep === "color", held = isHeld(l, m), limits = limitsOf(l, masks);
-        const src = l.over === "photo" ? photo : below, srcV = l.over === "photo" ? photoV : belowV;
+        const src = l.over === "photo" && !l.text ? ground : below, srcV = l.over === "photo" && !l.text ? groundV : belowV;
         if (l.id === sel && srcV !== sent.input) { sent.input = srcV; res.input = src.slice(); }
+        if (l.text) {
+          if (!kept.has(l.id)) kept.set(l.id, { acc: new Uint8ClampedArray(w * h * 4) });
+          const c = kept.get(l.id), T = wordsOf(l.text), outKey = JSON.stringify(l.text);
+          if (c.outKey !== outKey) { c.outKey = outKey; c.outV = ++stamp; c.piece = Lettering.render(T, w, h, 1); }
+          if (thumb && c.thumbV !== c.outV) { c.thumbV = c.outV; res.thumbs.push([l.id, Lettering.badge(T, thumb, blend)]); }
+          if (!l.on || l.opacity === 0) continue;
+          const accKey = [belowV, c.outV, l.mode, l.opacity, m && m.v].join();
+          if (c.accKey !== accKey) { c.accKey = accKey; c.accV = ++stamp; Lettering.stamp(c.acc, below, w, h, c.piece, blend, l.mode, l.opacity, m && m.data); }
+          below = c.acc; belowV = c.accV;
+          if (!glitched) { ground = below; groundV = belowV; }
+          continue;
+        }
+        glitched ||= l.on && l.opacity > 0;
         if (!l.on && l.id !== sel) continue;       // a escolhida é calculada mesmo escondida, por causa do histograma
         if (!kept.has(l.id)) kept.set(l.id, { out: new Uint8ClampedArray(w * h * 4) });
         const c = kept.get(l.id), outKey = srcV + (tint ? " color " : " ") + (held ? m.v + " " : "") + limits.map(([on, { v }]) => on + v + " ").join("") + JSON.stringify(l.fx);
@@ -193,9 +213,12 @@ const Layers = (() => {
       };
       // e o centro da lente, no mesmo lugar da foto
       const moved = ({ smearLine: lines, splitX, splitY, ...fx }) => ({ ...fx, smearLine: lines && Object.fromEntries(Object.entries(lines).map(cut)), splitX: (splitX * w / 100 - x0) * s / tw * 100, splitY: (splitY * h / 100 - y0) * s / th * 100 });
-      return full(small.data, tw, th, s, ready(layers).map(l => ({ ...l, fx: moved(l.fx) })), {});
+      const put = t => t && { ...t, x: (t.x * w - x0) * s / tw, y: (t.y * h - y0) * s / th };
+      return full(small.data, tw, th, s, ready(layers).map(l => ({ ...l, fx: moved(l.fx), text: put(l.text) })), {});
     }
-    return { open, frame, small, tile, ready };
+    // um estilo de texto escrito em cima da mesma miniatura, do tamanho que couber
+    const look = ({ text, mode, tw, th }) => Lettering.sample(wordsOf(text), crop(photo, w, h, tw, th).data, tw, th, blend, mode);
+    return { open, frame, small, tile, look, ready };
   }
 
   /* recorta o meio da foto, ou só do pedaço `from` dela, na proporção pedida e reduz
@@ -221,17 +244,23 @@ const Layers = (() => {
      cópia são 128 MB. */
   function full(photo, w, h, s, layers, masks, step) {
     let list = layers.filter(l => l.on && l.opacity > 0);
-    // uma camada que cobre tudo e parte da foto esconde as de baixo
-    const cover = list.map(l => isPlain(l, masks[l.id]) && l.over === "photo").lastIndexOf(true);
-    list = list.slice(Math.max(0, cover));
+    // uma camada que cobre tudo e parte da foto esconde as de baixo, menos os textos que fazem parte da foto
+    const words = list.findIndex(l => !l.text), floor = words < 0 ? list.length : words, cover = list.map(l => !l.text && isPlain(l, masks[l.id]) && l.over === "photo").lastIndexOf(true);
+    list = [...list.slice(0, floor), ...list.slice(Math.max(floor, cover))];
     const pool = [], take = () => pool.pop() || new Uint8ClampedArray(photo.length);
-    let acc = photo;
+    let acc = photo, ground = photo;           // ground: a foto com os textos que estão embaixo de tudo
     list.forEach((l, i) => {
       if (step) step(i + 1, list.length);
-      const luts = Engine.lutsFor(l.fx).u, src = l.over === "photo" ? photo : acc, whole = masks[l.id], limits = Object.fromEntries(limitsOf(l, masks).map(([on, get]) => [on, get()]));
-      const photoBusy = list.slice(i + 1).some(n => masks[n.id] || limitsOf(n, masks).length || n.over === "photo");
-      const drop = buf => { if (buf !== photo || !photoBusy) pool.push(buf); };
-      if (isPlain(l, whole) && (src !== photo || !photoBusy)) {
+      const next = list.slice(i + 1), whole = masks[l.id], photoBusy = next.some(n => masks[n.id] || limitsOf(n, masks).length), groundBusy = next.some(n => n.over === "photo" && !n.text);
+      const busy = buf => (buf === photo && photoBusy) || (buf === ground && groundBusy), drop = buf => { if (!busy(buf)) pool.push(buf); };
+      if (l.text) {
+        const mask = whole ? whole() : null, needed = i < floor ? acc === photo && photoBusy : busy(acc);
+        acc = Lettering.stamp(needed ? take() : acc, acc, w, h, Lettering.render(wordsOf(l.text), w, h, s), blend, l.mode, l.opacity, mask);
+        if (i < floor) ground = acc;
+        return;
+      }
+      const luts = Engine.lutsFor(l.fx).u, src = l.over === "photo" ? ground : acc, limits = Object.fromEntries(limitsOf(l, masks).map(([on, get]) => [on, get()]));
+      if (isPlain(l, whole) && !busy(src)) {
         const spare = take(), out = Engine.run(src, w, h, s, l.fx, luts, { inPlace: true, bufA: spare, limits });
         pool.push(out === src ? spare : src);
         if (acc !== src) drop(acc);
@@ -268,8 +297,11 @@ const Layers = (() => {
     const R = renderer();
     let masks = {};
     return async (job, step) => {
+      // nenhuma conta com texto começa antes de as fontes dele chegarem
+      const texts = [job.text, ...(job.layers || []).map(l => l.text)].filter(Boolean).map(wordsOf);
+      if (!texts.every(Lettering.loaded)) await Lettering.load(texts);
       if (job.do === "open") { masks = {}; R.open(job.photo); return [null, []]; }
-      if (job.do === "tile") { const d = R.tile(job); return [d, [d.buffer]]; }
+      if (job.do === "tile" || job.do === "look") { const d = R[job.do](job); return [d, [d.buffer]]; }
       if (job.do === "ready") return [R.ready(job.layers), []];
       if (job.do === "small") return [await R.small(job), []];
       if (job.do === "export") return [await exportFile(job, step), []];
