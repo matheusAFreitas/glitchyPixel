@@ -159,6 +159,12 @@ const Random = (() => {
           echoDist: straight ? spread(8, 50) : chance(0.5) ? 0 : spread(6, 40), echoAngle: whole(0, 71) * 5, echoTint: chance(0.2) ? 0 : whole(50, 100), echoForce: whole(75, 100) };
       }],
       splitOn: [3, () => ({ splitWay: weighted([[50, "line"], [30, "fan"], [20, "out"]]), splitDist: spread(6, 70), splitAngle: chance(0.6) ? 0 : whole(0, 71) * 5, splitVary: chance(0.4) ? whole(30, 100) : 0 })],
+      // a força acompanha o tamanho: numa onda curta e muito forte, a foto se desmancha
+      waveOn: [2.5, () => { const waveSize = spread(24, 600); return { waveWay: weighted([[65, "sine"], [20, "saw"], [15, "square"]]), waveAxis: weighted([[70, "rows"], [15, "cols"], [15, "both"]]), waveSize, waveForce: Math.round(Math.min(110, Math.max(5, waveSize * between(0.06, 0.35)))),
+        waveAt: whole(0, 99), waveVary: chance(0.25) ? 0 : whole(30, 100), waveApart: chance(0.4) ? 0 : whole(8, 60) }; }],
+      // quase sempre com as cores do visual: as telas antigas trocam todas
+      ditherOn: [1.5, () => ({ ditherInk: weighted([[80, "photo"], [5, "bw"], [5, "gb"], [4, "cga"], [3, "c64"], [3, "amber"]]), ditherTones: whole(2, 4), ditherWay: weighted([[50, "grid"], [25, "loose"], [25, "dots"]]), ditherSize: spread(3, 10), ditherForce: chance(0.8) ? 100 : whole(40, 90) })],
+      crtOn: [1.5, () => ({ crtWay: weighted([[50, "slots"], [25, "dots"], [25, "stripes"]]), crtSize: spread(6, 18), crtDots: whole(45, 100), crtLines: whole(0, 60), crtGlow: whole(20, 90), crtCurve: chance(0.45) ? 0 : whole(10, 50) })],
       blocksOn: [3, () => ({ blocksDensity: spread(2, 20), blocksSize: spread(8, 80), blocksShift: spread(40, 320) })],
       // a força acompanha o tamanho das manchas: acima disso, a foto vira confete
       moshOn: [2.5, () => { const moshBlock = spread(8, 40), moshTurb = spread(4, 14); return { moshBlock, moshTurb, moshAmt: Math.round(Math.min(200, Math.max(25, moshBlock * moshTurb * between(0.35, 1)))) }; }],

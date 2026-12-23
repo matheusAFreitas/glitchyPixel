@@ -78,7 +78,7 @@
     }
     sent = has;
     try {
-      const r = await work.ask({ do: "frame", dev: D, layers, masks: send, sel, thumb: 48 });
+      const r = await work.ask({ do: "frame", dev: D, layers: framed(), masks: send, sel, thumb: 48 });
       if (photo === now) receive(r);
     } catch (err) { console.error(err); say("Algo deu errado ao desenhar a foto. Desfaça a última mudança com Ctrl+Z.", { bad: true }); }
     flying = false;
@@ -98,6 +98,12 @@
   function part(c = crop) {
     const { width: w, height: h } = shown;
     return c ? Crop.scale(c, photo.w, photo.h, w, h) : { x: 0, y: 0, w, h };
+  }
+  // as camadas, com a parte da foto que o vidro do CRT emoldura: a que o corte deixa. Enquanto a pessoa corta, é a foto inteira
+  function framed() {
+    if (!crop || draft) return layers;
+    const crtArea = [crop.x / photo.w, crop.y / photo.h, (crop.x + crop.w) / photo.w, (crop.y + crop.h) / photo.h];
+    return layers.map(l => (l.fx.crtOn ? { ...l, fx: { ...l.fx, crtArea } } : l));
   }
   function paint() {
     if (!shown || body.classList.contains("loading")) return;
@@ -212,9 +218,9 @@
       saved = id; step = take(); due = !!step.doc; put(step);
       if (!flying && !dirty) finish();
     }
-    // a tela alcançou a edição: falta a miniatura. Termina quando tudo chegou ao disco
+    // a tela alcançou a edição: falta a miniatura, que espera o fim de um corte. Termina quando tudo chegou ao disco
     function finish() {
-      if (due && shown && state() === saved) {
+      if (due && shown && !draft && state() === saved) {
         const s = step; due = false;
         drawing = work.ask({ do: "small", long: 400, ...part() }).then(base64).catch(err => { console.error(err); return ""; })
           .then(thumb => { if (s === step) { s.thumb = thumb; put(s); } });      // se já há outro passo, ele traz a sua
@@ -555,8 +561,8 @@
 
   /* ---------- o que dá para agarrar na foto ----------
      Na aba Efeitos, a faixa da fita VHS, as linhas em que os riscos do arrasto começam, a
-     ponta do eco e o centro da lente são arrastados na própria foto (grips.js). Com o mouse
-     na foto, as linhas mostram só as pontas; com ele em cima de uma, ela aparece inteira. */
+     onda, a ponta do eco e o centro da lente são arrastados na própria foto (grips.js). Com o
+     mouse na foto, as linhas mostram só as pontas; com ele em cima de uma, ela aparece inteira. */
   let grip = null;                          // a peça que está debaixo do mouse ou na mão
   function gripsNow() {
     if (!(tab === "fx" && cur()?.on && shown && !draft && !drawing && compare !== "photo")) return [];
@@ -570,7 +576,7 @@
       if (this.from) return;
       const was = grip;
       grip = onPhoto() ? Grips.near(gripsNow(), x, y, shown.width, shown.height, 7 / stage.scale) : null;
-      box.dataset.grip = !grip ? "" : grip.k === "band" || grip.spot ? "move" : grip.dir && !E.upright(grip.dir) ? "ew" : "ns";
+      box.dataset.grip = !grip ? "" : grip.k === "band" || grip.k === "wave" || grip.spot ? "move" : grip.dir && !E.upright(grip.dir) ? "ew" : "ns";
       if (was !== grip) { stage.cursor(); drawMarks(); }
     },
     down(x, y) { this.hover(x, y); this.from = grip && [x, y]; this.moving = false; },      // um Ctrl+Z pode ter mexido na peça com o mouse parado
@@ -942,14 +948,14 @@
     if (!photo || draft || body.classList.contains("loading")) return;
     endTyping(); body.classList.remove("bare");
     draft = crop || Crop.all(photo.w, photo.h); kept = Crop.area(draft, photo.w, photo.h);
-    syncControls(); syncCrop(); paint(); stage.cursor();
+    syncControls(); syncCrop(); paint(); stage.cursor(); touch();
   }
   function closeCrop(keep) {
     if (!draft) return;
     const c = keep ? (Crop.cuts(draft, photo.w, photo.h) ? draft : null) : crop, same = JSON.stringify(c) === JSON.stringify(crop);
     draft = null; crop = c; delete box.dataset.grip;
-    syncControls(); syncCrop(); paint(); stage.cursor();
-    if (!same) { touch(); History.commit(); }
+    syncControls(); syncCrop(); paint(); stage.cursor(); touch();
+    if (!same) History.commit();
   }
   for (const ratio of Crop.RATIOS) {
     const b = button("", { free: "Livre", orig: "Da foto" }[ratio] || ratio, () => { setDraft(Crop.reshape(draft, ratio, photo.w, photo.h, kept)); });
@@ -1226,7 +1232,7 @@
     // a edição pode mudar, e até a foto, enquanto o arquivo é feito: vale a do clique
     History.commit(); await idle();
     const src = photo, dev = clone(D), cut = crop, guide = { data: px.data, w: px.width, h: px.height };
-    const traced = work.ask({ do: "ready", layers }), job = { do: "export", masks: { ...masks }, guide };
+    const traced = work.ask({ do: "ready", layers: framed() }), job = { do: "export", masks: { ...masks }, guide };
     if (native) {
       try { target = await native.PickExport(name); }
       catch (err) { console.error(err); say("Não consegui abrir a janela de salvar.", { bad: true }); target = null; }

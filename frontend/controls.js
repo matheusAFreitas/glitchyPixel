@@ -86,6 +86,24 @@ const Controls = (() => {
       { k: "splitX", label: "Centro, de lado a lado", min: 0, max: 100, unit: pct, when: P => P.splitWay === "out", title: "Também dá para agarrar o centro na foto e arrastar" },
       { k: "splitY", label: "Centro, de cima a baixo", min: 0, max: 100, unit: pct, when: P => P.splitWay === "out", title: "Também dá para agarrar o centro na foto e arrastar" },
       { k: "splitVary", label: "Variação", min: 0, max: 100, unit: pct, title: "Quanto a distância muda ao longo da foto. Em 0%, ela é igual em toda parte." }] },
+    { toggle: "waveOn", title: "Onda", seed: "waveSeed", rolls: P => P.waveVary > 0, controls: [
+      { k: "waveWay", t: "choice", label: "Forma", options: [["sine", "Suave"], ["saw", "Serra"], ["square", "Degrau"]],
+        title: "Suave: curvas. Serra: tudo escorrega para um lado e volta de uma vez. Degrau: vai e volta em blocos." },
+      { k: "waveAxis", t: "choice", label: "Entortar", options: [["rows", "Linhas"], ["cols", "Colunas"], ["both", "As duas"]],
+        title: "Linhas: cada linha anda para um lado, e o que está em pé na foto ondula. Colunas: cada coluna sobe ou desce, e o que está deitado ondula." },
+      { k: "waveForce", label: "Força", min: 0, max: 200, unit: px, title: "Também dá para agarrar a onda na foto e puxar" },
+      { k: "waveSize", label: "Comprimento", min: 10, max: 800, unit: px, title: "De uma onda até a seguinte" },
+      { k: "waveAt", label: "Posição", min: 0, max: 100, unit: pct, title: "Também dá para agarrar a onda na foto e arrastar" },
+      { k: "waveVary", label: "Variação", min: 0, max: 100, unit: pct, title: "Em 0%, todas as ondas são iguais. Daí para cima, elas crescem, somem e mudam de passo, como num sinal ruim." },
+      { k: "waveApart", label: "Separar as cores", min: 0, max: 100, unit: pct, title: "Quanto o vermelho, o verde e o azul ondulam fora de hora, um atrás do outro" }] },
+    { toggle: "ditherOn", title: "Dithering", controls: [
+      { k: "ditherInk", t: "select", label: "Cores", options: [["photo", "As da foto"], ["bw", "Preto e branco"], ["gb", "Game Boy"], ["cga", "PC antigo (CGA)"], ["c64", "Commodore 64"], ["amber", "Monitor âmbar"]],
+        title: "A foto fica só com estas cores, misturadas em pontinhos. As telas de um tom só leem o brilho dela; as outras tentam imitar as cores." },
+      { k: "ditherTones", label: "Tons de cada cor", min: 2, max: 8, when: P => P.ditherInk === "photo", title: "Quantos tons o vermelho, o verde e o azul têm. Com 2, sobram só as 8 cores puras." },
+      { k: "ditherWay", t: "choice", label: "Desenho", options: [["grid", "Grade"], ["loose", "Espalhado"], ["dots", "Retícula"]],
+        title: "Grade: o xadrez dos computadores antigos. Espalhado: pontos sem desenho nenhum. Retícula: bolinhas que crescem, como num jornal." },
+      { k: "ditherSize", label: "Tamanho dos pontos", min: 1, max: 24, unit: px },
+      { k: "ditherForce", label: "Pontinhos", min: 0, max: 100, unit: pct, title: "Em 0%, não há mistura: as cores ficam em manchas lisas" }] },
     { toggle: "vhsOn", title: "Fita VHS", seed: "vhsSeed", controls: [
       { k: "vhsBleed", label: "Cor escorrendo", min: 0, max: 60, unit: px },
       { k: "vhsTrackPos", label: "Posição da faixa", min: 0, max: 100, unit: pct, title: "Também dá para agarrar a faixa na foto e arrastar" },
@@ -95,7 +113,15 @@ const Controls = (() => {
     { toggle: "interOn", title: "Entrelaçado", controls: [
       { k: "interLine", label: "Espessura das linhas", min: 1, max: 6, unit: px },
       { k: "interShift", label: "Deslocamento", min: 0, max: 60, unit: px },
-      { k: "interDark", label: "Escurecer linhas", min: 0, max: 100, unit: pct }] }
+      { k: "interDark", label: "Escurecer linhas", min: 0, max: 100, unit: pct }] },
+    { toggle: "crtOn", title: "Tela de tubo (CRT)", controls: [
+      { k: "crtWay", t: "choice", label: "Pontinhos", options: [["slots", "Fendas"], ["dots", "Bolinhas"], ["stripes", "Listras"]],
+        title: "Os pontinhos vermelhos, verdes e azuis que formam a imagem. Fendas: os da maioria das TVs. Bolinhas: os das mais antigas e dos monitores. Listras: os das Trinitron." },
+      { k: "crtSize", label: "Tamanho", min: 4, max: 40, unit: px, title: "A largura de um trio: um pontinho de cada cor" },
+      { k: "crtDots", label: "Força dos pontinhos", min: 0, max: 100, unit: pct },
+      { k: "crtLines", label: "Linhas escuras", min: 0, max: 100, unit: pct },
+      { k: "crtGlow", label: "Brilho vazando", min: 0, max: 100, unit: pct, title: "Quanto a luz das partes claras se espalha em volta" },
+      { k: "crtCurve", label: "Curva do vidro", min: 0, max: 100, unit: pct, title: "Em 0%, a tela é reta e a foto vai até a borda. Numa foto cortada, o vidro fica do tamanho do corte." }] }
   ];
   for (const c of [...COLOR, ...EFFECTS.flatMap(e => e.controls)]) c.base ??= Engine.BASE[c.k];
 
@@ -138,7 +164,7 @@ const Controls = (() => {
     ["Ctrl Z", "Desfazer"], ["Ctrl Y", "Refazer"], ["Ctrl J", "Duplicar a camada"], ["Ctrl Shift N", "Nova camada"], ["Delete", "Apagar a camada"], ["R", "Predefinição aleatória"],
     ["M", "Máscara"], ["I", "Info da foto"], ["X", "Trocar entre proteger e pôr glitch"], ["O", "Listras na área protegida"], ["Shift", "Segurar: o pincel faz o contrário"], ["[ ]", "Tamanho do pincel"],
     ["Ctrl O", "Abrir um arquivo"], ["Ctrl E", "Exportar"], ["L", "Legenda do Instagram"], ["Dois cliques", "Num controle: voltar ao padrão"],
-    ["Arrastar na foto", "Em Efeitos: mover a faixa da VHS, onde os riscos começam, a ponta do eco e o centro da lente"]
+    ["Arrastar na foto", "Em Efeitos: mover a faixa da VHS, onde os riscos começam, a onda, a ponta do eco e o centro da lente"]
   ];
 
   return { DIRS, LOOSE, CURVE, COLOR, EFFECTS, DEVELOP, LAYER, BRUSH, MASK, KEYS };

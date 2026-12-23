@@ -313,20 +313,24 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   await page.keyboard.press("Control+z"); await settle();
   assert.equal(await where(), "82%"); assert.equal(await canvas(), tape, "Ctrl+Z não devolveu a faixa");
 
-  // erro de bits, eco e separação RGB: cada um muda a imagem, e a ponta do eco vai para onde o mouse a leva
+  // os efeitos sem um passo só deles: cada um muda a imagem, e a ponta do eco vai para onde o mouse a leva
   await page.click("#btnNew"); await settle();
-  const under = await canvas(), tail = async () => [await page.inputValue("#echoDist-num"), await page.inputValue("#echoAngle-num")].join(), seenBy = {};
-  for (const k of ["bitsOn", "splitOn", "echoOn"]) {
+  const under = await canvas(), tail = async () => [await page.inputValue("#echoDist-num"), await page.inputValue("#echoAngle-num")].join(), seenBy = {}, others = ["bitsOn", "splitOn", "waveOn", "ditherOn", "crtOn"];
+  for (const k of [...others, "echoOn"]) {
     await page.click(`label:has(#${k})`); await settle(); seenBy[k] = await canvas();
     if (k !== "echoOn") await page.click(`label:has(#${k})`);
   }
-  assert.equal(new Set([under, ...Object.values(seenBy)]).size, 4, "um dos efeitos não mudou a imagem");
+  assert.equal(new Set([under, ...Object.values(seenBy)]).size, 7, "um dos efeitos não mudou a imagem");
   await page.mouse.move(...spot(0.5, 0.5)); await page.mouse.down(); await page.mouse.move(...spot(0.7, 0.3), { steps: 12 }); await page.mouse.up(); await settle();
   assert.equal(await tail(), "47 px,34°", "a ponta do eco não foi para onde o mouse a levou"); assert.notEqual(await canvas(), seenBy.echoOn);
-  await page.click("label:has(#bitsOn)"); await page.click("label:has(#splitOn)"); await settle(); await shot("11-efeitos");
+  for (const k of others) await page.click(`label:has(#${k})`);
+  await settle(); await shot("11-efeitos");
   // em JPEG porque o PNG disto, com mais de 50 MB, derruba a ligação do Playwright com a janela
   assert.equal((await exportTo("efeitos.jpg")).readUInt16BE(0), 0xffd8, "o .jpg não é JPEG");
-  for (let i = 0; i < 3; i++) await page.keyboard.press("Control+z");
+  // o vidro do CRT fica do tamanho do corte, com os cantos pretos
+  await page.keyboard.press("c"); await page.click('[data-ratio="1:1"]'); await page.click("#btnCropDone"); await settle();
+  assert.deepEqual(await page.evaluate(() => { const v = document.getElementById("view"), x = v.getContext("2d"); return [[0, 0], [v.width - 1, 0], [0, v.height - 1], [v.width - 1, v.height - 1]].map(p => [...x.getImageData(...p, 1, 1).data].join()); }), Array(4).fill("0,0,0,255"), "o vidro não acompanhou o corte");
+  for (let i = 0; i < 2 + others.length; i++) await page.keyboard.press("Control+z");
   await settle();
   assert.equal(await tail(), "0 px,90°"); assert.equal(await canvas(), seenBy.echoOn, "Ctrl+Z não devolveu o eco");
   await page.click("#btnDelete"); await settle();

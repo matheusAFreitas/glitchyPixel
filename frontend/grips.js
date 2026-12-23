@@ -1,13 +1,14 @@
 "use strict";
 /* glitchyPixel: o que dá para agarrar na foto. Alguns efeitos têm um lugar nela, e em
    vez de procurar o controle a pessoa arrasta a própria coisa: a faixa da fita VHS, a
-   linha reta e o contorno em que os riscos do arrasto começam, a ponta do eco e o centro
-   da lente da separação RGB. Funções puras, sem tocar na tela.
+   linha reta e o contorno em que os riscos do arrasto começam, a onda, a ponta do eco e o
+   centro da lente da separação RGB. Funções puras, sem tocar na tela.
 
    Uma peça é { k, dir, at }. k: "band" é a faixa inteira, "top" e "bottom" as beiradas
    dela, "start" a linha reta e "edge" o contorno dos riscos que vão para `dir`. at: as
    posições dela, de 0 a 1 a partir do alto, ou da esquerda se os riscos são deitados.
-   of: onde a faixa começa e acaba.
+   of: onde a faixa começa e acaba. "wave" é uma linha no meio da foto, entortada como as
+   dela; sway é quanto cada ponto anda com 1 px de força, e lever o do ponto que se pegou.
 
    A ponta do eco ("echo") e o centro da lente ("lens") são pontos, e têm no lugar de `at`
    um `spot`, [x, y] de 0 a 1. No eco, path é o caminho das cópias até ela, e pull diz onde
@@ -16,6 +17,7 @@ const Grips = (() => {
   const TALL = 0.3, THIN = 0.01;   // até onde a altura da faixa vai, em partes da foto
   const PEEK = 0.03;               // o que sobra dela à vista na beira da foto, para dar para pegar de novo
   const FAR = 150;                 // até onde a distância entre as cópias do eco vai, em px
+  const SWAY = 200;                // e a força da onda
   const within = (v, a, b) => Math.max(a, Math.min(b, v)), tenth = v => Math.round(v * 10) / 10;
   const back = dir => dir === "up" || dir === "left";       // nestas, o começo é contado do outro lado
   const upright = p => !p.dir || Engine.upright(p.dir);
@@ -36,6 +38,10 @@ const Grips = (() => {
     if (fx.smearOn) for (const [dir] of Engine.dirsOf(fx)) {
       const line = fx.smearFrom === "edge" && lineOf(dir);
       list.push(line ? { k: "edge", dir, at: line } : { k: "start", dir, at: [back(dir) ? 1 - start : start] });
+    }
+    if (fx.waveOn) for (const cols of [false, true]) if (fx.waveAxis === "both" || fx.waveAxis === (cols ? "cols" : "rows")) {
+      const [n, size, mid] = cols ? [w, h, (area[1] + area[3]) / 2] : [h, w, (area[0] + area[2]) / 2], one = { ...fx, waveForce: 1 }, sway = Array.from({ length: n }, (_, i) => Engine.swing(one, i + 0.5, 1, cols));
+      list.push({ k: "wave", dir: cols ? "down" : "right", at: sway.map(v => mid + v * fx.waveForce / size), sway, w, h, was: { ...fx } });
     }
     if (fx.vhsOn && fx.vhsTrackH > 0) list.push(...[["top", [top]], ["bottom", [bottom]], ["band", [top, bottom]]].map(([k, at]) => ({ k, at, of: [top, bottom] })));
     if (fx.splitOn && fx.splitWay === "out") list.push({ k: "lens", spot: [fx.splitX / 100, fx.splitY / 100] });
@@ -66,6 +72,7 @@ const Grips = (() => {
       const d = upright(p) ? away(p.at, x, y, w, h) : away(p.at, y, x, h, w);
       if (d < least && d <= (!inside ? reach : p.dir ? reach / 2 : Math.min(reach, (b - a) / 4))) { best = p; least = d; }
     }
+    if (best && best.sway) best.lever = best.sway[Math.max(0, Math.min(best.sway.length - 1, (upright(best) ? x : y) | 0))];
     return best || (inside ? band : null);
   }
 
@@ -80,6 +87,11 @@ const Grips = (() => {
       const echoDist = tenth(Math.min(FAR, Math.hypot(px, py)));
       return { echoDist, echoAngle: echoDist ? tenth((Math.atan2(-py, px) * 180 / Math.PI + 360) % 360) : p.angle };
     }
+    if (p.k === "wave") {
+      // ao longo da linha, a onda vai junto; para o lado, o ponto pego a puxa. Perto do meio ele quase não anda, e a força não pode disparar
+      const { waveAt, waveForce, waveSize } = p.was, [along, aside] = upright(p) ? [dx * p.w, dy * p.h] : [dy * p.h, dx * p.w], lever = Math.max(0.5, Math.abs(p.lever)) * (p.lever < 0 ? -1 : 1);
+      return { waveAt: tenth(((waveAt - along / waveSize * 100) % 100 + 100) % 100), waveForce: tenth(within(waveForce + aside / lever, 0, SWAY)) };
+    }
     const d = upright(p) ? dy : dx;
     if (p.k === "edge") return { line: Array.from(p.at, v => within(v + d, 0, 1)) };
     if (p.k === "start") return { smearStart: tenth(within(back(p.dir) ? 1 - p.at[0] - d : p.at[0] + d, 0, 1) * 100) };
@@ -89,7 +101,7 @@ const Grips = (() => {
     const vhsTrackPos = tenth(within(top + d, Math.max(0, bottom - TALL), bottom - THIN) * 100);
     return { vhsTrackPos, vhsTrackH: tenth(bottom * 100 - vhsTrackPos) };
   }
-  return { TALL, FAR, all, near, drag };
+  return { TALL, FAR, SWAY, all, near, drag };
 })();
 
 if (typeof module !== "undefined") module.exports = Grips;

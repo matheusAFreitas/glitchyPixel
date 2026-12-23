@@ -62,6 +62,37 @@ test("dentro da faixa, a linha do arrasto que passa por baixo só é pega bem de
   assert.equal(at(fx, 200, 452).k, "start"); assert.equal(at(fx, 200, 456).k, "band"); assert.equal(at({ ...fx, vhsOn: false }, 200, 456).k, "start");
 });
 
+test("a onda vai junto com o mouse: ao longo da linha ela anda, e para o lado ganha ou perde força", () => {
+  const rng = Engine.mulberry32(21), whole = (a, b) => Math.floor(a + rng() * (b - a + 1));
+  let moved = 0;
+  for (let i = 0; i < 600; i++) {
+    const cols = i % 2 === 1, [n, size] = cols ? [W, H] : [H, W], fx = { ...Engine.BASE, waveOn: true, waveAxis: cols ? "cols" : "rows", waveWay: i % 3 ? "sine" : "saw", waveForce: whole(5, 90), waveSize: whole(60, 400), waveAt: whole(0, 100), waveVary: 0 };
+    const p = whole(40, n - 40) + 0.5, sway = q => Engine.swing({ ...fx, waveForce: 1 }, q, 1, cols), spot = v => (cols ? [p, v] : [v, p]);
+    const was = sway(p);
+    if (Math.abs(was) < 0.5 || Math.abs(was) > 0.95) continue;
+    const g = at(fx, ...spot(size / 2 + was * fx.waveForce));
+    assert.deepEqual([g.k, g.dir], ["wave", cols ? "down" : "right"]);
+    const [along, aside] = [whole(-30, 30), whole(-20, 20)], go = part => Grips.drag(g, ...(cols ? [along * part / W, aside * part / H] : [aside * part / W, along * part / H])), { waveForce, waveAt } = fx;
+    Object.assign(fx, go(0.5));          // a camada muda enquanto a mão ainda está no caminho
+    const set = go(1);
+    assert.ok(set.waveAt >= 0 && set.waveAt <= 100 && set.waveForce >= 0 && set.waveForce <= Grips.SWAY, JSON.stringify(set));
+    if (set.waveForce === 0) continue;
+    const off = Engine.swing({ ...fx, ...set }, p + along, 1, cols) - was * waveForce - aside;
+    assert.ok(Math.abs(off) < 1, `${off.toFixed(2)} px de erro, ${JSON.stringify({ fx: [fx.waveWay, waveForce, fx.waveSize, waveAt], set })}`); moved++;
+  }
+  assert.ok(moved > 200, String(moved));
+  const force = Controls.EFFECTS.flatMap(e => e.controls).find(c => c.k === "waveForce");
+  assert.equal(Grips.SWAY, force.max, "a força puxada tem de caber no controle");
+});
+
+test("a linha da onda fica no meio do que aparece, e no meio dela a força não dispara", () => {
+  const fx = { ...Engine.BASE, waveOn: true, waveAxis: "both", waveForce: 0 }, list = Grips.all(fx, none, W, H, [0.5, 0.2, 1, 0.6]);
+  assert.deepEqual(list.map(p => [p.k, p.dir, p.at.length, p.at[7]]), [["wave", "right", H, 0.75], ["wave", "down", W, 0.4]]);
+  const flat = at({ ...fx, waveVary: 0 }, 200, 640.5);       // 640 é onde a onda passa pelo meio
+  assert.equal(flat.dir, "right"); assert.ok(Math.abs(Grips.drag(flat, 10 / W, 0).waveForce) <= 20);
+  assert.equal(at({ ...fx, waveOn: false }, 200, 640), null); assert.deepEqual(Grips.drag(flat, 0, 0), { waveAt: 0, waveForce: 0 });
+});
+
 const tail = (fx, area) => Grips.all({ ...Engine.BASE, echoOn: true, ...fx }, none, W, H, area).find(p => p.k === "echo");
 test("a ponta do eco vai para onde o mouse a leva, em qualquer forma de eco", () => {
   const rng = Engine.mulberry32(8), whole = (a, b) => Math.floor(a + rng() * (b - a + 1));

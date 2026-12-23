@@ -1,4 +1,4 @@
-// Testa o erro de bits, o eco e a separação RGB sem abrir o app: node --test scripts/effects.test.js
+// Testa o erro de bits, o eco, a separação RGB, a onda, o dithering e o CRT sem abrir o app: node --test scripts/effects.test.js
 const test = require("node:test");
 const assert = require("node:assert");
 const path = require("node:path");
@@ -115,19 +115,118 @@ test("separação RGB: na lente, o centro escolhido fica inteiro, e a distância
   }
 });
 
+test("onda: sem variação, cada linha só anda, e na beira a foto se repete no espelho", () => {
+  const flat = { waveOn: true, waveWay: "square", waveForce: 7, waveSize: 20, waveVary: 0, waveApart: 0 }, mirror = (v, n) => (v < 0 ? -v - 1 : v >= n ? 2 * n - 1 - v : v), way = p => ((p + 0.5) / 20 % 1 < 0.5 ? 7 : -7);
+  const rows = run(scene, W, H, { ...flat, waveAxis: "rows" }), cols = run(scene, W, H, { ...flat, waveAxis: "cols" }), both = run(scene, W, H, { ...flat, waveAxis: "both" });
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    assert.deepEqual(at(rows, W, x, y), at(scene, W, mirror(x - way(y), W), y), `linha ${y}, ${x}`);
+    assert.deepEqual(at(cols, W, x, y), at(scene, W, x, mirror(y - way(x), H)), `coluna ${x}, ${y}`);
+  }
+  assert.ok(Buffer.from(both).equals(Buffer.from(run(rows, W, H, { ...flat, waveAxis: "cols" }))), "as duas não são uma depois da outra");
+});
+
+test("onda: a posição dá a volta, o sorteio só conta com variação, e sem força nada muda", () => {
+  const same = (a, b) => Buffer.from(a).equals(Buffer.from(b)), wave = more => run(scene, W, H, { waveOn: true, waveSize: 40, ...more });
+  for (const waveWay of ["sine", "saw", "square"]) {
+    const [a, b] = [0, 100].map(waveAt => wave({ waveWay, waveAt }));
+    assert.ok(a.every((v, i) => Math.abs(v - b[i]) <= 1), waveWay + ": em 100% a onda não voltou para onde estava em 0%");
+    assert.ok(same(wave({ waveWay, waveVary: 0, waveSeed: 1 }), wave({ waveWay, waveVary: 0, waveSeed: 2 })));
+    assert.ok(!same(wave({ waveWay, waveVary: 30, waveSeed: 1 }), wave({ waveWay, waveVary: 30, waveSeed: 2 })));
+  }
+  assert.ok(same(wave({ waveForce: 0 }), scene));
+  const gray = paint(W, H, (x, y) => { const v = 60 + ((x * 7 + y * 3) % 150); return [v, v, v]; }), split = d => { let n = 0; for (let o = 0; o < d.length; o += 4) if (d[o] !== d[o + 1] || d[o + 2] !== d[o + 1]) n++; return n; };
+  assert.equal(split(run(gray, W, H, { waveOn: true, waveApart: 0 })), 0); assert.ok(split(run(gray, W, H, { waveOn: true, waveApart: 50 })) > W * H / 2);
+});
+
+const DITHER = { bw: 2, gb: 4, amber: 4, cga: 4, c64: 16 }, WAYS = ["grid", "loose", "dots"];
+test("dithering: só saem as cores da lista, em quadradinhos do tamanho pedido", () => {
+  for (const ditherWay of WAYS) {
+    for (const [ditherInk, many] of Object.entries(DITHER)) {
+      const out = run(scene, W, H, { ditherOn: true, ditherWay, ditherInk, ditherSize: 1 }), used = new Set(Array.from({ length: W * H }, (_, p) => at(out, W, p % W, (p / W) | 0).join()));
+      assert.ok(used.size > 1 && used.size <= many, `${ditherInk}, ${ditherWay}: ${used.size} cores`);
+    }
+    for (let ditherTones = 2; ditherTones <= 8; ditherTones++) {
+      const out = run(ramp, 256, 40, { ditherOn: true, ditherWay, ditherTones, ditherSize: 1 });
+      assert.deepEqual([...new Set(out.filter((_, i) => i % 4 < 3))].sort((a, b) => a - b), [...Uint8ClampedArray.from({ length: ditherTones }, (_, i) => i * 255 / (ditherTones - 1))], `${ditherTones} tons, ${ditherWay}`);
+    }
+    const cell = ditherWay === "dots" ? 3 : 6, out = run(scene, W, H, { ditherOn: true, ditherWay, ditherSize: 6 });
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) assert.deepEqual(at(out, W, x, y), at(out, W, x - x % cell, y - y % cell));
+  }
+});
+
+test("dithering: de longe, o brilho e a cor são os da foto", () => {
+  const N = 96, mean = (d, c) => { let sum = 0; for (let o = c; o < d.length; o += 4) sum += d[o]; return sum * 4 / d.length; };
+  for (const ditherWay of WAYS) for (let v = 5; v < 255; v += 25) {
+    const gray = run(paint(N, N, () => [v, v, v]), N, N, { ditherOn: true, ditherWay, ditherInk: "bw", ditherSize: 1 });
+    assert.ok(Math.abs(mean(gray, 0) - v) <= 8.5, `${ditherWay}: o cinza ${v} virou ${mean(gray, 0).toFixed(1)}`);
+    const color = [v, 255 - v, 90], out = run(paint(N, N, () => color), N, N, { ditherOn: true, ditherWay, ditherSize: 1 });
+    for (let c = 0; c < 3; c++) assert.ok(Math.abs(mean(out, c) - color[c]) <= 3.5, `${ditherWay}: ${color} virou ${[0, 1, 2].map(i => mean(out, i).toFixed(1))}`);
+    // sem pontinhos, uma cor lisa continua lisa
+    assert.equal(new Set(run(paint(N, N, () => color), N, N, { ditherOn: true, ditherWay, ditherForce: 0 }).filter((_, i) => i % 4 === 0)).size, 1);
+  }
+  // as cores que a lista de cada computador consegue misturar
+  for (const [ditherInk, color] of [["cga", [128, 160, 200]], ["cga", [60, 60, 60]], ["c64", [120, 90, 80]], ["c64", [110, 140, 150]], ["c64", [200, 200, 200]]]) {
+    const out = run(paint(N, N, () => color), N, N, { ditherOn: true, ditherInk, ditherSize: 1 });
+    for (let c = 0; c < 3; c++) assert.ok(Math.abs(mean(out, c) - color[c]) <= 20, `${ditherInk}: ${color} virou ${[0, 1, 2].map(i => mean(out, i).toFixed(1))}`);
+  }
+});
+
+const TUBES = ["slots", "dots", "stripes"], luma = (d, w, x0, y0, x1, y1) => { let sum = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const [r, g, b] = at(d, w, x, y); sum += 0.2126 * r + 0.7152 * g + 0.0722 * b; } return sum / (x1 - x0) / (y1 - y0); };
+test("CRT: a foto fica no lugar e quase com o mesmo brilho, e com tudo em zero ela não muda", () => {
+  const flat = { crtOn: true, crtGlow: 0, crtCurve: 0 };
+  for (const crtWay of TUBES) {
+    for (const crtSize of [4, 5, 9, 23]) for (const v of [30, 90, 150, 210, 250]) {
+      const out = run(paint(95, 97, () => [v, v, v]), 95, 97, { ...flat, crtWay, crtSize }), now = luma(out, 95, 0, 0, 95, 97);
+      assert.ok(now > 0.78 * v && now < 1.02 * v, `${crtWay}, ${crtSize} px: ${v} virou ${now.toFixed(1)}`);
+    }
+    const out = run(scene, W, H, { ...flat, crtWay, crtSize: 4, crtDots: 0, crtLines: 0 });
+    for (let y = 3; y < H - 3; y++) for (let x = 3; x < W - 3; x++) if (x > 48 && y > 40) assert.ok(at(out, W, x, y).every((v, c) => Math.abs(v - at(scene, W, x, y)[c]) <= 3), `${crtWay}: ${x}, ${y}`);
+    // um pontinho de cada cor: num cinza, elas acendem em lugares diferentes
+    const gray = run(paint(96, 96, () => [90, 90, 90]), 96, 96, { ...flat, crtWay, crtSize: 24, crtDots: 100 }), top = [0, 1, 2].map(c => { const row = Array.from({ length: 24 }, (_, x) => { let sum = 0; for (let y = 0; y < 48; y++) sum += gray[(y * 96 + x) * 4 + c]; return sum; }); return row.indexOf(Math.max(...row)) % (crtWay === "dots" ? 12 : 24); });
+    assert.equal(new Set(top).size, 3, `${crtWay}: ${top}`);
+  }
+});
+
+test("CRT: o claro vaza para o escuro em volta, e uma foto escura não ganha luz", () => {
+  const lamp = paint(200, 200, (x, y) => (Math.hypot(x - 100, y - 100) < 20 ? [255, 255, 255] : [10, 10, 10])), glow = crtGlow => run(lamp, 200, 200, { crtOn: true, crtCurve: 0, crtGlow });
+  const [none, some, full] = [0, 50, 100].map(glow), ring = (d, a, b) => luma(d, 200, 100 + a, 90, 100 + b, 110);
+  assert.ok(ring(none, 26, 34) < 14); assert.ok(ring(some, 26, 34) > ring(none, 26, 34) + 10); assert.ok(ring(full, 26, 34) > ring(some, 26, 34) + 10);
+  assert.ok(ring(full, 26, 34) > ring(full, 46, 54) + 10, "não diminui com a distância");
+  const dark = crtGlow => luma(run(paint(90, 90, () => [30, 30, 30]), 90, 90, { crtOn: true, crtCurve: 0, crtGlow }), 90, 0, 0, 90, 90);
+  assert.ok(dark(100) < dark(0) + 5);
+});
+
+test("CRT: o vidro curvo deixa os cantos pretos, do tamanho do corte, e o meio no lugar", () => {
+  const white = paint(200, 300, () => [230, 230, 230]), view = (more, d = white) => { const out = run(d, 200, 300, { crtOn: true, ...more }); return (x, y) => luma(out, 200, Math.max(0, x - 2), Math.max(0, y - 2), Math.min(200, x + 3), Math.min(300, y + 3)); };
+  const flat = view({ crtCurve: 0 }), bent = view({ crtCurve: 60 });
+  for (const [x, y] of [[0, 0], [199, 0], [0, 299], [199, 299]]) { assert.ok(flat(x, y) > 120, `${x}, ${y}: preto numa tela reta`); assert.equal(bent(x, y), 0, `${x}, ${y}`); }
+  for (const [x, y] of [[100, 2], [2, 150], [197, 150], [100, 297], [100, 150]]) assert.ok(bent(x, y) > 120, `${x}, ${y}: preto no meio de um lado`);
+  // o vidro emoldura só o que o corte deixa, e fora dele não sobra nada
+  const cut = view({ crtCurve: 60, crtArea: [0.2, 0.1, 0.7, 0.5] });
+  for (const [x, y] of [[42, 32], [137, 32], [42, 147], [137, 147], [100, 200], [180, 90], [20, 90]]) assert.equal(cut(x, y), 0, `${x}, ${y}`);
+  for (const [x, y] of [[90, 33], [43, 90], [136, 90], [90, 146], [90, 90]]) assert.ok(cut(x, y) > 120, `${x}, ${y}`);
+  const dot = paint(200, 300, (x, y) => (Math.hypot(x - 90, y - 90) < 8 ? [230, 230, 230] : [0, 0, 0])), seen = view({ crtCurve: 100, crtArea: [0.2, 0.1, 0.7, 0.5] }, dot);
+  assert.ok(seen(90, 90) > 120 && seen(90, 110) < 60 && seen(110, 90) < 60);
+});
+
 // a mesma foto, k vezes maior, tem de dar o mesmo desenho: é assim que a exportação sai igual à tela
-test("os três saem iguais na tela e na exportação", () => {
+test("todos saem iguais na tela e na exportação", () => {
   const rng = mulberry32(5), pick = l => l[Math.floor(rng() * l.length)], whole = (a, b) => Math.floor(a + rng() * (b - a + 1)), k = 3;
   const big = paint(W * k, H * k, (x, y) => at(scene, W, (x / k) | 0, (y / k) | 0));
   const ideas = {
     bits: () => ({ bitsOn: true, bitsWay: pick(["mix", "swap", "turn", "flip", "stuck", "late"]), bitsForce: whole(3, 8), bitsRows: whole(1, 100), bitsBand: whole(1, 60), bitsEach: rng() < 0.5, bitsLag: whole(1, 60), bitsSeed: whole(0, 1e6) }),
     eco: () => ({ echoOn: true, echoOf: pick(["all", "light", "dark"]), echoPart: whole(5, 95), echoCount: whole(1, 24), echoSize: whole(80, 120), echoSpin: whole(-45, 45), echoDist: whole(0, 30), echoAngle: whole(0, 360), echoTint: whole(0, 100), echoForce: whole(10, 100), echoSeed: whole(0, 1e6) }),
-    separação: () => ({ splitOn: true, splitWay: pick(["line", "fan", "out"]), splitDist: whole(1, 30), splitAngle: whole(0, 360), splitX: whole(0, 100), splitY: whole(0, 100), splitVary: whole(0, 100), splitSeed: whole(0, 1e6) })
+    separação: () => ({ splitOn: true, splitWay: pick(["line", "fan", "out"]), splitDist: whole(1, 30), splitAngle: whole(0, 360), splitX: whole(0, 100), splitY: whole(0, 100), splitVary: whole(0, 100), splitSeed: whole(0, 1e6) }),
+    onda: () => ({ waveOn: true, waveWay: pick(["sine", "saw", "square"]), waveAxis: pick(["rows", "cols", "both"]), waveForce: whole(0, 60), waveSize: whole(10, 200), waveAt: whole(0, 100), waveVary: whole(0, 100), waveApart: whole(0, 100), waveSeed: whole(0, 1e6) }),
+    dithering: () => ({ ditherOn: true, ditherInk: pick(["photo", ...Object.keys(DITHER)]), ditherTones: whole(2, 8), ditherWay: pick(WAYS), ditherSize: whole(1, 24), ditherForce: whole(0, 100) }),
+    CRT: () => ({ crtOn: true, crtWay: pick(TUBES), crtSize: whole(4, 40), crtDots: whole(0, 100), crtLines: whole(0, 100), crtGlow: whole(0, 100), crtCurve: whole(0, 100), crtArea: pick([undefined, [0.1, 0.2, 0.8, 0.9]]) })
   };
+  // no CRT, cada ponto da tela junta a luz de vários da exportação, e a borda de um pontinho cai no meio dele
+  const joined = (d, x, y) => { const sum = [0, 0, 0]; for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) at(d, W * k, x * k + i, y * k + j).forEach((v, c) => { sum[c] += v / k / k; }); return sum; };
   for (const [name, idea] of Object.entries(ideas)) for (let i = 0; i < 60; i++) {
     const fx = idea(), a = run(scene, W, H, fx), b = run(big, W * k, H * k, fx, k);
     let off = 0;
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const p = at(a, W, x, y), q = at(b, W * k, x * k + 1, y * k + 1); if (p.some((v, c) => Math.abs(v - q[c]) > 40)) off++; }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const p = at(a, W, x, y), q = name === "CRT" ? joined(b, x, y) : at(b, W * k, x * k + 1, y * k + 1); if (p.some((v, c) => Math.abs(v - q[c]) > (name === "CRT" ? 60 : 40))) off++; }
     assert.ok(off < 0.08 * W * H, `${name}: ${off} de ${W * H} pontos diferentes, ${JSON.stringify(fx)}`);
   }
 });

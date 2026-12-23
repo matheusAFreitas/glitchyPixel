@@ -91,10 +91,13 @@ Dentro de uma camada, eles são aplicados nesta ordem:
 7. **Arrasto de pixels**: cada coluna repete um pixel até o fim do quadro. Em **Direções**, cada seta liga e desliga sozinha: com ↓ e ↑ ligadas, os riscos saem por baixo e por cima, e o meio da foto fica inteiro. Com **Começa em: Contorno**, eles nascem na borda do que está na foto, como o alto de um prédio, e não passam por cima dele. O app acha essa borda sozinho, uma para cada direção; onde ele errar, use **Desenhar na foto**. A **Imprecisão** diz quanto cada risco erra a borda, para eles não saírem todos exatamente da mesma linha.
 8. **Eco (feedback)**: repete a foto dentro dela mesma, como uma câmera que filma a própria TV. Cada cópia é a anterior outra vez reduzida, girada e deslocada, com outra cor. Em **Repetir**, **O claro** ou **O escuro** faz só essa parte da foto deixar um rastro, por trás dela mesma.
 9. **Separação RGB**: o vermelho, o verde e o azul vão cada um para um lado e deixam franjas nas bordas. Em **Lente**, eles se afastam de um ponto da foto, e o que está em volta dele fica inteiro.
-10. **Fita VHS**: cor escorrendo, faixa de tracking e falhas na fita.
-11. **Entrelaçado**: um campo de linhas deslocado e escurecido.
+10. **Onda**: entorta a foto em curvas, como um sinal analógico com interferência. As linhas andam para os lados, as colunas para cima e para baixo, ou as duas. A **Variação** faz as ondas crescerem, sumirem e mudarem de passo, e **Separar as cores** faz o vermelho, o verde e o azul ondularem um atrás do outro.
+11. **Dithering**: refaz a foto com poucas cores, misturadas em pontinhos. Elas podem ser as da própria foto ou as de uma tela antiga: preto e branco, Game Boy, PC com CGA, Commodore 64 ou monitor âmbar.
+12. **Fita VHS**: cor escorrendo, faixa de tracking e falhas na fita.
+13. **Entrelaçado**: um campo de linhas deslocado e escurecido.
+14. **Tela de tubo (CRT)**: a foto como numa TV antiga vista de perto, feita de pontinhos vermelhos, verdes e azuis. O brilho das partes claras vaza em volta, e o vidro pode ser curvo. Numa foto cortada, ele fica do tamanho do corte.
 
-Com a aba **Efeitos** aberta, o que tem um lugar na foto pode ser arrastado nela mesma: a faixa da fita VHS, que anda pelo meio e muda de altura pelas beiradas, a linha ou o contorno em que os riscos do arrasto começam, a ponta do eco e o centro da separação em lente. Passe o mouse por cima para ver o que dá para pegar.
+Com a aba **Efeitos** aberta, o que tem um lugar na foto pode ser arrastado nela mesma: a faixa da fita VHS, que anda pelo meio e muda de altura pelas beiradas, a linha ou o contorno em que os riscos do arrasto começam, a onda, que anda ao longo dela e ganha força para o lado, a ponta do eco e o centro da separação em lente. Passe o mouse por cima para ver o que dá para pegar.
 
 Cada efeito que tem algo de aleatório tem o seu **Sorteio**. O mesmo número faz sempre o mesmo desenho, e trocar um não mexe nos outros. **Sortear todos os efeitos** troca os números dos que estão ligados, e também o do ruído.
 

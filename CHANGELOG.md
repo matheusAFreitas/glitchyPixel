@@ -1,5 +1,13 @@
 # Versões
 
+## 1.9.0
+
+- Três efeitos novos na aba Efeitos: "Onda", "Dithering" e "Tela de tubo (CRT)". A "Aleatória" também usa os três.
+- Onda: entorta a foto em curvas, como um sinal analógico com interferência. Ela pode ir para os lados, para cima e para baixo ou das duas formas, e "Separar as cores" deixa franjas coloridas nas curvas. Com a aba Efeitos aberta, dá para agarrar a onda na própria foto: arraste ao longo dela para mudar o lugar e para o lado para mudar a força.
+- Dithering: refaz a foto com poucas cores, misturadas em pontinhos. Em "Cores", escolha as da própria foto, preto e branco, Game Boy, PC antigo (CGA), Commodore 64 ou monitor âmbar. Em "Desenho", a "Retícula" troca os quadradinhos por bolinhas, como num jornal.
+- Tela de tubo (CRT): a foto passa a ser formada por pontinhos vermelhos, verdes e azuis, com o brilho vazando das partes claras e o vidro curvo. É a cara da tela, e o Entrelaçado, que não mudou, é o defeito do sinal. Para a tela ficar reta, leve "Curva do vidro" a 0%.
+- As edições que você já tinha abrem iguais.
+
 ## 1.8.1
 
 - A foto exportada agora leva os dados da original: câmera, lente, distância focal, velocidade, abertura, ISO e data. O autor e os direitos autorais também vão, se a sua câmera os gravar. Vale para JPEG e PNG.
