@@ -1071,7 +1071,7 @@
   // o que muda num controle; o tamanho, a quebra e o giro que a pessoa escolhe deixam de ser automáticos
   function setPart(k, v) {
     const own = { size: { want: 0 }, wrap: { want: 0 }, spin: { place: null }, align: {} }[k];
-    setText({ [k]: v, ...own }, !!own);
+    setText({ [k]: v, ...own, ...(k === "back" && { title: TEXT_STYLES.Erro.text.title }) }, !!own);
   }
   const textSyncs = [];
   // embaixo de alguma camada de glitch, ele também se estraga

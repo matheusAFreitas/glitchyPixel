@@ -24,11 +24,13 @@ const inside = (T, w, h, area, msg) => {
   const q = TextBox.of(T, w, h), at = [[0, 1], [2, 1], [2, 3], [0, 3]].map(([i, j]) => TextBox.out(q, q.box[i], q.box[j]));
   for (const [x, y] of at) assert.ok(x > area.x - 1 && x < area.x + area.w + 1 && y > area.y - 1 && y < area.y + area.h + 1, `${msg}: ${Math.round(x)}, ${Math.round(y)}`);
 };
+// as frases prontas são em inglês ou japonês: o português é de quem escreve
+const foreign = say => /^[ -~\n\u3040-\u9fff]+$/.test(say);
 // um texto com as chaves que o painel sabe mexer, cada uma dentro do que ele deixa
 function valid(name, T) {
   const known = new Map(Controls.TEXT.flatMap(g => g.controls).map(c => [c.k, c]));
   for (const [k, v] of Object.entries(T)) {
-    if (["say", "seed"].includes(k)) continue;
+    if (["say", "seed", "title"].includes(k)) continue;
     if (k === "place") { assert.ok(v.length === 2 && v.every(p => p >= 0 && p <= 1), name); continue; }
     const c = known.get(k);
     assert.ok(c, `${name}: ${k} não está no painel`);
@@ -42,11 +44,18 @@ function valid(name, T) {
 test("cada estilo só usa o que o painel sabe mexer", () => {
   for (const [name, { say, mode, text: T }] of Object.entries(TEXT_STYLES)) {
     valid(name, T);
-    assert.ok(say.length > 1 && say.every(s => s.trim()), name + ": frases"); assert.equal(new Set(say).size, say.length, name + ": frase repetida");
+    assert.ok(say.length > 1 && say.every(s => s.trim()), name + ": frases"); assert.ok(say.every(foreign), name + ": frase com acento"); assert.equal(new Set(say).size, say.length, name + ": frase repetida");
     if (mode) assert.ok(Controls.LAYER.find(c => c.k === "mode").options.some(([o]) => o === mode), name);
   }
-  for (const k of Object.keys(Lettering.BASE)) if (!["say", "typed", "want", "place", "x", "y", "seed"].includes(k)) assert.ok(Controls.TEXT.some(g => g.controls.some(c => c.k === k && c.base === Lettering.BASE[k])), k + " não tem controle");
-  assert.equal(new Set(TEXT_PHRASES).size, TEXT_PHRASES.length);
+  for (const k of Object.keys(Lettering.BASE)) if (!["say", "typed", "want", "place", "x", "y", "seed", "title"].includes(k)) assert.ok(Controls.TEXT.some(g => g.controls.some(c => c.k === k && c.base === Lettering.BASE[k])), k + " não tem controle");
+  assert.equal(new Set(TEXT_PHRASES).size, TEXT_PHRASES.length); assert.ok(TEXT_PHRASES.every(foreign));
+});
+
+test("a janela de erro de uma linha só: a de agora é em inglês, e a guardada pela 1.11.0 não muda", () => {
+  const title = T => Lettering.lay(text(T)).window.name;
+  assert.equal(title({ back: "window" }), "Erro");
+  assert.equal(title(TEXT_STYLES.Erro.text), "Error");
+  assert.equal(title({ ...TEXT_STYLES.Erro.text, say: "sonho.exe\nacordou" }), "sonho.exe");
 });
 
 test("cada fonte tem o arquivo dela, e a licença de todas acompanha o app", () => {

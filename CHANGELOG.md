@@ -1,5 +1,9 @@
 # Versões
 
+## 1.11.1
+
+- As frases prontas dos textos agora são só em inglês e japonês, e o título da janela de erro também. Os textos que já estão nas suas fotos não mudam.
+
 ## 1.11.0
 
 - Textos em cima da foto, com a cara dos textos de edits: clique em "Texto", no topo, ou aperte A. São 22 estilos prontos: Dreamcore, Weirdcore, Breakcore, Glitchcore, Zalgo, Erro, Old web, Webcore, Vaporwave, Y2K, Bubble, Cybersigilism, Phonk, Scenecore, VHS, Câmera, Cinema, Recortes, Grunge, Frutiger Aero, Negativo e Acid.

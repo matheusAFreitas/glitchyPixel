@@ -24,12 +24,13 @@ const Lettering = (() => {
   const MIX = ["sans", "serif", "tall", "dela", "type", "bubble", "goth", "comic", "tech"];
   const SQUARE = ["pixel", "bit", "scan", "term", "osd", "jacq"];      // feitas de quadradinhos: o contorno delas tem quina
 
-  // typed: as palavras são da pessoa. want e place: o tamanho e o lugar que ainda são do app (ver textbox.js)
+  // typed: as palavras são da pessoa. want e place: o tamanho e o lugar que ainda são do app (ver textbox.js).
+  // title: o título da janela de erro num texto de uma linha só; "Erro" é o dos textos da 1.11.0, que não o traziam
   const BASE = {
     say: "", typed: false, want: 0, place: null, font: "sans", size: 90, x: 0.5, y: 0.5, spin: 0, wrap: 0, align: "center",      // wrap: até onde vai a linha, em alturas de maiúscula; 0 não quebra
     caps: "as", track: 0, lead: 100, tall: 100, slant: 0, arch: 0,
     fill: "flat", ink: "#ffffff", ink2: "#ff4fa0", edge: 0, edgeInk: "#000000", edge2: 0, edge2Ink: "#ffffff",
-    deep: 0, deepTurn: 315, deepInk: "#000000", glow: 0, glowInk: "#ffffff", back: "none", backInk: "#000000",
+    deep: 0, deepTurn: 315, deepInk: "#000000", glow: 0, glowInk: "#ffffff", back: "none", backInk: "#000000", title: "Erro",
     split: 0, splitTurn: 0, slice: 0, wave: 0, melt: 0, pixel: 0, holes: 0, scan: 0, blur: 0, loose: 0, marks: 0,
     echo: 0, echoX: 30, echoY: 30, echoLook: "same", echoInk: "#ff4fa0", echoBoth: false, charm: "none", charms: 6, charmInk: "#ffffff",
     seed: 1977
@@ -200,7 +201,7 @@ const Lettering = (() => {
 
   /* A janela de erro dos Windows antigos. Com duas linhas ou mais, a primeira é o título. */
   function frameWindow(G, T, title) {
-    const p = PX, icon = 32 * p, gap = 13 * p, name = title === null ? "Erro" : title, long = letters(name).reduce((x, c) => x + measure(G.font, c).w, 0);
+    const p = PX, icon = 32 * p, gap = 13 * p, name = title === null ? T.title : title, long = letters(name).reduce((x, c) => x + measure(G.font, c).w, 0);
     const wide = Math.max(gap * 2 + icon + 14 * p + G.W, long + 46 * p, 120 * p), high = 22 * p + gap + Math.max(icon, G.H + 0.3) + 12 * p + 23 * p + 11 * p, x0 = -wide / 2, y0 = -high / 2;
     const left = x0 + gap + icon + 14 * p + G.W / 2, middle = y0 + 22 * p + gap + Math.max(icon, G.H + 0.3) / 2;
     for (const q of G.list) { q.x += left; q.y += middle; }
