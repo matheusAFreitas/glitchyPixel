@@ -83,27 +83,24 @@ func makeThumb(file string) ([]byte, error) {
 		return nil, err
 	}
 	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
 	var src io.Reader = f
-	var turn int
 	if strings.EqualFold(filepath.Ext(file), ".cr3") {
-		st, err := f.Stat()
-		if err != nil {
-			return nil, err
-		}
 		jpg, err := cr3Preview(f, st.Size())
 		if err != nil {
 			return nil, err
 		}
-		src, turn = bytes.NewReader(jpg), cr3Exif(f, st.Size()).turn
-	} else {
-		turn = jpegExif(f).turn
+		src = bytes.NewReader(jpg)
 	}
 	img, _, err := image.Decode(src)
 	if err != nil {
 		return nil, err
 	}
 	var out bytes.Buffer
-	err = jpeg.Encode(&out, shrink(img, turn, thumbLong), &jpeg.Options{Quality: 82})
+	err = jpeg.Encode(&out, shrink(img, photoExif(f, st.Size()).turn, thumbLong), &jpeg.Options{Quality: 82})
 	return out.Bytes(), err
 }
 

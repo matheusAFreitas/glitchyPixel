@@ -1124,7 +1124,7 @@
     } catch (_) { return null; }
   }
   async function load(turn, file, p) {
-    const more = { name: p.name, path: p.path, key: p.key, folder: p.folder, info: p.info || { size: file.size } };
+    const more = { name: p.name, path: p.path, key: p.key, folder: p.folder, info: p.info || { size: file.size }, exif: p.exif || "" };
     if (/\.cr3$/i.test(file.name)) {
       const raw = await rawWorker({ file, long: PREVIEW_LONG }, true);
       raw.file = file; raw.base = R.baseExposure(raw, raw.thumb ? await thumbLuma(raw.thumb) : null); delete raw.thumb;
@@ -1249,7 +1249,7 @@
       Object.assign(job, img, { layers: await traced, scale: img.w / guide.w, crop: cut && Crop.scale(cut, src.w, src.h, img.w, img.h), type: target.type });
       const blob = await helper.ask(job, [img.data.buffer], (i, of) => say(`Exportando ${size}${of > 1 ? `, camada ${i} de ${of}` : ""}…`, { stay: true }));
       if (native) {
-        const res = await fetch("/api/export", { method: "POST", body: await blob.arrayBuffer() });
+        const res = await fetch("/api/export", { method: "POST", headers: { "X-Exif": src.exif || "" }, body: await blob.arrayBuffer() });
         if (!res.ok) throw new Error(await res.text());
       } else { const a = el("a"); a.href = URL.createObjectURL(blob); a.download = target.name; a.click(); }
       say("Salvo: " + target.name);

@@ -58,6 +58,9 @@ async function exportTo(name) {
   console.log(`${name}: ${(b.length / 1e6).toFixed(1)} MB em ${((Date.now() - t) / 1000).toFixed(0)} s`);
   return b;
 }
+// o que o Windows mostra nas propriedades de uma foto exportada
+const props = name => JSON.parse(execFileSync("pwsh", ["-NoProfile", "-Command", `$f = (New-Object -ComObject Shell.Application).Namespace('${out}').ParseName('${name}');
+  'Photo.CameraModel', 'Photo.LensModel', 'Photo.FocalLength', 'Photo.ExposureTime', 'Photo.FNumber', 'Photo.ISOSpeed', 'Photo.Orientation', 'Image.HorizontalSize', 'Image.VerticalSize' | % { $f.ExtendedProperty("System.$_") } | ConvertTo-Json`]).toString());
 const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
 
 (async () => {
@@ -379,7 +382,10 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   await shot("14-raw");
   await page.keyboard.press("Control+z"); await settle();
   assert.equal(await canvas(), plain, "Ctrl+Z não desfez a revelação");
-  assert.deepEqual(pngSize(await exportTo("raw.png")), [6240, 4160]);
+  for (const name of ["raw.png", "raw.jpg"]) {
+    await exportTo(name);
+    assert.deepEqual(props(name), ["Canon EOS RP", "RF35mm F1.8 MACRO IS STM", 35, 1 / 400, 1.8, 800, 1, 6240, 4160], `os dados da câmera não foram para ${name}`);
+  }
   await page.keyboard.press("i");
   assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#infoCamera, #infoLens, #infoList dd")].slice(0, 6).map(n => n.textContent)),
     ["Canon EOS RP", "RF35mm F1.8 MACRO IS STM", "35 mm", "1/400 s", "f/1.8", "800"]);

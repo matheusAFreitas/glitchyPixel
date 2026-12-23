@@ -40,6 +40,12 @@ No editor, a roda do mouse aproxima, dois cliques num controle voltam ao padrão
 
 **Cortar** (tecla **C**) tem proporções prontas, em pé e deitadas, a da própria foto e o corte livre. O glitch é sempre feito na foto inteira e cortado no fim, então mudar o corte não muda o desenho dele. O corte é da foto e não entra nas predefinições.
 
+## Exportar
+
+**Exportar** (**Ctrl+E**) salva em PNG, sem perda, ou em JPEG: escolha o tipo na janela de salvar. O arquivo leva o que a câmera anotou na original: câmera, lente, distância focal, velocidade, abertura, ISO, data e, se estiverem lá, o autor e os direitos autorais. A localização, os números de série e o nome do dono da câmera ficam de fora.
+
+Num Windows mais antigo, as propriedades de um PNG só mostram a data, embora o resto também esteja no arquivo. As de um JPEG mostram tudo.
+
 ## Legenda do Instagram
 
 **Legenda** (tecla **L**) monta o texto do post: a sua frase em um dos 19 estilos de letra, a abertura, a distância focal, o ISO e as hashtags. **Copiar texto** leva tudo para a área de transferência, e postar é com você. Cada dado da foto pode ser desligado ou corrigido à mão. O estilo e as hashtags ficam para as próximas fotos, e a frase fica guardada com a foto dela.
@@ -106,7 +112,7 @@ Uma predefinição guarda o glitch de uma camada ou a pilha inteira. As de fábr
 | `app.go` | Diálogos de abrir e salvar, leitura e gravação das fotos, arquivo de predefinições |
 | `library.go`, `places_*.go` | Pastas, cartões de câmera, a edição guardada de cada foto e as preferências |
 | `thumbs.go` | Miniaturas, inclusive a que vem dentro do CR3 |
-| `info.go` | O que a câmera anotou no arquivo, para a aba Info |
+| `info.go`, `meta.go` | O que a câmera anotou no arquivo: ler, para a aba Info, e levar para a foto exportada |
 | `update.go` | Procurar e instalar a versão nova |
 | `version.go` | Número da versão |
 | `frontend/develop.js` | A revelação do RAW: também funções puras, usadas na tela e na exportação |

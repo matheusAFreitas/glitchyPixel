@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -182,7 +183,11 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "nenhum destino escolhido", http.StatusConflict)
 			return
 		}
-		if err := writeFile(file, r.Body); err != nil {
+		var x exif
+		if b, err := base64.StdEncoding.DecodeString(r.Header.Get("X-Exif")); err == nil {
+			x.read(b)
+		}
+		if err := writeFile(file, x.annotate(r.Body)); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}

@@ -1,5 +1,11 @@
 # Versões
 
+## 1.8.1
+
+- A foto exportada agora leva os dados da original: câmera, lente, distância focal, velocidade, abertura, ISO e data. O autor e os direitos autorais também vão, se a sua câmera os gravar. Vale para JPEG e PNG.
+- A localização, os números de série e o nome do dono da câmera ficam de fora.
+- A aba Info e a Legenda também leem esses dados em fotos PNG e WebP, inclusive nas que o app exportou.
+
 ## 1.8.0
 
 - Três efeitos novos na aba Efeitos: "Separação RGB", "Eco (feedback)" e "Erro de bits". Cada um tem o seu sorteio, e a "Aleatória" também usa os três.

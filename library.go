@@ -152,6 +152,7 @@ type Opened struct {
 	Key    string `json:"key"`
 	Edit   string `json:"edit"` // a edição guardada, em JSON, ou ""
 	Info   Info   `json:"info"`
+	Exif   []byte `json:"exif"` // o que vai junto na exportação; a página só devolve
 }
 
 // OpenPhoto confere se a foto ainda existe e traz a edição guardada dela.
@@ -170,7 +171,8 @@ func (a *App) OpenPhoto(file string) (*Opened, error) {
 	}
 	dir := filepath.Dir(file)
 	a.setDir(dir)
-	return &Opened{Link{st.Name(), file}, dir, mimeOf(file), key, string(edit), readInfo(file)}, nil
+	x := readExif(file)
+	return &Opened{Link{st.Name(), file}, dir, mimeOf(file), key, string(edit), x.Info, x.block(0, 0)}, nil
 }
 
 // SaveEdit guarda a edição de uma foto e a miniatura dela, um JPEG em base64.
