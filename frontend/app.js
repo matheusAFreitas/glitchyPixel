@@ -881,7 +881,7 @@
   // a foto em `photo` está pronta para mexer
   function ready() {
     loading(false); stage.reset(); paint(); remember();
-    $("goEdit").disabled = false; $("btnExport").disabled = exporting;
+    $("goEdit").disabled = false; $("btnExport").disabled = exporting; $("btnPost").disabled = false;
   }
 
   // desiste da foto que estava abrindo e volta para a de antes
@@ -1155,6 +1155,18 @@
     check(true);
   }
 
+  /* ---------- texto do post ---------- */
+  const post = makePost({
+    store: native ? { get: () => library.post, set: s => { library.post = s; } }
+      : { get: () => JSON.parse(localStorage.getItem("glitchypixel.post")), set: s => localStorage.setItem("glitchypixel.post", JSON.stringify(s)) },
+    async copy(text) {
+      if (!native) await navigator.clipboard.writeText(text);
+      else if (!await window.runtime.ClipboardSetText(text)) throw new Error("área de transferência");
+    }
+  });
+  function openPost() { if (photo && !body.classList.contains("loading")) { closeCrop(true); post.open(photo); } }
+  $("btnPost").addEventListener("click", openPost);
+
   /* ---------- atalhos ---------- */
   for (const [k, what] of Controls.KEYS) { const t = el("dt"); for (const one of k.split(" ")) t.append(el("kbd", "", one)); $("keys").append(t, el("dd", "", what)); }
   $("btnKeys").addEventListener("click", () => $("keysDialog").showModal());
@@ -1206,6 +1218,7 @@
     if (k === " " && t.tagName !== "BUTTON") return run(() => stage.hand(true));
     if (k === "\\" || k === "y") return run(() => { if (!e.repeat) $(k === "y" ? "btnSide" : "btnOriginal").click(); });
     if (k === "c") return run(openCrop);
+    if (k === "l") return run(openPost);
     if (k === "delete") return run(deleteLayer);
     if (k === "r") return run(() => { if (!e.repeat) invent(); });
     if (k === "m") return run(() => setTab(tab === "mask" ? "color" : "mask"));

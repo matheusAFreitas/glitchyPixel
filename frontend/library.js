@@ -5,7 +5,7 @@
 function makeLibrary({ native, open }) {
   const { $, el, icon, button, press, say } = UI;
   const grid = $("grid"), film = $("film"), shelf = $("shelf");
-  const S = { folder: "", recents: [], sort: "date", film: true, last: "" };   // o que fica guardado em settings.json
+  const S = { folder: "", recents: [], sort: "date", film: true, last: "", post: null };   // o que fica guardado em settings.json
   let folder = null, photos = [], current = "", places = [];
   const cells = new Map();                   // chave da foto -> as células dela, na grade e na tira
 
@@ -140,6 +140,9 @@ function makeLibrary({ native, open }) {
     // a foto que está no editor, para o app reabrir nela
     get last() { return S.last; },
     set last(path) { if (S.last !== path) { S.last = path; save(); } },
+    // o que a janela da legenda lembra (ver post.js)
+    get post() { return S.post; },
+    set post(p) { S.post = p; save(); },
     get film() { return S.film; },
     set film(on) { S.film = on; save(); },
     // a foto aberta mudou: se ela é de outra pasta, a tira passa a mostrar a dela

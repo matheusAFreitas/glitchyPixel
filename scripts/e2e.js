@@ -299,6 +299,19 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
     ["Canon EOS RP", "RF35mm F1.8 MACRO IS STM", "35 mm", "1/400 s", "f/1.8", "800"]);
   await shot("11-info");
 
+  // o texto do post vai para a área de transferência do Windows, com os dados da foto
+  await page.keyboard.press("l");
+  await page.fill("#postPhrase", "testing a new app");
+  await page.click("#btnPostCopy");
+  await until("a legenda copiada", () => document.getElementById("btnPostCopy").textContent === "Copiado!");
+  const clip = execFileSync("pwsh", ["-NoProfile", "-Command", "[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Get-Clipboard -Raw)))"]);
+  assert.equal(Buffer.from(clip.toString(), "base64").toString().replace(/\r/g, "").trim(),
+    "ᵗᵉˢᵗⁱⁿᵍ ᵃ ⁿᵉʷ ᵃᵖᵖ\nf / 1.8\n35 mm\nISO 800\n-------------\n#photography #glitchcore #glitch");
+  await shot("12-legenda");
+  await page.keyboard.press("Escape"); await settle();
+  const kept = JSON.parse(fs.readFileSync(path.join(data, "settings.json"))).post;
+  assert.equal(kept.posts[0][1].phrase, "testing a new app", "a frase não ficou guardada");
+
   // pelas janelas do Windows, e soltando o arquivo no app
   await page.keyboard.press("Control+o");
   answerDialog("Abrir foto", path.join(outra, "praia.jpg"));

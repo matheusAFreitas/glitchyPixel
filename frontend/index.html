@@ -58,6 +58,7 @@
   </div>
   <button class="tool" id="btnKeys" type="button" title="Atalhos do teclado" aria-label="Atalhos do teclado">?</button>
   <button class="tool wide" id="btnUpdate" type="button" hidden>Procurar atualização</button>
+  <button class="edit" id="btnPost" type="button" title="Escrever o texto do post para o Instagram (L)" disabled>Legenda</button>
   <button class="primary edit" id="btnExport" type="button" title="Salvar a foto com glitch (Ctrl+E)" disabled>Exportar</button>
   <input type="file" id="file" accept="image/png,image/jpeg,image/webp,.cr3" hidden>
 </header>
@@ -220,6 +221,31 @@
   </div>
 </dialog>
 
+<dialog id="postDialog" aria-labelledby="postTitle">
+  <h2 id="postTitle">Legenda do Instagram</h2>
+  <div class="cols">
+    <div>
+      <label class="cap" for="postPhrase">Frase</label>
+      <textarea id="postPhrase" rows="2" placeholder="testing a new photo editing app" spellcheck="false"></textarea>
+      <label class="row switch"><span>Separar as letras</span><input type="checkbox" id="postSpaced"></label>
+      <div id="postStyles" role="group" aria-label="Letras da frase"></div>
+    </div>
+    <div>
+      <span class="cap">Dados da foto</span>
+      <div id="postFacts"></div>
+      <label class="cap" for="postTags">Hashtags</label>
+      <input type="text" id="postTags" autocomplete="off" spellcheck="false">
+      <span class="cap">Como vai ficar</span>
+      <div id="postText"></div>
+      <p id="postTrouble" role="status"></p>
+    </div>
+  </div>
+  <div class="buttons">
+    <button id="btnPostClose" type="button">Fechar</button>
+    <button class="primary" id="btnPostCopy" type="button">Copiar texto</button>
+  </div>
+</dialog>
+
 <dialog id="keysDialog" aria-labelledby="keysTitle">
   <h2 id="keysTitle">Atalhos</h2>
   <dl id="keys"></dl>
@@ -241,6 +267,8 @@
 <script src="stage.js"></script>
 <script src="crop.js"></script>
 <script src="library.js"></script>
+<script src="caption.js"></script>
+<script src="post.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

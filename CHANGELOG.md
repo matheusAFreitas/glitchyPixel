@@ -1,5 +1,12 @@
 # Versões
 
+## 1.4.0
+
+- Botão "Legenda" (tecla L): escreve o texto do post para o Instagram. Você digita a frase, escolhe as letras, e o app junta abertura, distância focal, ISO e as hashtags. É só copiar e colar.
+- São 19 estilos de letra, com a sua frase escrita em todos para comparar, e a opção de separar as letras.
+- Os dados vêm da foto. Dá para desligar cada um, ligar a velocidade ou corrigir à mão, o que ajuda com lente manual ou arquivo sem esses dados.
+- O app lembra o estilo e as hashtags para as próximas fotos, e a frase de cada foto. Ele avisa quando passa de 5 hashtags, o limite do Instagram.
+
 ## 1.3.0
 
 - Arraste na barra embaixo da curva para marcar um trecho e mexer só nele. Depois, no gráfico, arraste para cima ou para baixo: o resto da curva não muda. "Sortear", "Inverter", "Zerar" e puxar na foto também ficam só no trecho.

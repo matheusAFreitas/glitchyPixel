@@ -38,6 +38,10 @@ No editor, a roda do mouse aproxima, dois cliques num controle voltam ao padrão
 
 **Cortar** (tecla **C**) tem proporções prontas, em pé e deitadas, a da própria foto e o corte livre. O glitch é sempre feito na foto inteira e cortado no fim, então mudar o corte não muda o desenho dele. O corte é da foto e não entra nas predefinições.
 
+## Legenda do Instagram
+
+**Legenda** (tecla **L**) monta o texto do post: a sua frase em um dos 19 estilos de letra, a abertura, a distância focal, o ISO e as hashtags. **Copiar texto** leva tudo para a área de transferência, e postar é com você. Cada dado da foto pode ser desligado ou corrigido à mão. O estilo e as hashtags ficam para as próximas fotos, e a frase fica guardada com a foto dela.
+
 ## Compilar
 
 Precisa do [Go](https://go.dev) (a versão está no `go.mod`). No Windows, `scripts\build.bat` gera o `glitchyPixel.exe`.
@@ -107,6 +111,7 @@ Uma predefinição guarda o glitch de uma camada ou a pilha inteira. As de fábr
 | `frontend/worker.js` | Roda as camadas fora da tela, para ela não travar |
 | `frontend/app.js` | O editor: o que está sendo editado, desfazer, edição guardada, painéis, abrir e exportar |
 | `frontend/library.js` | A tela de fotos e a tira do editor |
+| `frontend/caption.js`, `frontend/post.js` | O texto do post: as letras e a montagem, em funções puras, e a janela |
 | `frontend/stage.js`, `frontend/curve.js` | A foto no meio (zoom, mover, ferramentas) e o editor de curva |
 | `frontend/controls.js`, `frontend/ui.js` | A lista de controles de cada painel e as peças que os desenham |
 | `frontend/presets.js` | Predefinições de fábrica |
