@@ -309,8 +309,8 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
     "ᵗᵉˢᵗⁱⁿᵍ ᵃ ⁿᵉʷ ᵃᵖᵖ\nf / 1.8\n35 mm\nISO 800\n-------------\n#photography #glitchcore #glitch");
   await shot("12-legenda");
   await page.keyboard.press("Escape"); await settle();
-  const kept = JSON.parse(fs.readFileSync(path.join(data, "settings.json"))).post;
-  assert.equal(kept.posts[0][1].phrase, "testing a new app", "a frase não ficou guardada");
+  const memo = JSON.parse(fs.readFileSync(path.join(data, "settings.json"))).post;
+  assert.equal(memo.posts[0][1].phrase, "testing a new app", "a frase não ficou guardada");
 
   // pelas janelas do Windows, e soltando o arquivo no app
   await page.keyboard.press("Control+o");
