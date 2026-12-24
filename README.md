@@ -14,7 +14,7 @@ Para atualizar, clique em **Procurar atualização**: o app baixa a versão nova
 
 ## Fotos
 
-A tela **Fotos** (tecla **G**) mostra as pastas e as miniaturas. Um clique abre a foto no editor, onde as outras da mesma pasta ficam numa tira embaixo: clique nelas ou use as setas do teclado. Um cartão de câmera ligado ao computador aparece sozinho na lateral.
+A tela **Fotos** (tecla **G**) mostra as pastas e as miniaturas. As que você já editou ficam no topo da lista. Um clique abre a foto no editor, onde as outras da mesma pasta ficam numa tira embaixo: clique nelas ou use as setas do teclado. Um cartão de câmera ligado ao computador aparece sozinho na lateral.
 
 A edição de cada foto é guardada sozinha, em `%APPDATA%\glitchyPixel\edits`, e volta quando a foto é aberta de novo. As fotos editadas têm um ponto rosa e a miniatura já com o glitch. O arquivo da foto nunca é alterado. Se o app fechar com uma foto no editor, mesmo por queda de energia, ele reabre nela.
 

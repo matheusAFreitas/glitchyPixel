@@ -1,5 +1,10 @@
 # Versões
 
+## 1.11.2
+
+- As fotos que você já editou, ou ainda está editando, ficam no topo da lista, com a última em que você mexeu em primeiro lugar. As outras vêm depois, na ordem de sempre. Em "Nome", as editadas também vêm primeiro, em ordem alfabética.
+- Na tira embaixo do editor a ordem é a mesma, mas ela só muda quando você volta para a tela Fotos: enquanto você edita, nada sai do lugar.
+
 ## 1.11.1
 
 - As frases prontas dos textos agora são só em inglês e japonês, e o título da janela de erro também. Os textos que já estão nas suas fotos não mudam.

@@ -46,10 +46,25 @@ function makeLibrary({ native, open }) {
     return b;
   }
 
-  /* ---------- a pasta aberta ---------- */
+  /* ---------- a pasta aberta ----------
+     As fotos com edição vêm primeiro, da mexida por último para a mais antiga (ou
+     por nome), e depois as outras. */
+  const byName = (a, b) => names.compare(a.name, b.name), byDate = (a, b) => b.mod - a.mod || byName(b, a);
+  const order = () => photos.sort((a, b) => (b.edited > 0) - (a.edited > 0) || (S.sort === "name" ? byName(a, b) : b.edited - a.edited || byDate(a, b)));
+  // a edição de alguma foto mudou: põe as mesmas células na ordem nova. Só com a
+  // grade à vista, para a tira não sair do lugar enquanto a pessoa edita
+  function arrange() {
+    if (!folder || !grid.offsetParent) return;
+    const was = photos.slice(), focus = document.activeElement;
+    order();
+    if (photos.every((p, i) => p === was[i])) return;
+    [grid, film].forEach((list, i) => list.replaceChildren(...photos.map(p => cells.get(p.key)[i])));
+    if (grid.contains(focus)) focus.focus({ preventScroll: true });
+    reveal();
+  }
   function render() {
     watch.disconnect(); wanted.clear(); cells.clear();
-    photos.sort(S.sort === "name" ? (a, b) => names.compare(a.name, b.name) : (a, b) => b.mod - a.mod || names.compare(b.name, a.name));
+    order();
     press($("sort").children, b => b.dataset.sort === S.sort);
     grid.replaceChildren(...photos.map(p => cell(p, true)));
     film.replaceChildren(...photos.map(p => cell(p)));
@@ -112,6 +127,7 @@ function makeLibrary({ native, open }) {
   // fotos novas aparecem quando a pessoa volta para o app
   async function refresh() {
     if (!folder) return;
+    arrange();
     places = await native.Places(); renderPlaces(); await show(asked, true);
   }
 
@@ -152,7 +168,7 @@ function makeLibrary({ native, open }) {
       if (p && p.folder && !cells.has(p.key)) await show(p.folder, true);
       reveal();
     },
-    // a edição de uma foto foi guardada (at) ou apagada (0): troca a miniatura
+    // a edição de uma foto foi guardada (at) ou apagada (0): troca a miniatura e o lugar dela
     edited(key, at) {
       const p = photos.find(q => q.key === key);
       if (!p) return;
@@ -161,6 +177,7 @@ function makeLibrary({ native, open }) {
         const img = c.querySelector("img"); img.dataset.src = thumbOf(p); c.classList.toggle("edited", at > 0);
         if (img.hasAttribute("src")) img.src = img.dataset.src;
       }
+      arrange();
     },
     // a vizinha da foto aberta, pulando as de `skip`
     next(step, skip) {

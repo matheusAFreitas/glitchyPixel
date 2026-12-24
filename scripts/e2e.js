@@ -98,9 +98,12 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
     return c.toDataURL("image/jpeg", .9).split(",")[1];
   }, [W, H]), "base64"));
   fs.copyFileSync(cr3, path.join(fotos, "IMG_0001.CR3"));
+  const later = new Date(Date.now() + 60000); fs.utimesSync(path.join(fotos, "IMG_0001.CR3"), later, later);   // a mais nova das duas
   fs.copyFileSync(photo, path.join(outra, "praia.jpg"));
   await page.click("#goPhotos");
   await until("as duas miniaturas", () => { const all = [...document.querySelectorAll("#grid img")]; return all.length === 2 && all.every(i => i.naturalWidth > 0); });
+  const listed = where => page.evaluate(w => [...document.querySelectorAll(`#${w} .cell`)].map(c => c.title), where);
+  assert.deepEqual(await listed("grid"), ["IMG_0001.CR3", "foto.jpg"]);
   await shot("2-fotos");
 
   // clique duplo, como num arquivo do Windows: o segundo não pode cair no editor que acabou de abrir
@@ -129,6 +132,13 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   assert.deepEqual(await state(), last, "Ctrl+Y não refez");
   for (let i = 0; i < 4; i++) await page.click("#btnUndo");                  // as 5 setas são um passo só
   assert.equal((await state())[2], "Da 0.5.0", "o botão não voltou à predefinição");
+
+  // a foto editada vai para o topo da lista, mas só na volta para a tela Fotos
+  await settle();
+  assert.deepEqual(await listed("film"), ["IMG_0001.CR3", "foto.jpg"], "a tira mudou de ordem durante a edição");
+  await page.click("#goPhotos");
+  await until("a foto editada no topo", () => ["grid", "film"].every(w => document.querySelector(`#${w} .cell`).title === "foto.jpg"));
+  await page.click("#goEdit");
 
   // máscara: protege um trecho no meio da foto, desfaz, refaz e confere no arquivo exportado
   await settle();
