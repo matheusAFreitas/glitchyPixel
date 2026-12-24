@@ -1,5 +1,12 @@
 # Versões
 
+## 1.12.0
+
+- Cada efeito ligado tem o botão "Passar para outra camada": ele vai, com os ajustes dele, para uma camada nova, e ali a máscara, a mistura e a opacidade valem só para ele. Se a camada tinha máscara, a nova começa com a mesma.
+- A foto continua igual quando o efeito muda de camada, a não ser que ele estivesse no meio de outros: aí ele passa a vir por último.
+- O botão entrou no lugar do "Onde pega", com "A foto toda" e "Um pedaço", que saiu. "Vale para", na aba Máscara, também saiu.
+- Numa edição em que um efeito já tinha uma área só dele, ela continua igual. Só ali o "Vale para" ainda aparece, para mudá-la ou tirá-la com "Limpar", e "Passar para outra camada" faz dela a máscara da camada nova.
+
 ## 1.11.2
 
 - As fotos que você já editou, ou ainda está editando, ficam no topo da lista, com a última em que você mexeu em primeiro lugar. As outras vêm depois, na ordem de sempre. Em "Nome", as editadas também vêm primeiro, em ordem alfabética.

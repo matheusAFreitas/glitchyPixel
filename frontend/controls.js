@@ -26,6 +26,7 @@ const Controls = (() => {
     { k: "noiseColor", t: "toggle", label: "Ruído colorido" },
     { k: "mix", label: "Força da cor", min: 0, max: 100, unit: pct, title: "Quanto a cor das curvas cobre a da foto, antes dos efeitos" }
   ];
+  // na ordem em que o Engine os aplica
   const EFFECTS = [
     { toggle: "sortOn", title: "Pixel sorting", controls: [
       { k: "sortDir", t: "choice", label: "Direção", options: DIRS },
@@ -208,7 +209,7 @@ const Controls = (() => {
   // painel Máscara: de quem ela é, a varinha e o pincel
   const AIM = [
     { k: "aim", t: "select", label: "Vale para", options: [["", "A camada toda"], ...EFFECTS.map(e => [e.toggle, e.title])],
-      title: "A camada toda: a máscara tira ou põe todos os efeitos de uma vez, e as cores também. Um efeito: ela diz onde só ele pega, e os outros não mudam." }
+      title: "Nesta edição, um efeito tem uma área só dele. Escolha-o para mexer nela; Limpar tira a área, e ele volta a seguir a máscara da camada." }
   ];
   const SHOW = [{ k: "maskShow", t: "toggle", label: "Listras na área protegida", base: true, title: "Aparecem só na tela, e não na foto exportada (tecla O)" }];
   const WAND = [

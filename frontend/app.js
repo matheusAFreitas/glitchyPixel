@@ -303,7 +303,7 @@
   const box = $("stage"), marks = $("marks"), g = marks.getContext("2d");
   let marked = false;
   function drawMarks() {
-    const area = painting() ? brush.maskShow && masks[where()] : tab === "fx" && peeked && masks[Layers.limitKey(sel, peeked)], round = painting() && tool === "brush" && !!pointer && !box.classList.contains("hand");
+    const area = painting() && brush.maskShow && masks[where()], round = painting() && tool === "brush" && !!pointer && !box.classList.contains("hand");
     const what = !shown || body.classList.contains("loading") ? null : draft ? frameMark : textSeen() && (pointer || textTool.was) ? textMark
       : area || round ? () => { if (area) stripes(area); if (round) ringMark(); } : lineSeen() ? lineMark : gripsNow().length && (gripTool.from || onPhoto()) ? gripMark : null;
     if (!what && !marked) return;
@@ -434,18 +434,17 @@
     const box = el("section", "effect"), inside = el("div", "inside");
     const head = control({ k: e.toggle, t: "toggle", label: e.title }, () => fx()[e.toggle], v => { setFx(e.toggle, v); syncControls(); });
     inside.id = e.toggle + "-controls"; box.append(head.node, inside); $("effects").append(box);
-    inside.append(areaRow(e.toggle)); place(inside.id, e.controls, fx, setFx);
+    inside.append(moveRow(e)); place(inside.id, e.controls, fx, setFx);
     if (e.seed) { const row = seedRow(e.seed, () => E.seedOf(fx(), e.seed), v => setFx(e.seed, v), "Só este efeito muda"); inside.append(row); if (e.rolls) WHEN.push([row, () => e.rolls(fx())]); }
     SYNC.push(() => { head.sync(); box.classList.toggle("on", fx()[e.toggle]); });
   }
-  // onde um efeito pega: na foto toda ou só na área que a pessoa escolher, no painel Máscara. Com o mouse em cima, ela aparece na foto
-  function areaRow(on) {
-    const key = () => Layers.limitKey(sel, on);
-    const { node, sync } = control({ k: on + "-area", t: "choice", label: "Onde pega", options: [["all", "A foto toda"], ["part", "Um pedaço"]], title: "Um pedaço: você escolhe na foto onde este efeito pega. Os outros efeitos da camada não mudam." },
-      () => (masks[key()] ? "part" : "all"), v => { if (v === "part") setTab("mask", on); else if (masks[key()]) setMask(null, key()); });
-    for (const [ev, now] of [["pointerenter", on], ["pointerleave", ""]]) node.addEventListener(ev, () => { peeked = now; drawMarks(); });
-    SYNC.push(sync);
-    return node;
+  // o que passa um efeito para uma camada só dele, onde a máscara vale só para ele
+  function moveRow(e) {
+    const b = button("wide", "Passar para outra camada", () => moveOut(e));
+    b.id = e.toggle + "-move"; b.prepend(icon("layers"));
+    b.title = "Uma camada nova, só com este efeito e os ajustes dele. A máscara dela vale só para ele.";
+    SYNC.push(() => { b.disabled = alone(e); b.lastChild.textContent = b.disabled ? "Já está sozinho nesta camada" : "Passar para outra camada"; });
+    return b;
   }
   // um sorteio: o mesmo número faz sempre o mesmo desenho
   function seedRow(k, get, set, hint) {
@@ -664,13 +663,12 @@
     const n = Controls.EFFECTS.filter(e => l.fx[e.toggle]).length; $("fxCount").textContent = n || ""; $("btnSeeds").disabled = !rolls();
     showRows(); curve.draw(); changed();
   }
-  // on: o efeito que o painel Máscara vai limitar; sem ele, a máscara é a da camada
-  function setTab(t, on = "") {
+  function setTab(t) {
     if (!cur() && t !== "photo" && t !== "info") return;
     if (t === "text" && !wordy()) return;
     if (t === "mask" && tab !== t) cameFrom = tab;
-    tab = t; peeked = ""; if (t !== "color" && pulling) setPulling(false);
-    setAim(on); paint();
+    tab = t; if (t !== "color" && pulling) setPulling(false);
+    setAim(""); paint();
   }
   for (const b of $("tabs").children) b.addEventListener("click", () => setTab(b.dataset.tab));
 
@@ -776,6 +774,27 @@
     if (l.text) Object.assign(copy.text, { x: l.text.x + 24 / px.width, y: l.text.y + 24 / px.height, place: null });      // um pouco ao lado, para dar para ver que são dois
     insert(copy);
   }
+  /* Passa um efeito, como ele está, para uma camada nova. Ela fica em cima da escolhida ou,
+     se ele era o primeiro a agir ali, embaixo: assim a foto não muda. Só muda se havia
+     efeitos antes e depois dele, porque agora ele vem por último. A área onde ele pegava
+     vira a máscara da camada nova. */
+  const ownKeys = e => [e.toggle, ...e.controls.map(c => c.k), ...(e.seed ? [e.seed] : []), ...(e.toggle === "smearOn" ? ["smearLine"] : [])];
+  const EFFECT_KEYS = new Set(["seed", ...Controls.EFFECTS.flatMap(ownKeys)]);
+  const colorOf = f => JSON.stringify(Object.keys(E.BASE).filter(k => !EFFECT_KEYS.has(k)).map(k => f[k])), plainColor = colorOf(cleanFx());
+  const othersOn = e => Controls.EFFECTS.filter(o => o !== e && fx()[o.toggle]);
+  const alone = e => !othersOn(e).length && colorOf(fx()) === plainColor;      // a camada já é só dele
+  function moveOut(e) {
+    const l = cur(), at = Controls.EFFECTS.indexOf(e), others = othersOn(e).map(o => Controls.EFFECTS.indexOf(o)), own = Layers.limitKey(l.id, e.toggle);
+    const first = others.length > 0 && others.every(i => i > at) && l.over === "below" && colorOf(l.fx) === plainColor;
+    const now = makeLayer({ ...cleanFx(), ...Object.fromEntries(ownKeys(e).map(k => [k, l.fx[k]])), seed: l.fx.seed }, { name: e.title, auto: false, on: l.on, opacity: l.opacity, hold: l.hold });
+    if (e.seed) now.fx[e.seed] = E.seedOf(l.fx, e.seed);
+    const { [own]: area, ...rest } = masks, whole = masks[l.id];
+    const mask = area && whole ? { v: ++maskV, data: area.data.map((v, i) => v * whole.data[i] / 255) } : area || whole;
+    masks = mask ? { ...rest, [now.id]: mask } : rest;
+    l.fx[e.toggle] = false;
+    layers.splice(layers.indexOf(l) + !first, 0, now); sel = now.id; syncAll(); changed();
+    say(`“${e.title}” agora tem a sua camada. Na aba Máscara, você escolhe onde ela pega.`);
+  }
   function deleteLayer() {
     const l = cur(); if (!l) return;
     const at = layers.indexOf(l), gone = keysOf(l.id);
@@ -787,16 +806,18 @@
   $("btnDelete").addEventListener("click", deleteLayer);
 
   /* ---------- máscara ----------
-     Diz onde o glitch da camada entra ou, com um efeito escolhido em "Vale para", onde só ele
-     pega. A varinha escolhe um pedaço da foto num clique (wand.js), e o pincel pinta. Os
-     dois são ferramentas, não edição: os ajustes deles ficam fora do desfazer. */
+     Diz onde o glitch da camada entra. Numa edição feita entre a 1.10.0 e a 1.11.2, um efeito
+     pode ter uma área só dele: ela continua valendo, e "Vale para" aparece para mexer nela ou
+     tirá-la, mas não dá para criar outra. A varinha escolhe um pedaço da foto num clique
+     (wand.js), e o pincel pinta. Os dois são ferramentas, não edição: os ajustes deles ficam fora do desfazer. */
   const brush = {}; for (const c of [...Controls.SHOW, ...Controls.WAND, ...Controls.BRUSH]) brush[c.k] = c.base;
   let tool = "brush", erase = false;        // erase: false protege a foto; true põe o glitch
   let aim = { id: 0, on: "" };              // o efeito escolhido em "Vale para", e de que camada
   let stroke = null, soon = 0, last = null; // last: o último clique da varinha, que se refaz quando um ajuste dela muda
-  let cameFrom = "color", peeked = "";      // a aba para onde o Esc volta, e o efeito com o mouse em cima do "Onde pega"
+  let cameFrom = "color";                   // a aba para onde o Esc volta
   const painting = () => tab === "mask" && !!cur();
-  const aimed = () => (aim.id === sel && fx()[aim.on] ? aim.on : "");
+  const limited = on => !!fx()[on] && !!masks[Layers.limitKey(sel, on)];      // o efeito tem uma área só dele
+  const aimed = () => (aim.id === sel && limited(aim.on) ? aim.on : "");
   const where = () => (aimed() ? Layers.limitKey(sel, aim.on) : String(sel));      // a chave da máscara que está sendo feita
   const keysOf = id => Object.keys(masks).filter(key => Layers.ownerOf(key) === id);
   place("aimControls", Controls.AIM, () => ({ aim: aimed() }), (k, v) => setAim(v));
@@ -815,19 +836,18 @@
   function setTool(t) { tool = t; syncBrush(); }
   function setAim(on) {
     aim = { id: sel, on };
-    // sem máscara ainda: num efeito, a pessoa quer escolher onde ele pega; na camada, o que proteger
-    if (!masks[where()]) { erase = !!on; if (on) tool = "wand"; }
+    if (!masks[where()]) erase = false;
     syncControls(); syncBrush();
   }
   function syncBrush() {
     const on = aimed(), m = masks[where()], wand = tool === "wand", names = Object.fromEntries(Controls.AIM[0].options);
     press($("maskTool").children, b => b.dataset.tool === tool); press($("maskWay").children, b => (b.dataset.way === "reveal") === erase);
     $("wandControls").hidden = !wand; $("brushControls").hidden = wand;
-    // na lista ficam só os efeitos ligados, e uma bolinha marca quem já tem a sua área
-    for (const o of $("aim").children) { o.hidden = !!o.value && !fx()[o.value]; o.textContent = names[o.value] + (masks[o.value ? Layers.limitKey(sel, o.value) : sel] ? " ●" : ""); }
+    // na lista ficam só os efeitos que têm uma área só deles, e sem nenhum ela nem aparece
+    const own = [...$("aim").children].filter(o => { o.hidden = !!o.value && !limited(o.value); return o.value && !o.hidden; });
     const text = wordy(), who = on ? `“${names[on]}”` : text ? "o texto" : "o glitch desta camada", free = text ? "na frente do texto" : on ? "livre de " + who : "livre desta camada";
     $("btnProtect").textContent = text ? "Esconder o texto" : "Proteger"; $("btnReveal").textContent = text ? "Mostrar" : "Pôr glitch"; $("btnMaskAll").textContent = text ? "Esconder tudo" : "Proteger tudo";
-    $("aimControls").hidden = text; $("maskControls").hidden = text || !!on;
+    $("aimControls").hidden = text || !own.length; $("maskControls").hidden = text || !!on;
     $("maskHint").textContent = (wand && fresh() ? "Pegou coisa demais? Baixe a tolerância, que o clique se refaz. Faltou um pedaço? Clique nele também."
       : (erase ? `${wand ? "Clique no pedaço da foto" : "Pinte na foto"} onde ${who} deve ${text ? "aparecer" : "entrar"}.${m ? "" : " Ele sai do resto."}`
         : `${wand ? "Clique no pedaço da foto que" : "Pinte na foto o que"} deve ficar ${free}${text ? ", como uma árvore ou um prédio" : ""}.`) + (m && brush.maskShow ? ` O que está listrado já está ${text ? "na frente dele" : "protegido"}.` : ""))
@@ -877,7 +897,7 @@
   for (const b of $("maskWay").children) b.addEventListener("click", () => setErase(b.dataset.way === "reveal"));
   $("btnMaskAll").addEventListener("click", () => { setMask(new Uint8ClampedArray(px.width * px.height)); setErase(true); });
   $("btnMaskInvert").addEventListener("click", () => setMask(M.invert(masks[where()].data)));
-  $("btnMaskClear").addEventListener("click", () => { setMask(null); setErase(!!aimed()); });
+  $("btnMaskClear").addEventListener("click", () => { setMask(null); setErase(false); });
 
   /* ---------- predefinições ----------
      "b:" de fábrica, "u:" da pessoa e "last" para as camadas da foto anterior.

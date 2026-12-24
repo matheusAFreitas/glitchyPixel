@@ -297,6 +297,7 @@ button.wide { width: 100%; }
 .effect > .row { height: 32px; font-weight: 500; }
 .effect .inside { display: none; padding-left: 10px; }
 .effect.on .inside { display: block; }
+.effect .wide { margin-bottom: 3px; }
 .effect.on { padding-bottom: 5px; }
 .big button { height: 32px; }
 

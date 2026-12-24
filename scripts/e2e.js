@@ -336,25 +336,30 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   await page.keyboard.press("Control+z"); await settle();
   assert.equal(await where(), "82%"); assert.equal(await canvas(), tape, "Ctrl+Z não devolveu a faixa");
 
-  // a fita só num pedaço da foto: um clique da varinha pega o fundo, as barras pretas ficam de fora, e o resto da camada continua na foto inteira
-  await page.click("#vhsOn-area [data-v=part]");
-  assert.equal(await page.inputValue("#aim"), "vhsOn");
-  assert.equal(await canvas(), tape, "abrir a área do efeito já mudou a foto");
+  // a camada só num pedaço da foto: um clique da varinha pega o fundo, e as barras pretas ficam de fora
+  const eye = () => page.click("#layers li.on .eye");
+  await eye(); await settle(); const without = await canvas(); await eye(); await settle();
+  await page.click('[data-tab="fx"]'); await page.keyboard.press("w"); await page.click("#btnReveal"); await settle();
+  assert.ok(await page.isHidden("#aimControls"), "o Vale para apareceu sem nenhum efeito com área própria");
+  assert.equal(await canvas(), tape, "abrir a máscara já mudou a foto");
   await page.mouse.click(...spot(0.5, 0.15)); await page.mouse.move(5, 5); await settle();
   const limited = await canvas();
   // numa coluna de pontos, quantos estão iguais a cada uma das duas imagens
-  const same = (x, y0, y1) => page.evaluate(async ([urls, x, y0, y1]) => {
+  const same = (urls, x, y0, y1) => page.evaluate(async ([urls, x, y0, y1]) => {
     const v = document.getElementById("view"), c = document.createElement("canvas"); c.width = v.width; c.height = v.height;
     const g = c.getContext("2d", { willReadFrequently: true }), top = Math.round(v.height * y0), n = Math.round(v.height * (y1 - y0));
     const column = img => { g.drawImage(img, 0, 0); const d = g.getImageData(Math.round(v.width * x), top, 1, n).data; return Array.from({ length: n }, (_, i) => d.slice(i * 4, i * 4 + 3).join()); };
     const now = column(v), out = [];
     for (const u of urls) { const i = new Image(); i.src = u; await i.decode(); out.push(column(i).filter((p, k) => p === now[k]).length / n); }
     return out;
-  }, [[tape, bare], x, y0, y1]);
-  const [inside, bar5] = [await same(0.5, 0.1, 0.2), await same(3030 / W, 0.4, 0.9)];
-  assert.ok(inside[0] === 1 && inside[1] < 0.5, `a fita não ficou onde a varinha clicou: ${inside}`);
-  assert.ok(bar5[1] === 1 && bar5[0] < 0.5, `a fita entrou numa barra preta: ${bar5}`);
-  await shot("11-limite");
+  }, [urls, x, y0, y1]);
+  const placed = async (out, what) => {
+    const [inside, bar5] = [await same([tape, out], 0.5, 0.1, 0.2), await same([tape, out], 3030 / W, 0.4, 0.9)];
+    assert.ok(inside[0] === 1 && inside[1] < 0.5, `${what} não ficou onde a varinha clicou: ${inside}`);
+    assert.ok(bar5[1] === 1 && bar5[0] < 0.5, `${what} entrou numa barra preta: ${bar5}`);
+  };
+  await placed(without, "a camada");
+  await shot("11-mascara");
   await page.keyboard.press("Control+z"); await settle();
   assert.equal(await canvas(), tape, "Ctrl+Z não tirou a área");
   await page.keyboard.press("Control+y"); await settle();
@@ -367,7 +372,37 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   await page.keyboard.press("Control+z"); await settle();
   assert.equal(await canvas(), limited);
   await page.keyboard.press("Escape");
-  assert.equal(await page.getAttribute("#vhsOn-area [data-v=part]", "aria-pressed"), "true", "o Esc não voltou aos efeitos");
+  assert.ok(await page.isVisible("#tab-fx"), "o Esc não voltou aos efeitos");
+
+  // uma edição da 1.10.0 à 1.11.2 em que a área é só da fita: o arquivo é o mesmo, com o nome do efeito junto do número da camada
+  await settle(); await crash();
+  const edits = path.join(data, "edits"), old = fs.readdirSync(edits).filter(f => f.endsWith(".json")).map(f => path.join(edits, f)).filter(f => Object.keys(JSON.parse(fs.readFileSync(f)).masks || {}).length);
+  assert.equal(old.length, 1, "uma edição só devia ter máscara");
+  const doc = JSON.parse(fs.readFileSync(old[0])), [owner] = Object.keys(doc.masks);
+  doc.masks = { [owner + ".vhsOn"]: doc.masks[owner] }; fs.writeFileSync(old[0], JSON.stringify(doc));
+  await start(); await opened("foto.jpg", `${W} × ${H}`); await settle();
+  const limitedBefore = await canvas();
+  await placed(bare, "a fita da edição antiga");
+  // o Vale para aparece para ela, e Limpar tira a área
+  await page.click('[data-tab="mask"]');
+  assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll("#aim option")].filter(o => !o.hidden).map(o => o.value)), ["", "vhsOn"]);
+  await page.selectOption("#aim", "vhsOn"); await page.click("#btnMaskClear"); await page.mouse.move(5, 5); await settle();
+  assert.equal(await canvas(), tape, "Limpar não tirou a área da fita");
+  assert.ok(await page.isHidden("#aimControls"), "o Vale para continuou sem nenhuma área");
+  await page.keyboard.press("Control+z"); await settle();
+  assert.equal(await canvas(), limitedBefore, "Ctrl+Z não devolveu a área da fita");
+  assert.ok(await page.isVisible("#aimControls"), "o Vale para não voltou com a área");
+  // passada para outra camada, a fita leva a área com ela, como máscara, e pega no mesmo lugar
+  const names = await layers();
+  await page.click('[data-tab="fx"]'); await page.click("#vhsOn-move"); await page.mouse.move(5, 5); await settle();
+  assert.equal(await page.textContent("#layers li.on .name"), "Fita VHS"); assert.equal((await layers()).length, names.length + 1);
+  assert.ok(await page.isDisabled("#vhsOn-move"), "sozinha na camada, a fita ainda tinha para onde ir");
+  await placed(bare, "a fita na camada dela");
+  await shot("11-outra-camada");
+  await page.click('[data-tab="mask"]'); assert.ok(await page.isHidden("#aimControls") && await page.isEnabled("#btnMaskClear"), "a área não virou a máscara da camada");
+  await page.keyboard.press("Control+z"); await settle();
+  assert.deepEqual(await layers(), names); assert.equal(await canvas(), limitedBefore, "Ctrl+Z não devolveu a fita à camada de antes");
+  await page.click('[data-tab="fx"]');
 
   // os efeitos sem um passo só deles: cada um muda a imagem, e a ponta do eco vai para onde o mouse a leva
   await page.click("#btnNew"); await settle();
