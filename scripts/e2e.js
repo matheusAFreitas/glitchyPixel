@@ -378,8 +378,9 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   await settle(); await crash();
   const edits = path.join(data, "edits"), old = fs.readdirSync(edits).filter(f => f.endsWith(".json")).map(f => path.join(edits, f)).filter(f => Object.keys(JSON.parse(fs.readFileSync(f)).masks || {}).length);
   assert.equal(old.length, 1, "uma edição só devia ter máscara");
-  const doc = JSON.parse(fs.readFileSync(old[0])), [owner] = Object.keys(doc.masks);
-  doc.masks = { [owner + ".vhsOn"]: doc.masks[owner] }; fs.writeFileSync(old[0], JSON.stringify(doc));
+  const doc = JSON.parse(fs.readFileSync(old[0])), { [doc.sel]: area5, ...others5 } = doc.masks;
+  assert.ok(area5, "a camada da fita não tem máscara no arquivo");
+  doc.masks = { ...others5, [doc.sel + ".vhsOn"]: area5 }; fs.writeFileSync(old[0], JSON.stringify(doc));
   await start(); await opened("foto.jpg", `${W} × ${H}`); await settle();
   const limitedBefore = await canvas();
   await placed(bare, "a fita da edição antiga");
