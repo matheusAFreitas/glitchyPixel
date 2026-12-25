@@ -547,8 +547,9 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   await until("a imagem grande", () => document.getElementById("seeImage").naturalWidth === 6240);
   await shot("19-grande");
   await page.click("#btnSeeFolder");
-  const chosen = () => execFileSync("pwsh", ["-NoProfile", "-Command", "(New-Object -ComObject Shell.Application).Windows() | % { $_.Document.Folder.Self.Path; $_.Document.SelectedItems() | % { $_.Name } }"]).toString();
-  for (let i = 0; !/raw/.test(chosen()); i++) { assert.ok(i < 10, `o Explorador não abriu com o arquivo escolhido: ${chosen()}`); await wait(1500); }
+  // no Windows do GitHub a pasta abre, mas nem a função do próprio Windows deixa o arquivo escolhido: confere só a pasta
+  const windowsAt = () => execFileSync("pwsh", ["-NoProfile", "-Command", "(New-Object -ComObject Shell.Application).Windows() | % { $_.Document.Folder.Self.Path }"]).toString().split(/\r?\n/);
+  for (let i = 0; !windowsAt().includes(out); i++) { assert.ok(i < 10, `o Explorador não abriu em ${out}: ${windowsAt()}`); await wait(1500); }
   await page.keyboard.press("Escape");
   // com a pasta padrão, exportar não abre janela nem troca um arquivo que já existe
   const saves = path.join(out, "minhas exportações"); fs.mkdirSync(saves);
