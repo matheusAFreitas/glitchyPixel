@@ -35,6 +35,8 @@ type App struct {
 	mu         sync.Mutex
 	exportPath string // destino escolhido no diálogo de salvar; só nele o app grava
 	lastDir    string // onde os diálogos abrem
+
+	exportsMu sync.Mutex // exports.json: ler, mudar e gravar é um passo só
 }
 
 // Picked é o destino escolhido no diálogo de salvar.
@@ -85,11 +87,15 @@ func (a *App) PickPhoto() (*Opened, error) {
 }
 
 // PickExport abre o diálogo de salvar. Devolve nil se a pessoa cancelar; senão
-// a página manda a imagem pronta em POST /api/export.
-func (a *App) PickExport(defaultName string) (*Picked, error) {
+// a página manda a imagem pronta em POST /api/export. A janela começa em dir, a
+// pasta padrão das exportações, se houver uma.
+func (a *App) PickExport(dir, defaultName string) (*Picked, error) {
+	if !isDir(dir) {
+		dir = a.startDir()
+	}
 	file, err := runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
 		Title:            "Exportar",
-		DefaultDirectory: a.startDir(),
+		DefaultDirectory: dir,
 		DefaultFilename:  filepath.Base(defaultName),
 		Filters: []runtime.FileFilter{
 			{DisplayName: "PNG (sem perda)", Pattern: "*.png"},
@@ -99,7 +105,11 @@ func (a *App) PickExport(defaultName string) (*Picked, error) {
 	if err != nil || file == "" {
 		return nil, err
 	}
-	return a.setExport(file), nil
+	p := a.setExport(file)
+	if !samePath(filepath.Dir(file), dir) { // escolheu outra pasta
+		a.setDir(filepath.Dir(file))
+	}
+	return p, nil
 }
 
 func (a *App) setExport(file string) *Picked {
@@ -109,7 +119,7 @@ func (a *App) setExport(file string) *Picked {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.exportPath, a.lastDir = file, filepath.Dir(file)
+	a.exportPath = file
 	return &Picked{Name: filepath.Base(file), Type: mimeOf(file)}
 }
 
@@ -162,7 +172,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var err error
 		if r.URL.Path == "/api/thumb" {
 			// o endereço que a página usa muda quando a foto ou a edição mudam
-			b, kind, err = a.thumb(file)
+			b, kind, err = a.thumb(file, r.URL.Query().Has("own"))
 			cache = "max-age=31536000, immutable"
 		} else {
 			b, err = os.ReadFile(file)
@@ -191,6 +201,7 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		_ = a.noteExport(file) // a imagem está salva; no pior caso, só não aparece nas Exportadas
 		w.WriteHeader(http.StatusNoContent)
 	default:
 		http.NotFound(w, r)

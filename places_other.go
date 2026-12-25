@@ -18,3 +18,5 @@ func picturesDir() string {
 func cameraCards() []string { return nil }
 
 func onlyInCloud(os.FileInfo) bool { return false }
+
+func showFile(string) error { return nil }

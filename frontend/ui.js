@@ -140,6 +140,40 @@ const UI = (() => {
     x.putImageData(img, 0, 0);
   }
 
+  /* ---------- miniaturas ----------
+     Só as que estão à vista são pedidas, poucas por vez: quem rola depressa por
+     mil fotos não espera pelas que já passaram. O endereço vem em data-src. */
+  function thumbs() {
+    const wanted = new Set(); let loading = 0;
+    const watch = new IntersectionObserver(list => {
+      for (const e of list) if (e.isIntersecting) wanted.add(e.target); else wanted.delete(e.target);
+      fill();
+    }, { scrollMargin: "300px" });
+    function fill() {
+      for (const img of wanted) {
+        if (loading >= 6) return;
+        wanted.delete(img); watch.unobserve(img); loading++;
+        const done = ok => { img.onload = img.onerror = null; loading--; img.parentNode.classList.toggle("broken", !ok); fill(); };
+        img.onload = () => done(true); img.onerror = () => done(false);
+        img.src = img.dataset.src;
+      }
+    }
+    return { watch: img => watch.observe(img), reset() { watch.disconnect(); wanted.clear(); } };
+  }
+
+  // as setas andam pela grade que está à vista, a partir da célula que `first` escolhe ou da primeira à vista
+  function arrows(grid, shelf, first = () => false) {
+    window.addEventListener("keydown", e => {
+      const list = [...grid.children];
+      if (!/^Arrow/.test(e.key) || !list.length || !grid.offsetParent || document.querySelector("dialog[open]")) return;
+      const i = list.indexOf(document.activeElement);
+      const across = list.findIndex(c => c.offsetTop !== list[0].offsetTop), row = across < 0 ? list.length : across;
+      const to = i < 0 ? list.find(first) || list.find(c => c.offsetTop >= shelf.scrollTop) || list[0]
+        : list[i + { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -row, ArrowDown: row }[e.key]];
+      e.preventDefault(); if (to) to.focus();
+    });
+  }
+
   /* ---------- aviso ----------
      say(texto) some sozinho; say(texto, { stay: true }) fica até o próximo. */
   let timer = 0;
@@ -150,5 +184,5 @@ const UI = (() => {
     if (text && !stay) timer = setTimeout(() => box.classList.remove("on"), bad ? 9000 : 4500);
   }
 
-  return { $, el, icon, button, press, clone, control, palette, say };
+  return { $, el, icon, button, press, clone, control, palette, thumbs, arrows, say };
 })();

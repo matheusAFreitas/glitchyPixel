@@ -112,9 +112,13 @@ func linkTo(dir string) Link {
 	return Link{filepath.Base(dir), dir}
 }
 
-// PickFolder abre o diálogo de escolher pasta. Devolve "" se a pessoa cancelar.
-func (a *App) PickFolder() (string, error) {
-	return runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: "Escolher pasta", DefaultDirectory: a.startDir()})
+// PickFolder abre o diálogo de escolher pasta, a partir de dir se ela existir.
+// Devolve "" se a pessoa cancelar.
+func (a *App) PickFolder(title, dir string) (string, error) {
+	if !isDir(dir) {
+		dir = a.startDir()
+	}
+	return runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: title, DefaultDirectory: dir})
 }
 
 /* ---------- edições guardadas ---------- */

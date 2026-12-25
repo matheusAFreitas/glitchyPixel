@@ -1,7 +1,7 @@
 "use strict";
 /* glitchyPixel: o editor. Guarda o que está sendo editado (camadas, máscaras e a
    revelação da foto), pede a imagem pronta ao worker.js e liga os painéis.
-   window.go só existe dentro do app (funções de app.go e library.go). Num
+   window.go só existe dentro do app (funções de app.go, library.go e exports.go). Num
    navegador comum dá para editar e baixar o resultado, sem pastas nem edições
    guardadas. */
 (() => {
@@ -1397,14 +1397,15 @@
 
   /* ---------- telas ---------- */
   const library = native ? makeLibrary({ native, open(p) { if (body.dataset.view === "photos") settle(); if (p) openPath(p); else openDemo(); } }) : null;
+  const exported = native ? makeExports({ native, library, open(p) { settle(); openPath(p); } }) : null;
   // o segundo clique de um clique duplo na grade não pode cair num controle do editor que acabou de aparecer
   let settling = 0;
   function settle() { body.classList.add("settling"); clearTimeout(settling); settling = setTimeout(() => body.classList.remove("settling"), 500); }
   function setView(v) {
     if (v === "edit" && !photo && !body.classList.contains("loading")) { say("Escolha uma foto primeiro."); return; }
-    if (v === "photos") closeCrop(true);
-    body.dataset.view = v; press([$("goPhotos"), $("goEdit")], b => (b.id === "goPhotos") === (v === "photos"));
-    if (v === "photos") { body.classList.remove("bare"); library.refresh(); } else { stage.place(); curve.draw(); }
+    if (v !== "edit") { closeCrop(true); body.classList.remove("bare"); }
+    body.dataset.view = v; press([$("goPhotos"), $("goEdit"), $("goDone")], b => b.id === { photos: "goPhotos", edit: "goEdit", exports: "goDone" }[v]);
+    if (v === "photos") library.refresh(); else if (v === "exports") exported.refresh(); else { stage.place(); curve.draw(); exportable(); }
     if (library) library.reveal();
     remember();
   }
@@ -1413,8 +1414,9 @@
   function setFilm(on) { body.classList.toggle("nofilm", !on); $("btnFilm").setAttribute("aria-pressed", String(on)); if (library) { if (library.film !== on) library.film = on; library.reveal(); } }
   $("goPhotos").addEventListener("click", () => (native ? setView("photos") : pickFile()));
   $("goEdit").addEventListener("click", () => setView("edit"));
+  $("goDone").addEventListener("click", () => setView("exports"));
   $("btnFilm").addEventListener("click", () => setFilm(body.classList.contains("nofilm")));
-  if (native) window.addEventListener("focus", () => { if (body.dataset.view === "photos") library.refresh(); });
+  if (native) window.addEventListener("focus", () => { if (body.dataset.view === "photos") library.refresh(); if (body.dataset.view === "exports") exported.refresh(); });
 
   /* ---------- abrir foto ---------- */
   let opening = 0;       // só a última foto pedida entra na tela
@@ -1423,7 +1425,7 @@
   // a foto em `photo` está pronta para mexer
   function ready() {
     loading(false); stage.reset(); paint(); remember();
-    $("goEdit").disabled = false; $("btnExport").disabled = exporting; $("btnPost").disabled = false;
+    $("goEdit").disabled = false; exportable(); $("btnPost").disabled = false;
   }
 
   // desiste da foto que estava abrindo e volta para a de antes
@@ -1610,7 +1612,13 @@
 
   /* ---------- exportar em resolução total ---------- */
   let exporting = false;
-  async function exportImage() {
+  // com uma pasta padrão, Exportar vai direto para ela, e o botão ao lado abre a janela de salvar
+  function exportable() {
+    const dir = library ? library.exportTo : "";
+    $("btnExport").disabled = $("btnExportAs").disabled = !photo || exporting; $("btnExportAs").hidden = !dir;
+    $("btnExport").title = dir ? `Salvar em ${dir} (Ctrl+E)` : "Salvar a foto com glitch (Ctrl+E)";
+  }
+  async function exportImage(ask) {
     if (!photo || exporting || body.classList.contains("loading")) return;
     exporting = true; endTyping(); closeCrop(true); if (build) finish(false);
     const name = photo.name.replace(/\.[^.]+$/, "") + "-glitch.png";
@@ -1619,12 +1627,18 @@
     History.commit(); await idle();
     const src = photo, dev = clone(D), cut = crop, guide = { data: px.data, w: px.width, h: px.height };
     const traced = work.ask({ do: "ready", layers: framed() }), job = { do: "export", masks: { ...masks }, guide };
-    if (native) {
-      try { target = await native.PickExport(name); }
+    const dir = library ? library.exportTo : "";
+    let direct = !!dir && !ask;
+    if (direct) {
+      try { target = await native.ExportTo(dir, name); }
+      catch (err) { console.error(err); direct = false; say("Não achei a pasta padrão das exportações. Escolha onde salvar esta.", { bad: true }); }
+    }
+    if (native && !direct) {
+      try { target = await native.PickExport(dir, name); }
       catch (err) { console.error(err); say("Não consegui abrir a janela de salvar.", { bad: true }); target = null; }
       if (!target) { exporting = false; return; }
     }
-    $("btnExport").disabled = true;
+    exportable();
     const { w: outW, h: outH } = cut || src, size = `${outW} × ${outH}`, helper = startWorker();
     say(src.raw ? `Revelando ${size} para exportar…` : `Exportando ${size}…`, { stay: true });
     try {
@@ -1644,14 +1658,16 @@
         const res = await fetch("/api/export", { method: "POST", headers: { "X-Exif": src.exif || "" }, body: await blob.arrayBuffer() });
         if (!res.ok) throw new Error(await res.text());
       } else { const a = el("a"); a.href = URL.createObjectURL(blob); a.download = target.name; a.click(); }
-      say("Salvo: " + target.name);
+      say(direct ? `Salvo em "${exported.short(dir)}": ${target.name}` : "Salvo: " + target.name);
+      if (body.dataset.view === "exports") exported.refresh();
     } catch (err) {
       console.error(err);
       say("A exportação falhou. Confira se dá para gravar nessa pasta; se a foto for muito grande, pode ter faltado memória.", { bad: true });
     }
-    helper.end(); exporting = false; $("btnExport").disabled = !photo;
+    helper.end(); exporting = false; exportable();
   }
-  $("btnExport").addEventListener("click", exportImage);
+  $("btnExport").addEventListener("click", () => exportImage(false));
+  $("btnExportAs").addEventListener("click", () => exportImage(true));
 
   /* ---------- atualização ---------- */
   if (native) {
@@ -1744,11 +1760,11 @@
     const run = f => { e.preventDefault(); f(); };
     if (k === "f11" && native) return run(() => window.runtime.WindowIsFullscreen().then(on => (on ? window.runtime.WindowUnfullscreen() : window.runtime.WindowFullscreen())));
     if (mod && k === "o") return run(pickFile);
-    if (mod && k === "e") return run(exportImage);
+    if (mod && k === "e") return run(() => exportImage(e.shiftKey));
     if (writing) return;                      // Ctrl+Z num texto desfaz o texto
     if (!mod && k === "g") return run(() => $("goPhotos").click());
-    if (!mod && k === "e") return run(() => setView("edit"));
-    if (k === "escape" && body.dataset.view === "photos" && photo) return run(() => setView("edit"));
+    if (!mod && k === "e") return run(() => { if (!e.shiftKey) setView("edit"); else if (native) setView("exports"); });
+    if (k === "escape" && !inEdit && photo) return run(() => setView("edit"));
     // também enquanto uma foto abre, para passar depressa por várias
     if (inEdit && !mod && !draft && (k === "arrowleft" || k === "arrowright") && t.type !== "range") return run(() => step(k === "arrowright" ? 1 : -1));
     if (!editing) return;

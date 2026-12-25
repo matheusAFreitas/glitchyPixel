@@ -54,6 +54,10 @@ Na aba **Texto** ficam a letra, as cores, o contorno, o volume, o brilho, o glit
 
 **Exportar** (**Ctrl+E**) salva em PNG, sem perda, ou em JPEG: escolha o tipo na janela de salvar. O arquivo leva o que a câmera anotou na original: câmera, lente, distância focal, velocidade, abertura, ISO, data e, se estiverem lá, o autor e os direitos autorais. A localização, os números de série e o nome do dono da câmera ficam de fora.
 
+A tela **Exportadas** (**Shift+E**) mostra só as imagens que saíram do app, de qualquer pasta. Um clique abre a imagem grande, e dali dá para achar o arquivo na pasta dele ou levar a imagem para o editor. As movidas para outro lugar ou apagadas saem da lista, a não ser que estejam na pasta padrão.
+
+Na mesma tela você escolhe a **pasta padrão**. Com ela, Exportar salva direto, em PNG, e nunca troca um arquivo que já existe: o novo ganha um número. O botão ao lado de Exportar (**Ctrl+Shift+E**) abre a janela de salvar, para escolher outra pasta, o nome ou JPEG.
+
 Num Windows mais antigo, as propriedades de um PNG só mostram a data, embora o resto também esteja no arquivo. As de um JPEG mostram tudo.
 
 ## Legenda do Instagram
@@ -139,6 +143,7 @@ Uma predefinição guarda o glitch de uma camada ou a pilha inteira. As de fábr
 | `main.go` | Cria a janela e embute a interface no executável |
 | `app.go` | Diálogos de abrir e salvar, leitura e gravação das fotos, arquivo de predefinições |
 | `library.go`, `places_*.go` | Pastas, cartões de câmera, a edição guardada de cada foto e as preferências |
+| `exports.go` | A lista das imagens exportadas e a pasta padrão delas |
 | `thumbs.go` | Miniaturas, inclusive a que vem dentro do CR3 |
 | `info.go`, `meta.go` | O que a câmera anotou no arquivo: ler, para a aba Info, e levar para a foto exportada |
 | `update.go` | Procurar e instalar a versão nova |
@@ -158,6 +163,7 @@ Uma predefinição guarda o glitch de uma camada ou a pilha inteira. As de fábr
 | `frontend/worker.js` | Roda as camadas fora da tela, para ela não travar |
 | `frontend/app.js` | O editor: o que está sendo editado, desfazer, edição guardada, painéis, abrir e exportar |
 | `frontend/library.js` | A tela de fotos e a tira do editor |
+| `frontend/exports.js` | A tela das exportadas, a imagem grande e a escolha da pasta padrão |
 | `frontend/caption.js`, `frontend/post.js` | O texto do post: as letras e a montagem, em funções puras, e a janela |
 | `frontend/stage.js`, `frontend/curve.js` | A foto no meio (zoom, mover, ferramentas) e o editor de curva |
 | `frontend/controls.js`, `frontend/ui.js` | A lista de controles de cada painel e as peças que os desenham |

@@ -29,15 +29,19 @@ const (
 var thumbSlots = make(chan struct{}, max(1, min(4, runtime.NumCPU()/2)))
 
 // thumb devolve a miniatura de uma foto e o tipo dela. Se a foto tem uma edição
-// guardada, é a dela.
-func (a *App) thumb(file string) ([]byte, string, error) {
+// guardada, é a dela; com own, é sempre a do próprio arquivo.
+func (a *App) thumb(file string, own bool) ([]byte, string, error) {
 	st, err := os.Stat(file)
 	if err != nil {
 		return nil, "", err
 	}
 	key := photoKey(st)
 	saved := filepath.Join(a.cacheDir, "thumbs", key+".jpg")
-	for _, f := range []string{a.editFile(key, ".jpg"), saved} {
+	from := []string{a.editFile(key, ".jpg"), saved}
+	if own {
+		from = from[1:]
+	}
+	for _, f := range from {
 		if b, err := os.ReadFile(f); err == nil {
 			return b, "image/jpeg", nil
 		}

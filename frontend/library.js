@@ -5,7 +5,7 @@
 function makeLibrary({ native, open }) {
   const { $, el, icon, button, press, say } = UI;
   const grid = $("grid"), film = $("film"), shelf = $("shelf");
-  const S = { folder: "", recents: [], sort: "date", film: true, last: "", post: null };   // o que fica guardado em settings.json
+  const S = { folder: "", recents: [], sort: "date", film: true, last: "", post: null, exportTo: "" };   // o que fica guardado em settings.json
   let folder = null, photos = [], current = "", places = [];
   const cells = new Map();                   // chave da foto -> as células dela, na grade e na tira
 
@@ -13,23 +13,7 @@ function makeLibrary({ native, open }) {
   const save = () => { saving = saving.then(() => native.SaveSettings(S)).catch(err => console.error(err)); };
   const names = new Intl.Collator("pt-BR", { numeric: true });
 
-  /* ---------- miniaturas ----------
-     Só as que estão à vista são pedidas, poucas por vez: quem rola depressa por
-     mil fotos não espera pelas que já passaram. */
-  const wanted = new Set(); let loading = 0;
-  const watch = new IntersectionObserver(list => {
-    for (const e of list) if (e.isIntersecting) wanted.add(e.target); else wanted.delete(e.target);
-    fill();
-  }, { scrollMargin: "300px" });
-  function fill() {
-    for (const img of wanted) {
-      if (loading >= 6) return;
-      wanted.delete(img); watch.unobserve(img); loading++;
-      const done = ok => { img.onload = img.onerror = null; loading--; img.parentNode.classList.toggle("broken", !ok); fill(); };
-      img.onload = () => done(true); img.onerror = () => done(false);
-      img.src = img.dataset.src;
-    }
-  }
+  const thumbs = UI.thumbs();
   const thumbOf = p => `/api/thumb?f=${encodeURIComponent(p.path)}&v=${p.mod}-${p.edited}`;
 
   // o segundo clique de um clique duplo cai no que o primeiro acabou de pôr ali: não vale
@@ -40,7 +24,7 @@ function makeLibrary({ native, open }) {
     box.append(img); b.append(box); b.title = p.name;
     b.classList.toggle("edited", p.edited > 0); b.classList.toggle("current", p.key === current);
     if (p.cloud && !p.edited) { box.classList.add("cloud"); box.append(icon("cloud")); b.title += " (na nuvem: abrir vai baixar)"; }
-    else watch.observe(img);
+    else thumbs.watch(img);
     if (tag) { const t = el("span", "name"); t.append(el("span", "", p.name.slice(0, dot)), el("i", "", p.name.slice(dot + 1).toUpperCase())); b.append(t); }
     cells.set(p.key, [...(cells.get(p.key) || []), b]);
     return b;
@@ -63,7 +47,7 @@ function makeLibrary({ native, open }) {
     reveal();
   }
   function render() {
-    watch.disconnect(); wanted.clear(); cells.clear();
+    thumbs.reset(); cells.clear();
     order();
     press($("sort").children, b => b.dataset.sort === S.sort);
     grid.replaceChildren(...photos.map(p => cell(p, true)));
@@ -121,7 +105,7 @@ function makeLibrary({ native, open }) {
     return true;
   }
   async function pick() {
-    try { const dir = await native.PickFolder(); if (dir) await show(dir); }
+    try { const dir = await native.PickFolder("Escolher pasta", ""); if (dir) await show(dir); }
     catch (err) { console.error(err); say("Não consegui abrir a janela de escolher pasta.", { bad: true }); }
   }
   // fotos novas aparecem quando a pessoa volta para o app
@@ -131,15 +115,7 @@ function makeLibrary({ native, open }) {
     places = await native.Places(); renderPlaces(); await show(asked, true);
   }
 
-  // setas andam pela grade, a partir da foto aberta ou da primeira à vista
-  window.addEventListener("keydown", e => {
-    if (!/^Arrow/.test(e.key) || !photos.length || !grid.offsetParent || document.querySelector("dialog[open]")) return;
-    const list = [...grid.children], i = list.indexOf(document.activeElement);
-    const across = list.findIndex(c => c.offsetTop !== list[0].offsetTop), row = across < 0 ? list.length : across;
-    const to = i < 0 ? list.find(c => c.classList.contains("current")) || list.find(c => c.offsetTop >= shelf.scrollTop) || list[0]
-      : list[i + { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -row, ArrowDown: row }[e.key]];
-    e.preventDefault(); if (to) to.focus();
-  });
+  UI.arrows(grid, shelf, c => c.classList.contains("current"));   // a partir da foto aberta
   film.addEventListener("wheel", e => { if (!e.deltaX) film.scrollLeft += e.deltaY; }, { passive: true });
   for (const b of $("sort").children) b.addEventListener("click", () => { S.sort = b.dataset.sort; render(); save(); });
   $("btnFolder").addEventListener("click", pick);
@@ -159,6 +135,10 @@ function makeLibrary({ native, open }) {
     // o que a janela da legenda lembra (ver post.js)
     get post() { return S.post; },
     set post(p) { S.post = p; save(); },
+    // a pasta padrão das exportações; vazia, o app pergunta a cada uma
+    get exportTo() { return S.exportTo; },
+    set exportTo(dir) { S.exportTo = dir; save(); },
+    get known() { return [S.folder, ...S.recents]; },
     get film() { return S.film; },
     set film(on) { S.film = on; save(); },
     // a foto aberta mudou: se ela é de outra pasta, a tira passa a mostrar a dela

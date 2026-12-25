@@ -1,5 +1,12 @@
 # Versões
 
+## 1.15.0
+
+- Tela Exportadas, ao lado de Fotos e Editar (Shift+E): só as imagens que saíram do app, em PNG ou JPEG, de qualquer pasta, com as mais novas primeiro. Ela também procura as que você exportou antes, na pasta Imagens e nas últimas pastas que você abriu.
+- Um clique mostra a imagem grande, e as setas passam para as outras. Dali dá para achar o arquivo na pasta dele ou abrir a imagem no editor.
+- Pasta padrão das exportações, escolhida na mesma tela: com ela, Exportar (Ctrl+E) salva direto em PNG, sem abrir janela e sem trocar um arquivo que já existe.
+- Para escolher outra pasta, o nome ou JPEG em uma exportação, use o botão ao lado de Exportar (Ctrl+Shift+E). "Perguntar sempre" tira a pasta padrão.
+
 ## 1.14.0
 
 - Formas na máscara (tecla U): linha, retângulo, elipse e pontos ligados, para proteger ou pôr glitch sem usar o pincel. Você escolhe a grossura do traço, e Shift deixa a linha reta e os lados iguais.

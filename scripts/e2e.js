@@ -536,6 +536,36 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
     ["Canon EOS RP", "RF35mm F1.8 MACRO IS STM", "35 mm", "1/400 s", "f/1.8", "800"]);
   await shot("17-info");
 
+  // as exportadas: só elas, com a miniatura, e a grande
+  await page.keyboard.press("Shift+E");
+  const doneNames = () => page.evaluate(() => [...document.querySelectorAll("#done .name")].map(n => n.textContent).sort());
+  const all = ["cortadaPNG", "efeitosJPG", "rawJPG", "rawPNG", "saidaJPG", "saidaPNG"];
+  await until("as exportadas", () => { const all = [...document.querySelectorAll("#done img")]; return all.length === 6 && all.every(i => i.naturalWidth > 0); });
+  assert.deepEqual(await doneNames(), all);
+  await shot("18-exportadas");
+  await page.click("#done .cell");
+  await until("a imagem grande", () => document.getElementById("seeImage").naturalWidth === 6240);
+  await shot("19-grande");
+  await page.click("#btnSeeFolder");
+  const chosen = () => execFileSync("pwsh", ["-NoProfile", "-Command", "(New-Object -ComObject Shell.Application).Windows() | % { $_.Document.Folder.Self.Path; $_.Document.SelectedItems() | % { $_.Name } }"]).toString();
+  for (let i = 0; !/raw/.test(chosen()); i++) { assert.ok(i < 10, `o Explorador não abriu com o arquivo escolhido: ${chosen()}`); await wait(1500); }
+  await page.keyboard.press("Escape");
+  // com a pasta padrão, exportar não abre janela nem troca um arquivo que já existe
+  const saves = path.join(out, "minhas exportações"); fs.mkdirSync(saves);
+  await page.click("#btnDoneFolder"); answerDialog("Pasta das exportações", saves);
+  await until("a pasta padrão", dir => document.getElementById("doneFolder").textContent === dir, saves);
+  await page.keyboard.press("e");
+  for (const name of ["IMG_0001-glitch.png", "IMG_0001-glitch 2.png"]) {
+    await page.keyboard.press("Control+e"); await info(`Salvo em "minhas exportações": ${name}$`);
+    assert.deepEqual(pngSize(fs.readFileSync(path.join(saves, name))), [6240, 4160]);
+  }
+  await page.keyboard.press("Control+Shift+E"); answerDialog("Exportar", path.join(out, "outra.jpg")); await info("Salvo: outra.jpg$");
+  fs.rmSync(path.join(out, "outra.jpg"));
+  await page.keyboard.press("Shift+E");
+  await until("as novas na lista", () => document.querySelectorAll("#done .cell").length === 8);
+  await page.click("#btnDoneAsk"); await page.keyboard.press("e");
+  assert.ok(await page.isHidden("#btnExportAs"));
+
   // o texto do post vai para a área de transferência do Windows, com os dados da foto
   await page.keyboard.press("l");
   await page.fill("#postPhrase", "testing a new app");
@@ -544,7 +574,7 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   const clip = execFileSync("pwsh", ["-NoProfile", "-Command", "[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Get-Clipboard -Raw)))"]);
   assert.equal(Buffer.from(clip.toString(), "base64").toString().replace(/\r/g, "").trim(),
     "ᵗᵉˢᵗⁱⁿᵍ ᵃ ⁿᵉʷ ᵃᵖᵖ\nf / 1.8\n35 mm\nISO 800\n-------------\n#photography #glitchcore #glitch");
-  await shot("18-legenda");
+  await shot("20-legenda");
   await page.keyboard.press("Escape"); await settle();
   const memo = JSON.parse(fs.readFileSync(path.join(data, "settings.json"))).post;
   assert.equal(memo.posts[0][1].phrase, "testing a new app", "a frase não ficou guardada");

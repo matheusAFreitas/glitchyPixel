@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"syscall"
 
@@ -49,4 +50,16 @@ func cameraCards() []string {
 func onlyInCloud(st os.FileInfo) bool {
 	d, ok := st.Sys().(*syscall.Win32FileAttributeData)
 	return ok && d.FileAttributes&(windows.FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS|windows.FILE_ATTRIBUTE_RECALL_ON_OPEN) != 0
+}
+
+// showFile abre o Explorador com o arquivo escolhido. O Explorador lê a linha de
+// comando do jeito dele, com as aspas só no caminho, e por isso ela vai pronta.
+func showFile(file string) error {
+	cmd := exec.Command("explorer.exe")
+	cmd.SysProcAttr = &syscall.SysProcAttr{CmdLine: `explorer.exe /select,"` + file + `"`}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() { _ = cmd.Wait() }() // ele devolve erro mesmo quando dá certo
+	return nil
 }

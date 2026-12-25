@@ -267,11 +267,11 @@ const Controls = (() => {
   ];
 
   const KEYS = [
-    ["G", "Fotos"], ["E", "Editar"], ["← →", "Foto anterior e próxima"], ["T", "Tira de fotos"], ["F", "Só a foto, sem os painéis"], ["F11", "Tela cheia"],
+    ["G", "Fotos"], ["E", "Editar"], ["Shift E", "Exportadas"], ["← →", "Foto anterior e próxima"], ["T", "Tira de fotos"], ["F", "Só a foto, sem os painéis"], ["F11", "Tela cheia"],
     ["\\", "Ver o original, e voltar"], ["Y", "Original e editado lado a lado"], ["C", "Cortar"], ["A", "Texto na foto"], ["Roda do mouse", "Aproximar"], ["Ctrl 0", "Ajustar à tela"], ["Espaço", "Segurar e arrastar: mover a foto"],
     ["Ctrl Z", "Desfazer"], ["Ctrl Y", "Refazer"], ["Ctrl J", "Duplicar a camada"], ["Ctrl Shift N", "Nova camada"], ["Delete", "Apagar a camada"], ["R", "Predefinição ou estilo aleatório"],
     ["M", "Máscara"], ["W", "Varinha da máscara"], ["B", "Pincel da máscara"], ["U", "Formas da máscara, e de novo para a próxima forma"], ["[ ]", "Tamanho do pincel e da linha, ou tolerância da varinha. Shift e a roda do mouse fazem o mesmo"], ["{ }", "Borda macia do pincel e da linha (Shift [ e Shift ])"], ["P", "Preencher a forma"], ["X", "Trocar entre proteger e pôr glitch"], ["Shift", "Segurar: a varinha, o pincel e o balde fazem o contrário, e as formas ficam retas ou com os lados iguais"], ["O", "Listras na área protegida"], ["I", "Info da foto"],
-    ["Ctrl O", "Abrir um arquivo"], ["Ctrl E", "Exportar"], ["L", "Legenda do Instagram"], ["Dois cliques", "Num controle: voltar ao padrão. Num texto da foto: mudar as palavras"],
+    ["Ctrl O", "Abrir um arquivo"], ["Ctrl E", "Exportar"], ["Ctrl Shift E", "Exportar escolhendo a pasta, o nome e o tipo"], ["L", "Legenda do Instagram"], ["Dois cliques", "Num controle: voltar ao padrão. Num texto da foto: mudar as palavras"],
     ["Arrastar na foto", "Em Efeitos: mover a faixa da VHS, onde os riscos começam, a onda, a ponta do eco e o centro da lente. Em Texto: mover, girar e mudar o tamanho"]
   ];
 

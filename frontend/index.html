@@ -60,6 +60,7 @@
   <div class="group" id="views" role="group" aria-label="Tela">
     <button id="goPhotos" type="button" title="Escolher uma foto (G)">Fotos</button>
     <button id="goEdit" type="button" title="Voltar para a edição (E)" disabled>Editar</button>
+    <button id="goDone" type="button" title="Só as imagens que saíram do app (Shift+E)">Exportadas</button>
   </div>
   <div class="edit">
     <button class="tool" id="btnUndo" type="button" title="Desfazer (Ctrl+Z)" aria-label="Desfazer" disabled><svg aria-hidden="true"><use href="#i-undo"/></svg></button>
@@ -80,6 +81,7 @@
   <button class="tool wide" id="btnUpdate" type="button" hidden>Procurar atualização</button>
   <button class="edit" id="btnPost" type="button" title="Escrever o texto do post para o Instagram (L)" disabled>Legenda</button>
   <button class="primary edit" id="btnExport" type="button" title="Salvar a foto com glitch (Ctrl+E)" disabled>Exportar</button>
+  <button class="tool edit" id="btnExportAs" type="button" title="Exportar escolhendo a pasta, o nome e o tipo (Ctrl+Shift+E)" aria-label="Exportar escolhendo a pasta, o nome e o tipo" disabled hidden><svg aria-hidden="true"><use href="#i-folder"/></svg></button>
   <input type="file" id="file" accept="image/png,image/jpeg,image/webp,.cr3" hidden>
 </header>
 
@@ -101,10 +103,28 @@
     </div>
     <div class="scroll" id="shelf">
       <div id="folders"></div>
-      <div id="grid"></div>
-      <div id="empty" hidden></div>
+      <div id="grid" class="grid"></div>
+      <div id="empty" class="empty" hidden></div>
     </div>
   </section>
+</main>
+
+<main id="exported">
+  <div class="path">
+    <h2>Exportadas <span id="doneCount"></span></h2>
+    <div class="goes">
+      <span>Pasta padrão</span><b id="doneFolder"></b>
+      <button id="btnDoneFolder" type="button" title="As exportações passam a ir direto para ela, em PNG">Escolher pasta…</button>
+      <button id="btnDoneAsk" type="button" title="Sem pasta padrão: a janela de salvar volta a abrir a cada exportação" hidden>Perguntar sempre</button>
+    </div>
+  </div>
+  <div class="scroll" id="doneShelf">
+    <div id="done" class="grid"></div>
+    <div id="doneEmpty" class="empty" hidden>
+      <p>Nenhuma imagem exportada ainda.</p>
+      <p class="hint">As que você exportar aparecem aqui, de qualquer pasta.</p>
+    </div>
+  </div>
 </main>
 
 <main id="editor">
@@ -257,6 +277,19 @@
 
 <div id="info" role="status"></div>
 
+<dialog id="seeDialog" aria-labelledby="seeName">
+  <div id="seeStage"><img id="seeImage" alt="" draggable="false"></div>
+  <div class="seebar">
+    <button class="tool" id="btnSeeBack" type="button" title="A mais nova (seta para a esquerda)" aria-label="Anterior"><svg aria-hidden="true"><use href="#i-left"/></svg></button>
+    <button class="tool" id="btnSeeNext" type="button" title="A mais antiga (seta para a direita)" aria-label="Próxima"><svg aria-hidden="true"><use href="#i-right"/></svg></button>
+    <span id="seePlace"></span>
+    <div class="what"><b id="seeName"></b><span id="seeWhere" role="status"></span></div>
+    <button id="btnSeeFolder" type="button">Mostrar na pasta</button>
+    <button id="btnSeeEdit" type="button" title="Começar uma edição nova em cima desta imagem">Abrir no editor</button>
+    <button class="primary" id="btnSeeClose" type="button" title="Esc">Fechar</button>
+  </div>
+</dialog>
+
 <dialog id="updDialog" aria-labelledby="updTitle">
   <h2 id="updTitle"></h2>
   <p id="updNotes"></p>
@@ -320,6 +353,7 @@
 <script src="crop.js"></script>
 <script src="grips.js"></script>
 <script src="library.js"></script>
+<script src="exports.js"></script>
 <script src="caption.js"></script>
 <script src="post.js"></script>
 <script src="app.js"></script>
