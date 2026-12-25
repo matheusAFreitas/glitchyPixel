@@ -36,6 +36,12 @@
   <symbol id="i-pen" viewBox="0 0 16 16"><path d="M2.5 13.5l.8-3.3 7.4-7.4 2.5 2.5-7.4 7.4zM9 4.5 11.5 7"/></symbol>
   <symbol id="i-wand" viewBox="0 0 16 16"><path d="M2.5 13.5 9 7M11 1.8v2M11 8.2v2M6.8 6h2M13.2 6h2M8 3l1 1M14 3l-1 1M14 9l-1-1"/></symbol>
   <symbol id="i-brush" viewBox="0 0 16 16"><path d="M8 7.5 12.6 2.4a.9.9 0 0 1 1.3 1.3L8.7 8.2M5.6 8.2c1.6-.6 3.3 1.1 2.4 2.8-.9 1.8-3.4 2.3-5.5 1.8 1.6-.9 1.2-3.8 3.1-4.6z"/></symbol>
+  <symbol id="i-shape" viewBox="0 0 16 16"><path d="M1.8 6.2h8v8h-8zM6 3.6a4.3 4.3 0 1 1 6.3 6"/></symbol>
+  <symbol id="i-line" viewBox="0 0 16 16"><path d="M3.6 12.4l8.8-8.8"/><circle cx="2.6" cy="13.4" r="1.4"/><circle cx="13.4" cy="2.6" r="1.4"/></symbol>
+  <symbol id="i-rect" viewBox="0 0 16 16"><path d="M2 3.5h12v9H2z"/></symbol>
+  <symbol id="i-oval" viewBox="0 0 16 16"><ellipse cx="8" cy="8" rx="6.3" ry="5"/></symbol>
+  <symbol id="i-poly" viewBox="0 0 16 16"><path d="M2.5 6.5 8.5 2l5 5.5-3 6h-6z"/></symbol>
+  <symbol id="i-pour" viewBox="0 0 16 16"><path d="M7 2.2 13 8.200l-5 5a1.3 1.3 0 0 1-1.8 0L2 9a1.3 1.3 0 0 1 0-1.800zM1.8 8.200H13M5 .8l2 1.800M14.3 10.800c.8 1.2 1 1.7 1 2.200a1 1 0 0 1-2 0c0-.5.2-1 1-2.200z"/></symbol>
   <symbol id="i-find" viewBox="0 0 16 16"><path d="M1.5 11.5h3V6h3V3.5h3V9h4"/></symbol>
   <symbol id="i-flip" viewBox="0 0 16 16"><path d="M1.5 8h13M8 1.5v3M8 11.5v3M5 5.5h6M5 10.5h6"/></symbol>
   <symbol id="i-text" viewBox="0 0 16 16"><path d="M3 5V2.5h10V5M8 2.5v11M5.5 13.5h5"/></symbol>
@@ -190,17 +196,26 @@
     <div class="scroll" id="tab-mask">
       <div id="aimControls"></div>
       <div class="group big" id="maskTool" role="group" aria-label="Ferramenta">
-        <button type="button" data-tool="wand" title="Um clique escolhe um pedaço inteiro da foto, como o céu (W)"><svg aria-hidden="true"><use href="#i-wand"/></svg>Varinha</button>
-        <button type="button" data-tool="brush" title="Pintar à mão (B)"><svg aria-hidden="true"><use href="#i-brush"/></svg>Pincel</button>
+        <button type="button" data-tool="wand" title="Um clique escolhe um pedaço inteiro da foto, como o céu (W)"><svg aria-hidden="true"><use href="#i-wand"/></svg>Varinha<kbd>W</kbd></button>
+        <button type="button" data-tool="brush" title="Pintar à mão (B)"><svg aria-hidden="true"><use href="#i-brush"/></svg>Pincel<kbd>B</kbd></button>
+        <button type="button" data-tool="shape" title="Linhas, retângulos, elipses e pontos ligados, vazios ou preenchidos (U)"><svg aria-hidden="true"><use href="#i-shape"/></svg>Formas<kbd>U</kbd></button>
       </div>
       <div class="group big" id="maskWay" role="group" aria-label="O que a ferramenta faz">
-        <button type="button" id="btnProtect" data-way="protect">Proteger</button>
-        <button type="button" id="btnReveal" data-way="reveal">Pôr glitch</button>
+        <button type="button" id="btnProtect" data-way="protect" title="Trocar entre os dois (X)">Proteger<kbd>X</kbd></button>
+        <button type="button" id="btnReveal" data-way="reveal" title="Trocar entre os dois (X)">Pôr glitch<kbd>X</kbd></button>
+      </div>
+      <div class="group big" id="shapeKind" role="group" aria-label="Forma" hidden>
+        <button type="button" data-kind="line" title="Linha" aria-label="Linha"><svg aria-hidden="true"><use href="#i-line"/></svg></button>
+        <button type="button" data-kind="rect" title="Retângulo" aria-label="Retângulo"><svg aria-hidden="true"><use href="#i-rect"/></svg></button>
+        <button type="button" data-kind="oval" title="Elipse" aria-label="Elipse"><svg aria-hidden="true"><use href="#i-oval"/></svg></button>
+        <button type="button" data-kind="poly" title="Pontos ligados: a forma que você quiser" aria-label="Pontos ligados"><svg aria-hidden="true"><use href="#i-poly"/></svg></button>
+        <button type="button" data-kind="pour" title="Balde: enche o que um contorno fecha" aria-label="Balde"><svg aria-hidden="true"><use href="#i-pour"/></svg></button>
       </div>
       <p class="hint" id="maskHint"></p>
       <div>
         <div id="wandControls"></div>
         <div id="brushControls"></div>
+        <div id="shapeControls"></div>
         <div id="showControls"></div>
       </div>
       <div class="buttons">
@@ -289,6 +304,7 @@
 <script src="contour.js"></script>
 <script src="mask.js"></script>
 <script src="wand.js"></script>
+<script src="shape.js"></script>
 <script src="lettering.js"></script>
 <script src="textbox.js"></script>
 <script src="layers.js"></script>

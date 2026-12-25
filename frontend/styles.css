@@ -346,6 +346,8 @@ dialog .buttons button { flex: none; padding: 0 16px; }
 #keys { columns: 2; column-gap: 28px; margin-bottom: 16px; }
 #keys dt, #keys dd { display: inline-block; vertical-align: top; line-height: 28px; }
 #keys dt { width: 44%; break-after: avoid; } #keys dd { width: 56%; color: var(--dim); line-height: 18px; padding: 5px 0; }
+.row kbd, .group kbd { font-size: 10px; line-height: 12px; padding: 1px 4px; margin: 0 0 0 6px; color: var(--dim); background: #0004; }
+#maskTool button { padding: 0 4px; } #shapeKind { margin-bottom: 8px; }
 kbd { font: inherit; font-size: 12px; background: var(--fill); border-radius: 3px; padding: 2px 6px; margin-right: 3px; white-space: nowrap; }
 
 @media (max-width: 1180px) {

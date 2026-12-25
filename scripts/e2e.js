@@ -370,6 +370,17 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   await page.mouse.click(...spot(0.5, 0.15)); await page.mouse.move(5, 5); await settle();
   assert.equal((await changes(limited)).n, 1, "o pincel de 1 px mudou outro tanto de pontos");
   await page.keyboard.press("Control+z"); await settle();
+  // um retângulo: o traço, depois preenchido, e o Ctrl+Z desfaz um de cada vez
+  await page.keyboard.press("u"); await page.click("[data-kind=rect]");
+  await page.mouse.move(...spot(0.42, 0.08)); await page.mouse.down(); await page.mouse.move(...spot(0.58, 0.22), { steps: 6 }); await page.mouse.up(); await settle();
+  const frame = await canvas(), thin = await changes(limited);
+  assert.ok([0.42, 0.08, 0.58, 0.22].every((v, i) => Math.abs(thin.box[i] - v) < 0.03), `o retângulo saiu do lugar: ${thin.box}`);
+  await page.keyboard.press("p"); await settle();
+  assert.ok((await changes(limited)).n > thin.n * 2, "o retângulo não foi preenchido");
+  await shot("11-formas");
+  await page.keyboard.press("Control+z"); await settle(); assert.equal(await canvas(), frame, "Ctrl+Z não tirou o preenchimento");
+  await page.keyboard.press("Control+z"); await settle(); assert.equal(await canvas(), limited, "Ctrl+Z não tirou o retângulo");
+  await page.keyboard.press("b");
   assert.equal(await canvas(), limited);
   await page.keyboard.press("Escape");
   assert.ok(await page.isVisible("#tab-fx"), "o Esc não voltou aos efeitos");

@@ -177,7 +177,7 @@
     document.documentElement.addEventListener("pointerleave", () => { if (timer) commit(); });
     return { commit, later, reset() { steps = []; pos = -1; commit(); }, undo: () => go(-1), redo: () => go(1) };
   })();
-  $("btnUndo").addEventListener("click", History.undo);
+  $("btnUndo").addEventListener("click", () => (build ? unpoint() : History.undo()));
   $("btnRedo").addEventListener("click", History.redo);
   function changed() { reveal(); touch(); History.later(); }
   // com "Original" ligado, a mudança não apareceria: a tela volta para o glitch. Só o contorno pode ser desenhado no original, onde a borda aparece inteira
@@ -264,16 +264,22 @@
   })();
 
   /* ---------- palco ---------- */
-  let tab = "color", home = tab, pulling = false, pointer = null;      // home: a última aba de uma camada de glitch
+  let tab = "color", home = tab, pulling = false, pointer = null, wheeled = 0;      // home: a última aba de uma camada de glitch
   const stage = makeStage({
     box: $("stage"), main: { node: $("paneAfter"), canvas: view }, twin: { node: $("paneBefore"), canvas: before },
-    tool: () => (!photo || !shown ? null : draft ? cropTool : painting() ? (tool === "wand" ? wandTool : brushTool) : hot && textSeen() ? textTool : drawing ? lineTool : pulling && tab === "color" && cur() ? pullTool : grip && gripsNow().length ? gripTool : null),
+    tool: () => (!photo || !shown ? null : draft ? cropTool : painting() ? { wand: wandTool, brush: brushTool, shape: shapeTool }[tool] : hot && textSeen() ? textTool : drawing ? lineTool : pulling && tab === "color" && cur() ? pullTool : grip && gripsNow().length ? gripTool : null),
     hover(x, y, e) {
       pointer = x === null ? null : { x, y, shift: e.shiftKey }; if (!stroke) drawMarks();
-      if (draft) cropTool.hover(x, y); else if (tab === "text") textTool.hover(x, y); else { if (tab === "color") curve.draw(); gripTool.hover(x, y); }
+      if (draft) cropTool.hover(x, y); else if (tab === "text") textTool.hover(x, y); else { if (tab === "color") curve.draw(); gripTool.hover(x, y); if (forming()) shapeTool.hover(x, y); }
       markHue();
     },
     clicked(x, y) { const l = !draft && compare !== "photo" && shown && textAt(x, y); if (l) { select(l.id); setTab("text"); textTool.hover(x, y); } },
+    // Shift e a roda mudam o tamanho do pincel e da linha, ou a tolerância da varinha
+    wheel(e) {
+      if (!e.shiftKey || draft || !painting()) return false;
+      wheeled += e.deltaY || e.deltaX; if (Math.abs(wheeled) >= 50) { biggerTool(wheeled < 0); wheeled = 0; }
+      return true;
+    },
     changed() { $("btnFit").textContent = stage.zoomed === 1 ? "Ajustar" : stage.zoomed.toFixed(1).replace(".", ",") + "×"; drawMarks(); }
   });
   // o ponto está na parte da foto que aparece, e o mouse, em cima dela
@@ -299,13 +305,13 @@
 
   /* ---------- marcas por cima da foto ----------
      A moldura do corte, as listras da máscara e o círculo do pincel, a linha do
-     contorno ou o que dá para agarrar, em cada quadro. */
+     contorno, a forma que está sendo feita ou o que dá para agarrar, em cada quadro. */
   const box = $("stage"), marks = $("marks"), g = marks.getContext("2d");
   let marked = false;
   function drawMarks() {
-    const area = painting() && brush.maskShow && masks[where()], round = painting() && tool === "brush" && !!pointer && !box.classList.contains("hand");
+    const area = painting() && brush.maskShow && masks[where()], round = painting() && tool === "brush" && !!pointer && !box.classList.contains("hand"), form = forming() && !!(build || live());
     const what = !shown || body.classList.contains("loading") ? null : draft ? frameMark : textSeen() && (pointer || textTool.was) ? textMark
-      : area || round ? () => { if (area) stripes(area); if (round) ringMark(); } : lineSeen() ? lineMark : gripsNow().length && (gripTool.from || onPhoto()) ? gripMark : null;
+      : area || round || form ? () => { if (area) stripes(area); if (round) ringMark(); if (form) shapeMark(); } : lineSeen() ? lineMark : gripsNow().length && (gripTool.from || onPhoto()) ? gripMark : null;
     if (!what && !marked) return;
     const d = window.devicePixelRatio || 1, w = Math.round(box.clientWidth * d), h = Math.round(box.clientHeight * d);
     if (marks.width !== w || marks.height !== h) { marks.width = w; marks.height = h; }
@@ -809,8 +815,9 @@
      Diz onde o glitch da camada entra. Numa edição feita entre a 1.10.0 e a 1.11.2, um efeito
      pode ter uma área só dele: ela continua valendo, e "Vale para" aparece para mexer nela ou
      tirá-la, mas não dá para criar outra. A varinha escolhe um pedaço da foto num clique
-     (wand.js), e o pincel pinta. Os dois são ferramentas, não edição: os ajustes deles ficam fora do desfazer. */
-  const brush = {}; for (const c of [...Controls.SHOW, ...Controls.WAND, ...Controls.BRUSH]) brush[c.k] = c.base;
+     (wand.js), o pincel pinta, e as formas desenham linhas e figuras (shape.js). São ferramentas,
+     não edição: os ajustes delas ficam fora do desfazer. */
+  const brush = { kind: "line" }; for (const c of [...Controls.SHOW, ...Controls.WAND, ...Controls.BRUSH, ...Controls.SHAPE]) brush[c.k] = c.base;
   let tool = "brush", erase = false;        // erase: false protege a foto; true põe o glitch
   let aim = { id: 0, on: "" };              // o efeito escolhido em "Vale para", e de que camada
   let stroke = null, soon = 0, last = null; // last: o último clique da varinha, que se refaz quando um ajuste dela muda
@@ -823,6 +830,7 @@
   place("aimControls", Controls.AIM, () => ({ aim: aimed() }), (k, v) => setAim(v));
   place("wandControls", Controls.WAND, () => brush, (k, v) => { brush[k] = v; repick(); });
   place("brushControls", Controls.BRUSH, () => brush, (k, v) => { brush[k] = v; syncBrush(); });
+  place("shapeControls", Controls.SHAPE, () => ({ ...brush, ...live() }), setShape);
   place("showControls", Controls.SHOW, () => brush, (k, v) => { brush[k] = v; syncBrush(); });
   place("maskControls", Controls.MASK, () => cur() || Layers.NEW, (k, v) => { cur()[k] = v; changed(); });
 
@@ -840,21 +848,23 @@
     syncControls(); syncBrush();
   }
   function syncBrush() {
-    const on = aimed(), m = masks[where()], wand = tool === "wand", names = Object.fromEntries(Controls.AIM[0].options);
+    if (build && (!forming() || build.key !== where())) finish(false);      // a pessoa foi fazer outra coisa: os pontos que ela já pôs valem
+    const on = aimed(), m = masks[where()], wand = tool === "wand", shaping = tool === "shape", kind = (live() || brush).kind, names = Object.fromEntries(Controls.AIM[0].options);
     press($("maskTool").children, b => b.dataset.tool === tool); press($("maskWay").children, b => (b.dataset.way === "reveal") === erase);
-    $("wandControls").hidden = !wand; $("brushControls").hidden = wand;
+    $("wandControls").hidden = !wand; $("brushControls").hidden = tool !== "brush"; $("shapeKind").hidden = !shaping; $("shapeControls").hidden = !shaping || kind === "pour";
+    press($("shapeKind").children, b => b.dataset.kind === kind); showRows();
     // na lista ficam só os efeitos que têm uma área só deles, e sem nenhum ela nem aparece
     const own = [...$("aim").children].filter(o => { o.hidden = !!o.value && !limited(o.value); return o.value && !o.hidden; });
     const text = wordy(), who = on ? `“${names[on]}”` : text ? "o texto" : "o glitch desta camada", free = text ? "na frente do texto" : on ? "livre de " + who : "livre desta camada";
-    $("btnProtect").textContent = text ? "Esconder o texto" : "Proteger"; $("btnReveal").textContent = text ? "Mostrar" : "Pôr glitch"; $("btnMaskAll").textContent = text ? "Esconder tudo" : "Proteger tudo";
+    $("btnProtect").firstChild.textContent = text ? "Esconder o texto" : "Proteger"; $("btnReveal").firstChild.textContent = text ? "Mostrar" : "Pôr glitch"; $("btnMaskAll").textContent = text ? "Esconder tudo" : "Proteger tudo";
     $("aimControls").hidden = text || !own.length; $("maskControls").hidden = text || !!on;
-    $("maskHint").textContent = (wand && fresh() ? "Pegou coisa demais? Baixe a tolerância, que o clique se refaz. Faltou um pedaço? Clique nele também."
+    $("maskHint").textContent = (shaping ? shapeHint(kind, who, free, text) : wand && fresh() ? "Pegou coisa demais? Baixe a tolerância, que o clique se refaz. Faltou um pedaço? Clique nele também."
       : (erase ? `${wand ? "Clique no pedaço da foto" : "Pinte na foto"} onde ${who} deve ${text ? "aparecer" : "entrar"}.${m ? "" : " Ele sai do resto."}`
         : `${wand ? "Clique no pedaço da foto que" : "Pinte na foto o que"} deve ficar ${free}${text ? ", como uma árvore ou um prédio" : ""}.`) + (m && brush.maskShow ? ` O que está listrado já está ${text ? "na frente dele" : "protegido"}.` : ""))
       + (cur() && !cur().on ? " A camada está escondida: clique no olho dela para ver o resultado." : "");
     $("tol").closest(".row").classList.toggle("off", !brush.edges);
     $("btnMaskInvert").disabled = $("btnMaskClear").disabled = !m;
-    box.classList.toggle("painting", painting() && !wand); box.classList.toggle("picking", painting() && wand);
+    box.classList.toggle("painting", painting() && tool === "brush"); box.classList.toggle("picking", painting() && tool !== "brush");
     stage.cursor(); drawMarks();
   }
   const brushTool = {
@@ -893,6 +903,113 @@
     if (!tinted || tinted.input !== input || tinted.key !== key) tinted = { input, key, data: E.colorsOf(input, fx(), luts.u) };
     return tinted.data;
   }
+
+  /* As formas. A última que foi desenhada continua na mão: dá para puxar os cantos, mover,
+     engrossar e preencher, e a máscara se refaz a partir do que havia antes dela. Ela é
+     achada pela máscara que deixou, então o Ctrl+Z também a traz de volta, e um traço do
+     pincel por cima a solta. `build` são os pontos ligados que ainda não terminaram. */
+  const shapes = new WeakMap();             // máscara -> a forma que a deixou assim, com `from`, a máscara de antes, e `value`
+  let build = null, redo = 0, due = null;
+  const forming = () => painting() && tool === "shape" && !draft;
+  const live = () => (forming() && !build && shapes.get(masks[where()]?.data)) || null;
+  const newShape = (kind, pts, key = where()) => {
+    const from = masks[key]?.data;
+    if (from) shapes.delete(from);          // só a última fica na mão
+    return { kind, pts, closed: false, from, value: erase ? 255 : 0, shapeSize: brush.shapeSize, shapeSoft: brush.shapeSoft, shapeFill: brush.shapeFill };
+  };
+  function shaped(s) { const data = M.add(s.from, Shape.draw(s, px.width, px.height), s.value); shapes.set(data, s); return data; }
+  // durante um arrasto, no máximo uma vez por quadro
+  function soonShape(s, then) { due = s; redo ||= requestAnimationFrame(() => { redo = 0; then(due); }); }
+  function stopShape() { cancelAnimationFrame(redo); redo = 0; }
+  function letGo() { const s = live(); if (s) shapes.delete(masks[where()].data); syncControls(); syncBrush(); }
+  function setKind(k) { if (build) finish(false); letGo(); brush.kind = k; syncControls(); syncBrush(); }
+  function setShape(k, v) {
+    brush[k] = v;
+    const key = where(), now = redo ? due : live();
+    if (now) soonShape({ ...now, [k]: v }, s => { if (live() && where() === key) setMask(shaped(s)); });
+    drawMarks();
+  }
+  function finish(closed) {
+    const { key, pts } = build; build = null;
+    if (pts.length > 1 && layers.some(l => l.id === Layers.ownerOf(key))) setMask(shaped({ ...newShape("poly", pts, key), closed }), key); else { syncBrush(); drawMarks(); }
+  }
+  function unpoint() { build.pts.pop(); if (!build.pts.length) build = null; syncBrush(); }
+  // tira a forma que está na mão, ou o último ponto
+  function dropShape() { if (build) unpoint(); else setMask(live().from || null); }
+  function pour(x, y, value) {
+    const m = masks[where()];
+    if (!inPhoto(x, y)) return;
+    if (!m) { say("O balde enche o que um contorno fecha. Desenhe um primeiro."); return; }
+    const data = Shape.pour(m.data, px.width, px.height, x, y, value);
+    if (data) setMask(data); else say(value ? "Este pedaço já tem glitch. Aperte X para proteger." : "Este pedaço já está protegido. Aperte X para pôr glitch.");
+  }
+  const shapeTool = {
+    was: null, held: null, from: null, moved: false,      // was: a forma como estava quando o botão desceu
+    hover(x, y) {
+      if (this.was) return;
+      const s = live(), on = !!s && x !== null && Shape.grab(s, x, y, 8 / stage.scale) !== null;
+      box.dataset.grip = on ? "move" : "";
+    },
+    down(x, y, e) {
+      if (!brush.maskShow) reveal();
+      const s = live(), near = 8 / stage.scale, far = ([a, b]) => Math.hypot(a - x, b - y);
+      this.from = [x, y]; this.moved = false; this.was = null;
+      if ((s || brush).kind === "pour") { pour(x, y, erase !== e.shiftKey ? 255 : 0); return; }
+      if (build) {
+        const { pts } = build;
+        if (pts.length > 2 && far(pts[0]) <= near) { finish(true); return; }
+        if (far(pts.at(-1)) <= near / 2) { finish(false); return; }
+        pts.push(e.shiftKey ? Shape.snap("line", pts.at(-1), [x, y]) : [x, y]); syncBrush(); return;
+      }
+      this.held = s && Shape.grab(s, x, y, near);
+      if (s && this.held !== null) { this.was = s; return; }
+      letGo();
+      if (brush.kind === "poly") { build = { key: where(), pts: [[x, y]] }; syncBrush(); return; }
+      this.held = null; this.was = newShape(brush.kind, [[x, y], [x, y]]);
+    },
+    move(x, y, e) {
+      const [ax, ay] = this.from;
+      if (!this.moved && Math.hypot(x - ax, y - ay) * stage.scale < 3) return;      // um clique que tremeu não é um arrasto
+      if (build) { this.moved = true; const { pts } = build, before = pts.at(-2); pts[pts.length - 1] = e.shiftKey && before ? Shape.snap("line", before, [x, y]) : [x, y]; drawMarks(); return; }
+      if (!this.was) return;
+      this.moved = true; const { was, held } = this, key = where();
+      soonShape(held === null ? { ...was, pts: [was.pts[0], e.shiftKey ? Shape.snap(was.kind, was.pts[0], [x, y]) : [x, y]] } : Shape.drag(was, held, x - ax, y - ay, e.shiftKey),
+        s => { masks = { ...masks, [key]: { v: ++maskV, data: shaped(s) } }; touch(); drawMarks(); });
+    },
+    up() {
+      stopShape(); const went = this.was && this.moved; this.was = null;
+      if (went) setMask(shaped(due)); else drawMarks();
+    }
+  };
+  function shapeHint(kind, who, free, text) {
+    if (build) return build.pts.length < 2 ? "Clique onde fica o próximo ponto." : `${build.pts.length > 2 ? "Clique no primeiro ponto para fechar, ou" : "Continue clicando, ou"} aperte Enter para terminar assim. Backspace tira o último ponto.`;
+    if (kind === "pour") return `Clique dentro de um contorno fechado para ${erase ? `${who} ${text ? "aparecer" : "entrar"} ali` : `deixar tudo ali ${free}`}.`;
+    if (live()) return "Puxe os pontos para ajustar, ou o meio para mover. Enter solta a forma, e Delete apaga.";
+    const what = { line: "Arraste na foto para fazer uma linha", rect: "Arraste na foto para fazer um retângulo", oval: "Arraste na foto para fazer uma elipse", poly: "Clique na foto para pôr cada ponto, e eles se ligam" }[kind];
+    return `${what}. ${erase ? `Ali ${who} ${text ? "aparece" : "entra"}` : `O que ela cobrir fica ${free}`}. ${kind === "rect" ? "Shift faz um quadrado." : kind === "oval" ? "Shift faz um círculo." : "Shift deixa a linha reta."}`;
+  }
+  function shapeMark() {
+    const s = stage.scale, c = part(), ends = stage.spots(c.x + c.w, c.y + c.h), one = live();
+    const last = build && build.pts.at(-1), tip = build && pointer && !stage.busy ? (pointer.shift ? Shape.snap("line", last, [pointer.x, pointer.y]) : [pointer.x, pointer.y]) : null;
+    const pts = one ? Shape.path(one) : tip ? [...build.pts, tip] : build.pts, ink = (one ? one.value : erase) ? "#ff4fa0" : "#fff";
+    stage.spots(c.x, c.y).forEach((p, k) => {
+      const at = ([x, y]) => [p.x + (x - c.x) * s, p.y + (y - c.y) * s];
+      g.save(); g.beginPath(); g.rect(p.left, 0, p.right - p.left, box.clientHeight); g.clip();
+      g.beginPath(); for (const q of pts) g.lineTo(...at(q)); if (one && Shape.shut(one)) g.closePath();
+      // enquanto os pontos não terminam, a grossura do traço aparece por baixo
+      if (build) { g.lineCap = g.lineJoin = "round"; g.globalAlpha = 0.35; g.strokeStyle = ink; g.lineWidth = Math.max(1, brush.shapeSize * s); g.stroke(); g.globalAlpha = 1; }
+      outline(ink, 1.2);
+      (one ? Shape.corners(one) : build.pts).forEach((q, i) => {
+        const [x, y] = at(q), r = build && !i && build.pts.length > 2 ? 6 : 4;      // o primeiro ponto, maior, é o que fecha
+        g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = "#000"; g.fill(); outline(ink, 1.5);
+      });
+      const m = one && Shape.middle(one);
+      if (m && m.size * s > 32) { const [x, y] = at(m.at); g.beginPath(); g.moveTo(x - 6, y); g.lineTo(x + 6, y); g.moveTo(x, y - 6); g.lineTo(x, y + 6); outline(ink, 1.5); }
+      g.restore();
+    });
+  }
+  for (const b of $("shapeKind").children) b.addEventListener("click", () => setKind(b.dataset.kind));
+
   for (const b of $("maskTool").children) b.addEventListener("click", () => setTool(b.dataset.tool));
   for (const b of $("maskWay").children) b.addEventListener("click", () => setErase(b.dataset.way === "reveal"));
   $("btnMaskAll").addEventListener("click", () => { setMask(new Uint8ClampedArray(px.width * px.height)); setErase(true); });
@@ -1214,7 +1331,7 @@
   function setDraft(c) { draft = c; syncCrop(); drawMarks(); }
   function openCrop() {
     if (!photo || draft || body.classList.contains("loading")) return;
-    endTyping(); body.classList.remove("bare");
+    endTyping(); if (build) finish(false); body.classList.remove("bare");
     draft = crop || Crop.all(photo.w, photo.h); kept = Crop.area(draft, photo.w, photo.h);
     syncControls(); syncCrop(); paint(); stage.cursor(); touch();
   }
@@ -1302,7 +1419,7 @@
   /* ---------- abrir foto ---------- */
   let opening = 0;       // só a última foto pedida entra na tela
   const loading = on => body.classList.toggle("loading", on);
-  function start() { endTyping(); closeCrop(true); clearTimeout(stepping); if (decoding) decoding(); loading(true); return ++opening; }
+  function start() { endTyping(); closeCrop(true); if (build) { finish(false); History.commit(); } clearTimeout(stepping); if (decoding) decoding(); loading(true); return ++opening; }
   // a foto em `photo` está pronta para mexer
   function ready() {
     loading(false); stage.reset(); paint(); remember();
@@ -1495,7 +1612,7 @@
   let exporting = false;
   async function exportImage() {
     if (!photo || exporting || body.classList.contains("loading")) return;
-    exporting = true; endTyping(); closeCrop(true);
+    exporting = true; endTyping(); closeCrop(true); if (build) finish(false);
     const name = photo.name.replace(/\.[^.]+$/, "") + "-glitch.png";
     let target = { name, type: "image/png" };
     // a edição pode mudar, e até a foto, enquanto o arquivo é feito: vale a do clique
@@ -1609,7 +1726,15 @@
     start(); library.mark({ key: p.key }); $("photoInfo").textContent = p.name;
     stepping = setTimeout(() => { const { view } = body.dataset; openPath(p); setView(view); }, 150);
   }
-  const biggerBrush = up => { brush.size = Math.max(1, Math.min(400, up ? Math.ceil(brush.size * 1.15) : Math.floor(brush.size / 1.15))); for (const f of SYNC) f(); drawMarks(); };
+  // o ajuste principal de cada ferramenta da máscara, pelas teclas [ e ] ou por Shift e a roda, e a borda macia, por Shift com as mesmas teclas
+  function nudge(k, to) {
+    const c = [...Controls.WAND, ...Controls.BRUSH, ...Controls.SHAPE].find(one => one.k === k), v = Math.max(c.min, Math.min(c.max, to(tool === "shape" ? (live() || brush)[k] : brush[k])));
+    if (tool === "shape") setShape(k, v); else brush[k] = v;
+    if (tool === "wand") repick();
+    for (const f of SYNC) f(); drawMarks();
+  }
+  const biggerTool = up => { if (tool !== "shape" || brush.kind !== "pour") nudge({ wand: "wandTol", brush: "size", shape: "shapeSize" }[tool], v => (up ? Math.ceil(v * 1.15) : Math.floor(v / 1.15))); };
+  const softerTool = up => { if (tool !== "wand" && (tool !== "shape" || brush.kind !== "pour")) nudge(tool === "shape" ? "shapeSoft" : "soft", v => v + (up ? 10 : -10)); };
   window.addEventListener("keydown", e => {
     if (document.querySelector("dialog[open]")) return;
     // no meio de um arrasto na foto os atalhos esperam: trocar de foto ou apagar a camada levaria o arrasto junto
@@ -1633,6 +1758,7 @@
       if (mod ? !/^[0=+-]$/.test(k) : k !== " ") return;
     }
     if (mod) {
+      if (k === "z" && build && !e.shiftKey) return run(unpoint);
       if (k === "z") return run(e.shiftKey ? History.redo : History.undo);
       if (k === "y") return run(History.redo);
       if (k === "j") return run(duplicate);
@@ -1648,10 +1774,17 @@
     if (k === "l") return run(openPost);
     if (k === "a") return run(newText);
     if (k === "enter" && t === body && textSeen()) return run(editWords);
+    if (build || live()) {                  // com uma forma na mão, estas teclas são dela, e não da camada
+      if (k === "enter" && t.tagName !== "BUTTON") return run(() => (build ? finish(false) : letGo()));
+      if (k === "delete" || k === "backspace") return run(dropShape);
+      if (k === "escape") return run(() => { build = null; letGo(); });
+    }
     if (k === "delete") return run(deleteLayer);
     if (k === "r") return run(() => { if (!e.repeat) invent(); });
     if (k === "m") return run(() => setTab(tab === "mask" ? cameFrom : "mask"));
     if (k === "w" || k === "b") return run(() => { setTool(k === "w" ? "wand" : "brush"); if (tab !== "mask") setTab("mask"); });
+    // a tecla das formas, apertada de novo, passa para a próxima
+    if (k === "u") return run(() => { const all = [...$("shapeKind").children].map(b => b.dataset.kind); if (forming()) setKind(all[(all.indexOf(brush.kind) + 1) % all.length]); else { setTool("shape"); if (tab !== "mask") setTab("mask"); } });
     if (k === "i") return run(() => setTab(tab === "info" ? "photo" : "info"));
     if (k === "t") return run(() => $("btnFilm").click());
     if (k === "f") return run(() => { body.classList.toggle("bare"); stage.place(); });
@@ -1659,7 +1792,9 @@
     if (k === "shift" && pointer) { pointer.shift = true; drawMarks(); }
     if (painting() && k === "x") return run(() => setErase(!erase));
     if (painting() && k === "o") return run(() => $("maskShow").click());
-    if (painting() && tool === "brush" && (k === "[" || k === "]")) run(() => biggerBrush(k === "]"));
+    if (forming() && k === "p" && !$("shapeFill").closest(".row").hidden && !$("shapeControls").hidden) return run(() => $("shapeFill").click());
+    if (painting() && (k === "[" || k === "]")) return run(() => biggerTool(k === "]"));
+    if (painting() && (k === "{" || k === "}")) run(() => softerTool(k === "}"));
   });
   window.addEventListener("keyup", e => {
     if (e.key === " ") stage.hand(false);

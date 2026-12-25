@@ -1,7 +1,7 @@
 "use strict";
 /* glitchyPixel: peças da interface. Cada controle ocupa uma linha inteira do
    painel e é ligado ao estado por get() e set(v); sync() traz o estado de volta
-   para ele. As listas de controles ficam em controls.js. */
+   para ele. c.keys é o atalho, que aparece ao lado do nome. As listas de controles ficam em controls.js. */
 const UI = (() => {
   const $ = id => document.getElementById(id);
   const clone = o => JSON.parse(JSON.stringify(o));
@@ -38,6 +38,7 @@ const UI = (() => {
     inp.type = "range"; inp.id = c.k; inp.min = c.log ? 0 : c.min; inp.max = c.log ? 100 : c.max; inp.step = c.log ? "any" : step; lab.htmlFor = c.k;
     num.type = "text"; num.id = c.k + "-num"; num.inputMode = "decimal"; num.autocomplete = "off"; num.setAttribute("aria-label", c.label + ", valor");
     if (c.title) row.title = c.title;
+    if (c.keys) lab.append(el("kbd", "", c.keys));
     row.append(inp, lab, num);
     function sync() {
       const v = get();
@@ -73,6 +74,7 @@ const UI = (() => {
     const row = el("label", "row switch"), inp = el("input");
     inp.type = "checkbox"; inp.id = c.k; row.append(el("span", "", c.label), inp);
     if (c.title) row.title = c.title;
+    if (c.keys) row.firstChild.append(el("kbd", "", c.keys));
     inp.addEventListener("change", () => set(inp.checked));
     return { node: row, sync: () => { inp.checked = !!get(); } };
   }

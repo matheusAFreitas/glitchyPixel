@@ -82,10 +82,13 @@ Correção de lente, perfis de cor e ajustes locais não existem aqui.
 
 A máscara diz em que partes da foto o glitch entra. Ela é da camada: tudo que a camada faz fica de fora da área protegida. Para um efeito pegar só num pedaço da foto, clique em **Passar para outra camada**, na aba **Efeitos**, e faça a máscara dela. Numa edição antiga em que um efeito já tinha uma área só dele, ela continua valendo, e **Vale para**, na aba **Máscara**, serve para mudá-la ou tirá-la.
 
-Escolha **Proteger**, para marcar o que fica livre, ou **Pôr glitch**, para marcar onde ele entra. Numa área nova, **Pôr glitch** tira o glitch de todo o resto. As duas ferramentas fazem as duas coisas:
+Escolha **Proteger**, para marcar o que fica livre, ou **Pôr glitch**, para marcar onde ele entra. Numa área nova, **Pôr glitch** tira o glitch de todo o resto. A tecla **X** troca entre os dois. As três ferramentas fazem as duas coisas:
 
 - A **Varinha** (tecla **W**) pega um pedaço inteiro com um clique, como o céu ou uma parede, mesmo com neblina, ruído ou uma cor que muda aos poucos. Se ela pegar coisa demais, baixe a tolerância, e o clique se refaz. Se faltar um pedaço, clique nele também, ou desligue **Só o pedaço clicado** para ela pegar o que é parecido na foto toda, como o céu entre as folhas. Para separar uma árvore do céu, clique no céu, que é mais liso.
 - O **Pincel** (tecla **B**) vai de 1 a 400 px. Com **Não passar das bordas**, ele só pega cores parecidas com a que está no centro dele: passe o centro por cima do poste e o céu em volta fica de fora. Se escapar, diminua a tolerância.
+- As **Formas** (tecla **U**, e de novo para passar à próxima) são linha, retângulo, elipse e pontos ligados, com a grossura que você quiser. Com **Shift**, a linha fica reta e os lados ficam iguais. Nos pontos ligados, clique no primeiro para fechar ou aperte **Enter** para deixar aberto. Depois de desenhar, a forma continua na mão: puxe os pontos, mova pelo meio, mude a grossura ou ligue **Preencher** (tecla **P**). **Enter** solta, e **Delete** apaga. O balde enche o que um contorno fecha, também um feito de várias linhas ou com o pincel.
+
+As teclas **[** e **]**, ou **Shift** e a roda do mouse em cima da foto, mudam o tamanho do pincel, a grossura da linha ou a tolerância da varinha. **Shift [** e **Shift ]** mudam a borda macia.
 
 Com a aba aberta, listras claras e escuras mostram o que já está protegido, também com a camada escondida ou com o original na tela. Elas não vão para a foto exportada, e a tecla **O** desliga.
 
@@ -146,6 +149,7 @@ Uma predefinição guarda o glitch de uma camada ou a pilha inteira. As de fábr
 | `frontend/engine.js` | Os efeitos: funções puras sobre os pixels, sem interface |
 | `frontend/mask.js` | A máscara: pincel, junção com a foto e ampliação para a exportação, também funções puras |
 | `frontend/wand.js` | A varinha: acha o pedaço da foto que foi clicado, também só com funções puras |
+| `frontend/shape.js` | As formas da máscara e o balde, também só com funções puras |
 | `frontend/contour.js` | Acha o contorno de onde sai o arrasto de pixels, também só com funções puras |
 | `frontend/crop.js` | O corte: proporções e o arrastar das bordas |
 | `frontend/layers.js` | Empilha as camadas: modos de mistura, o que recalcular a cada mudança e a exportação |

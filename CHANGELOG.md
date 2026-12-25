@@ -1,5 +1,13 @@
 # Versões
 
+## 1.14.0
+
+- Formas na máscara (tecla U): linha, retângulo, elipse e pontos ligados, para proteger ou pôr glitch sem usar o pincel. Você escolhe a grossura do traço, e Shift deixa a linha reta e os lados iguais.
+- Depois de desenhar, dá para puxar os pontos, mover, engrossar e preencher (tecla P). Enter solta a forma, e Delete apaga.
+- Balde, junto das formas: um clique enche o que um contorno fecha, também um feito de várias linhas ou com o pincel.
+- Shift e a roda do mouse, em cima da foto, mudam o tamanho do pincel, a grossura da linha ou a tolerância da varinha. As teclas [ e ] fazem o mesmo nas três ferramentas, e com Shift elas mudam a borda macia.
+- Os atalhos da máscara aparecem nos próprios botões: W, B e U trocam de ferramenta, e X troca entre proteger e pôr glitch.
+
 ## 1.13.0
 
 - 18 predefinições novas, com a cara dos edits de cada estética: Y2K, Frutiger Aero, Frutiger Metro, Dreamcore, Weirdcore, Liminal Space, Digicam, Vaporwave, Synthwave, Webcore, Cybercore, Chromecore, Cybersigilism, Breakcore, Scenecore, Grunge, Fairycore e Lovecore.
