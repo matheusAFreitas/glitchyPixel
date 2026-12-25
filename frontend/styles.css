@@ -203,6 +203,7 @@ h2 .tool:first-of-type { margin-left: auto; }
 #presetsPanel h2 { padding-right: 8px; flex: none; }
 #presetForm { display: grid; gap: 4px; margin: 0 8px 10px 0; }
 #presets { flex: 1; min-height: 0; overflow-y: scroll; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; align-content: start; padding: 2px 2px 12px 2px; }
+#presets h3 { grid-column: 1 / -1; margin: 6px 0 0 2px; font-size: 12px; font-weight: 500; line-height: 16px; color: #a3a3a8; } #presets h3:first-child { margin-top: 0; }
 .tile { position: relative; min-width: 0; }
 .tile .use { display: block; width: 100%; height: auto; padding: 0; background: #28282a; overflow: hidden; }
 .tile .use:hover { background: #3a3a3d; }

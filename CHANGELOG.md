@@ -1,5 +1,18 @@
 # Versões
 
+## 1.13.0
+
+- 18 predefinições novas, com a cara dos edits de cada estética: Y2K, Frutiger Aero, Frutiger Metro, Dreamcore, Weirdcore, Liminal Space, Digicam, Vaporwave, Synthwave, Webcore, Cybercore, Chromecore, Cybersigilism, Breakcore, Scenecore, Grunge, Fairycore e Lovecore.
+- A lista de predefinições agora tem grupos: Suas, Glitch e Estéticas.
+- Cinco efeitos novos na aba Efeitos, que também servem em qualquer glitch e entram na "Aleatória":
+  - Lente: olho de peixe, e cantos que escurecem ou clareiam.
+  - Degradê de cor: duas cores de um lado ao outro da foto, que tingem, iluminam ou se sobrepõem a ela.
+  - Brilho difuso: a luz das partes claras vaza em volta, com a cor que você quiser.
+  - Enfeites: brilhos, estrelas, corações, flores, bolhas, luzes desfocadas, círculos, nuvens, olhos e cruzes espalhados pela foto. "Sortear" muda o lugar deles.
+  - Baixa resolução: pixels grandes e JPEG estragado, como uma foto salva mil vezes.
+- "Saturação", junto dos controles de cor.
+- As edições que você já tinha abrem iguais.
+
 ## 1.12.0
 
 - Cada efeito ligado tem o botão "Passar para outra camada": ele vai, com os ajustes dele, para uma camada nova, e ali a máscara, a mistura e a opacidade valem só para ele. Se a camada tinha máscara, a nova começa com a mesma.

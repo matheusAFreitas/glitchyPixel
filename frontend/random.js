@@ -146,6 +146,7 @@ const Random = (() => {
       natural: () => ({ src: "chan", contrast: whole(0, 25), noise: whole(0, 12) })
     };
 
+    const tone = rnd(), ink = turn => "#" + hsv((tone + turn) % 1, between(0.45, 1), 1).map(v => Math.round(v * 255).toString(16).padStart(2, "0")).join("");
     // [peso, valores]: dentro dos limites dos controles e longe dos extremos sem graça
     const EFFECTS = {
       syncOn: [4, () => ({ lineProb: spread(4, 45), lineShift: spread(12, 220), lineBand: spread(1, 26), chan: chance(0.45) ? 0 : spread(1, 14) })],
@@ -171,6 +172,11 @@ const Random = (() => {
         waveAt: whole(0, 99), waveVary: chance(0.25) ? 0 : whole(30, 100), waveApart: chance(0.4) ? 0 : whole(8, 60) }; }],
       // quase sempre com as cores do visual: as telas antigas trocam todas
       ditherOn: [1.5, () => ({ ditherInk: weighted([[80, "photo"], [5, "bw"], [5, "gb"], [4, "cga"], [3, "c64"], [3, "amber"]]), ditherTones: whole(2, 4), ditherWay: weighted([[50, "grid"], [25, "loose"], [25, "dots"]]), ditherSize: spread(3, 10), ditherForce: chance(0.8) ? 100 : whole(40, 90) })],
+      lensOn: [1, () => ({ lensBend: chance(0.4) ? 0 : whole(20, 90), lensDark: whole(20, 75), lensInk: chance(0.85) ? "black" : "white" })],
+      washOn: [1.5, () => ({ washWay: weighted([[35, "tint"], [20, "light"], [45, "over"]]), washTop: ink(0), washEnd: ink(one([0.33, 0.5, 0.67])), washAngle: whole(0, 71) * 5, washForce: whole(30, 75) })],
+      hazeOn: [1.5, () => ({ hazeForce: whole(35, 85), hazeFrom: whole(20, 70), hazeSize: spread(8, 70), hazeTint: chance(0.4) ? 0 : whole(20, 80), hazeInk: ink(0) })],
+      decoOn: [0.7, () => ({ decoKind: one(["spark", "star", "heart", "flower", "bubble", "light", "ring", "cloud", "eye", "cross"]), decoMany: whole(4, 18), decoSize: spread(30, 130), decoVary: whole(40, 95), decoInk: chance(0.5) ? "#ffffff" : ink(0), decoHues: chance(0.6) ? 0 : 100, decoGlow: whole(0, 60), decoForce: whole(75, 100) })],
+      lowOn: [1.2, () => ({ lowSize: spread(2, 7), lowWay: chance(0.6) ? "hard" : "soft", lowCrush: whole(10, 65) })],
       crtOn: [1.5, () => ({ crtWay: weighted([[50, "slots"], [25, "dots"], [25, "stripes"]]), crtSize: spread(6, 18), crtDots: whole(45, 100), crtLines: whole(0, 60), crtGlow: whole(20, 90), crtCurve: chance(0.45) ? 0 : whole(10, 50) })],
       blocksOn: [3, () => ({ blocksDensity: spread(2, 20), blocksSize: spread(8, 80), blocksShift: spread(40, 320) })],
       // a força acompanha o tamanho das manchas: acima disso, a foto vira confete

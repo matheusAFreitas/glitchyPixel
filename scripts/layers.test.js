@@ -53,7 +53,7 @@ test("cada curva tem o seu traçado, e um nome só vale para as três", () => {
   same(fresh(list), whole(list), "a exportação difere da tela");
 });
 test("cada efeito tem o seu sorteio, e sem ele vale o da camada", () => {
-  const KEYS = { bitsOn: "bitsSeed", moshOn: "moshSeed", blocksOn: "blocksSeed", syncOn: "syncSeed", smearOn: "smearSeed", echoOn: "echoSeed", splitOn: "splitSeed", waveOn: "waveSeed", vhsOn: "vhsSeed" };
+  const KEYS = { bitsOn: "bitsSeed", moshOn: "moshSeed", blocksOn: "blocksSeed", syncOn: "syncSeed", smearOn: "smearSeed", echoOn: "echoSeed", splitOn: "splitSeed", waveOn: "waveSeed", decoOn: "decoSeed", vhsOn: "vhsSeed" };
   assert.deepEqual(Object.values(KEYS).sort(), Object.keys(Engine.BASE).filter(k => k.endsWith("Seed")).sort());
   for (const [on, key] of Object.entries(KEYS)) {
     const run = more => lone({ ...Engine.BASE, src: "chan", blocksDensity: 40, lineProb: 60, vhsDrop: 150, splitVary: 100, [on]: true, ...more }), old = run({ seed: 5 });
@@ -119,7 +119,7 @@ const each = f => { for (let p = 0; p < W * H; p++) f(p * 4, half[p] > 0); };
 const dot = (d, o) => [d[o], d[o + 1], d[o + 2]].join();
 
 test("um efeito só pega na área dele, e fora dela a foto fica como se ele estivesse desligado", () => {
-  assert.equal(EFFECTS.length, 13);
+  assert.equal(EFFECTS.length, 18);
   const none = lone(strong), n = half.length;
   for (const on of EFFECTS) {
     const fx = { ...strong, [on]: true }, free = lone(fx), out = limited(fx, { [on]: half });

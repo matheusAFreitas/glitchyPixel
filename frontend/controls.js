@@ -20,6 +20,7 @@ const Controls = (() => {
   const COLOR = [
     { k: "exposure", label: "Exposição", min: -2, max: 2, step: 0.05, unit: " EV" },
     { k: "contrast", label: "Contraste", min: -100, max: 100 },
+    { k: "sat", label: "Saturação", min: -100, max: 100, title: "Vale para as cores que as curvas já pintaram" },
     { k: "levels", label: "Faixas de brilho", min: 2, max: 33, text: v => (v >= 33 ? "contínuo" : "") },
     { k: "noise", label: "Ruído", min: 0, max: 100, unit: pct },
     { k: "grain", label: "Tamanho do grão", min: 1, max: 8, unit: px },
@@ -97,6 +98,36 @@ const Controls = (() => {
       { k: "waveAt", label: "Posição", min: 0, max: 100, unit: pct, title: "Também dá para agarrar a onda na foto e arrastar" },
       { k: "waveVary", label: "Variação", min: 0, max: 100, unit: pct, title: "Em 0%, todas as ondas são iguais. Daí para cima, elas crescem, somem e mudam de passo, como num sinal ruim." },
       { k: "waveApart", label: "Separar as cores", min: 0, max: 100, unit: pct, title: "Quanto o vermelho, o verde e o azul ondulam fora de hora, um atrás do outro" }] },
+    { toggle: "lensOn", title: "Lente", controls: [
+      { k: "lensBend", label: "Olho de peixe", min: 0, max: 100, unit: pct, title: "Quanto o meio da foto estufa" },
+      { k: "lensDark", label: "Cantos", min: 0, max: 100, unit: pct, title: "Quanto os cantos somem. Numa foto cortada, os cantos são os do corte." },
+      { k: "lensInk", t: "choice", label: "Os cantos ficam", options: [["black", "Escuros"], ["white", "Claros"]], when: P => P.lensDark > 0 }] },
+    { toggle: "washOn", title: "Degradê de cor", controls: [
+      { k: "washWay", t: "choice", label: "A cor", options: [["tint", "Tinge"], ["light", "Ilumina"], ["over", "Sobrepõe"]],
+        title: "Tinge: a foto troca de cor e fica com o mesmo brilho. Ilumina: a cor clareia a foto, como luz entrando na câmera. Sobrepõe: ela aumenta o contraste." },
+      { k: "washTop", t: "color", label: "Primeira cor" },
+      { k: "washEnd", t: "color", label: "Segunda cor" },
+      { k: "washAngle", label: "Direção", min: 0, max: 360, step: 5, unit: deg, title: "Para onde a segunda cor fica: " + angle },
+      { k: "washForce", label: "Força", min: 0, max: 100, unit: pct }] },
+    { toggle: "hazeOn", title: "Brilho difuso", controls: [
+      { k: "hazeForce", label: "Força", min: 0, max: 100, unit: pct },
+      { k: "hazeFrom", label: "Só acima do brilho", min: 0, max: 95, unit: pct, title: "Em 0%, a foto inteira fica com uma névoa. Mais alto, só as luzes brilham." },
+      { k: "hazeSize", label: "Alcance", min: 2, max: 120, unit: px },
+      { k: "hazeTint", label: "Tingir o brilho", min: 0, max: 100, unit: pct },
+      { k: "hazeInk", t: "color", label: "Cor do brilho", when: P => P.hazeTint > 0 }] },
+    { toggle: "decoOn", title: "Enfeites", seed: "decoSeed", controls: [
+      { k: "decoKind", t: "select", label: "Desenho", options: [["spark", "Brilhos"], ["star", "Estrelas"], ["heart", "Corações"], ["flower", "Flores"], ["bubble", "Bolhas"], ["light", "Luzes desfocadas"], ["ring", "Círculos"], ["cloud", "Nuvens"], ["eye", "Olhos"], ["cross", "Cruzes"]] },
+      { k: "decoMany", label: "Quantos", min: 1, max: 80 },
+      { k: "decoSize", label: "Tamanho", min: 4, max: 300, unit: px },
+      { k: "decoVary", label: "Tamanhos diferentes", min: 0, max: 100, unit: pct },
+      { k: "decoInk", t: "color", label: "Cor" },
+      { k: "decoHues", label: "Variar as cores", min: 0, max: 100, unit: pct, title: "Quanto cada um foge da cor escolhida. O branco e o preto não mudam." },
+      { k: "decoGlow", label: "Luz em volta", min: 0, max: 100, unit: pct },
+      { k: "decoForce", label: "Opacidade", min: 0, max: 100, unit: pct }] },
+    { toggle: "lowOn", title: "Baixa resolução", controls: [
+      { k: "lowSize", label: "Tamanho do pixel", min: 1, max: 40, unit: px },
+      { k: "lowWay", t: "choice", label: "Ampliar", options: [["hard", "Quadradinhos"], ["soft", "Borrado"]], title: "Como a foto pequena volta ao tamanho dela. Borrado: como um vídeo antigo esticado." },
+      { k: "lowCrush", label: "JPEG estragado", min: 0, max: 100, unit: pct, title: "A foto salva muitas vezes com pouca qualidade: as cores viram manchas, e aparecem blocos" }] },
     { toggle: "ditherOn", title: "Dithering", controls: [
       { k: "ditherInk", t: "select", label: "Cores", options: [["photo", "As da foto"], ["bw", "Preto e branco"], ["gb", "Game Boy"], ["cga", "PC antigo (CGA)"], ["c64", "Commodore 64"], ["amber", "Monitor âmbar"]],
         title: "A foto fica só com estas cores, misturadas em pontinhos. As telas de um tom só leem o brilho dela; as outras tentam imitar as cores." },

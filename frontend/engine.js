@@ -7,8 +7,8 @@
    pré-visualização, para o arquivo final sair igual ao que aparece na tela.
 
    Ordem das etapas: cor > pixel sorting > erro de bits > datamosh > blocos >
-   sincronia > arrasto > eco > separação RGB > onda > dithering > VHS > entrelaçado >
-   CRT. Isso é uma camada; layers.js empilha várias.
+   sincronia > arrasto > eco > separação RGB > onda > lente > degradê > brilho >
+   enfeites > baixa resolução > dithering > VHS > entrelaçado > CRT. Isso é uma camada; layers.js empilha várias.
    Para criar um efeito novo: escreva a função, chame-a em run(), ponha os
    valores padrão em BASE e os controles em controls.js. */
 const Engine = (() => {
@@ -39,7 +39,7 @@ const Engine = (() => {
 
   /* ---------- estado padrão ---------- */
   const BASE = {
-    exposure: 0, contrast: 0, noise: 0, grain: 1, levels: 33, mix: 100, noiseColor: false,
+    exposure: 0, contrast: 0, noise: 0, grain: 1, levels: 33, mix: 100, sat: 0, noiseColor: false,
     src: "luma", interp: "linear",             // um traçado para as três curvas, ou um para cada: { r, g, b }
     curves: { r: [[0, 0], [1, 1]], g: [[0, 0], [1, 1]], b: [[0, 0], [1, 1]] },
     sortOn: false, sortDir: "down", sortLo: 25, sortHi: 80, sortMax: 300, sortSkip: "",      // sortSkip: ver HUES
@@ -54,10 +54,15 @@ const Engine = (() => {
     vhsOn: false, vhsBleed: 8, vhsTrackPos: 82, vhsTrackH: 8, vhsTrackShift: 40, vhsDrop: 12,
     interOn: false, interLine: 1, interShift: 6, interDark: 35,
     waveOn: false, waveWay: "sine", waveAxis: "rows", waveForce: 24, waveSize: 160, waveAt: 0, waveVary: 50, waveApart: 15,
+    lensOn: false, lensBend: 40, lensDark: 40, lensInk: "black",      // crtArea também vale para a lente
+    washOn: false, washWay: "tint", washTop: "#ff7ad9", washEnd: "#5ad7ff", washAngle: 270, washForce: 60,
+    hazeOn: false, hazeForce: 60, hazeFrom: 40, hazeSize: 24, hazeTint: 0, hazeInk: "#ff9fdc",
+    decoOn: false, decoKind: "spark", decoMany: 12, decoSize: 40, decoVary: 70, decoInk: "#ffffff", decoHues: 0, decoForce: 90, decoGlow: 40,
+    lowOn: false, lowSize: 4, lowWay: "hard", lowCrush: 40,
     ditherOn: false, ditherInk: "photo", ditherTones: 4, ditherWay: "grid", ditherSize: 4, ditherForce: 100,
     crtOn: false, crtWay: "slots", crtSize: 9, crtDots: 70, crtLines: 30, crtGlow: 50, crtCurve: 30,      // crtArea: ver crtStage
     seed: 1977,                                // vale para o ruído e para cada efeito sem um número só dele
-    bitsSeed: null, moshSeed: null, blocksSeed: null, syncSeed: null, smearSeed: null, echoSeed: null, splitSeed: null, waveSeed: null, vhsSeed: null
+    bitsSeed: null, moshSeed: null, blocksSeed: null, syncSeed: null, smearSeed: null, echoSeed: null, splitSeed: null, waveSeed: null, decoSeed: null, vhsSeed: null
   };
   const seedOf = (P, k) => (P[k] ?? P.seed) | 0;
 
@@ -101,7 +106,7 @@ const Engine = (() => {
     return { f, u };
   }
 
-  /* ---------- 1. cor: exposição, contraste, ruído, curvas ---------- */
+  /* ---------- 1. cor: exposição, contraste, ruído, curvas, saturação ---------- */
   // exposição e contraste: onde cada valor de 0 a 255 cai no eixo da curva, de 0 a 1
   function preTable(P) {
     const pre = new Float32Array(256), gain = Math.pow(2, P.exposure), con = Math.pow(2, P.contrast / 50);
@@ -112,7 +117,7 @@ const Engine = (() => {
   const snap = (P, v) => (P.levels >= 33 ? v : Math.round(v * (P.levels - 1)) / (P.levels - 1));
   function colorStage(src, dst, w, h, s, P, L, hist) {
     const pre = preTable(P), amt = (P.noise / 100) * 0.7, cell = Math.max(1, P.grain * s), N = LUTN - 1;
-    const lv = P.levels >= 33 ? 0 : P.levels - 1, mix = P.mix / 100, luma = P.src === "luma";
+    const lv = P.levels >= 33 ? 0 : P.levels - 1, mix = P.mix / 100, luma = P.src === "luma", sat = 1 + P.sat / 100;
     const colorNoise = P.noiseColor, seed = P.seed | 0, lr = L.r, lg = L.g, lb = L.b;
     for (let y = 0; y < h; y++) {
       const cy = (y / cell) | 0;
@@ -134,6 +139,7 @@ const Engine = (() => {
         if (lv) { a = Math.round(a * lv) / lv; bb = Math.round(bb * lv) / lv; cc = Math.round(cc * lv) / lv; }
         let ro = lr[(a * N + 0.5) | 0], go = lg[(bb * N + 0.5) | 0], bo = lb[(cc * N + 0.5) | 0];
         if (mix < 1) { ro = src[i] + (ro - src[i]) * mix; go = src[i + 1] + (go - src[i + 1]) * mix; bo = src[i + 2] + (bo - src[i + 2]) * mix; }
+        if (sat !== 1) { const Z = 0.2126 * ro + 0.7152 * go + 0.0722 * bo; ro = Z + (ro - Z) * sat; go = Z + (go - Z) * sat; bo = Z + (bo - Z) * sat; }
         dst[i] = ro; dst[i + 1] = go; dst[i + 2] = bo; dst[i + 3] = 255;
       }
     }
@@ -522,7 +528,159 @@ const Engine = (() => {
     return { a, gw, gh, cell, col, row };
   }
 
-  /* ---------- 11. dithering: poucas cores, misturadas em pontinhos ----------
+  /* ---------- 11. lente: a foto estufa no meio, e os cantos somem ----------
+     A curva é a de um olho de peixe que enche o quadro: os cantos ficam no lugar, e nada
+     de fora da foto aparece. */
+  const rgbOf = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
+  function lensStage(S, D, w, h, s, P) {
+    const [x0, y0, x1, y1] = P.crtArea || [0, 0, 1, 1], cx = (x0 + x1) * w / 2, cy = (y0 + y1) * h / 2, rx = Math.max(1, (x1 - x0) * w / 2), ry = Math.max(1, (y1 - y0) * h / 2);
+    const bend = P.lensBend / 100 * 1.25, far = Math.tan(bend) || 1, dark = P.lensDark / 100, ink = P.lensInk === "white" ? 255 : 0, R = Math.hypot(rx, ry);
+    for (let y = 0, o = 0; y < h; y++) for (let x = 0; x < w; x++, o += 4) {
+      const dx = x + 0.5 - cx, dy = y + 0.5 - cy, r = Math.hypot(dx, dy) / R, k = bend && r > 1e-6 && r < 1 ? Math.tan(r * bend) / far / r : bend && r < 1 ? bend / far : 1;
+      const u = Math.max(0, Math.min(w - 1.001, cx + dx * k - 0.5)), v = Math.max(0, Math.min(h - 1.001, cy + dy * k - 0.5)), i = Math.max(0, u | 0), j = Math.max(0, v | 0), f = Math.max(0, u - i), g = Math.max(0, v - j);
+      const a = (j * w + i) * 4, b = i + 1 < w ? a + 4 : a, down = j + 1 < h ? w * 4 : 0, e = (dx * dx / rx / rx + dy * dy / ry / ry) / 2, gone = dark * Math.min(1, e * e * 0.55 + e * 0.6);
+      for (let c = 0; c < 3; c++) {
+        const top = S[a + c] + (S[b + c] - S[a + c]) * f, low = S[a + down + c] + (S[b + down + c] - S[a + down + c]) * f, now = top + (low - top) * g;
+        D[o + c] = now + (ink - now) * gone;
+      }
+      D[o + 3] = 255;
+    }
+  }
+
+  /* ---------- 12. degradê: duas cores, de um lado ao outro da foto ----------
+     "tint" troca a cor e guarda o brilho; "light" clareia; "over" escurece o escuro e
+     clareia o claro. */
+  function washStage(D, w, h, s, P) {
+    const a = P.washAngle * Math.PI / 180, dx = Math.cos(a), dy = -Math.sin(a), long = Math.abs(dx) * w + Math.abs(dy) * h, A = rgbOf(P.washTop), B = rgbOf(P.washEnd), force = P.washForce / 100, N = 1023, way = P.washWay;
+    const line = new Float32Array((N + 1) * 3);
+    for (let i = 0; i <= N; i++) { const t = i / N, k = t * t * (3 - 2 * t); for (let c = 0; c < 3; c++) line[i * 3 + c] = A[c] + (B[c] - A[c]) * k; }
+    for (let y = 0, o = 0; y < h; y++) for (let x = 0; x < w; x++, o += 4) {
+      const q = Math.round(clamp01(((x + 0.5 - w / 2) * dx + (y + 0.5 - h / 2) * dy) / long + 0.5) * N) * 3, Y = 0.2126 * D[o] + 0.7152 * D[o + 1] + 0.0722 * D[o + 2];
+      const L = 0.2126 * line[q] + 0.7152 * line[q + 1] + 0.0722 * line[q + 2];
+      for (let c = 0; c < 3; c++) {
+        const v = D[o + c], ink = line[q + c];
+        // tingir: do preto até a cor e, dali para cima, até o branco
+        const now = way === "tint" ? (Y < L ? ink * Y / L : L > 254 ? Y : ink + (255 - ink) * (Y - L) / (255 - L)) : way === "light" ? v + ink - v * ink / 255 : v < 128 ? 2 * v * ink / 255 : 255 - 2 * (255 - v) * (255 - ink) / 255;
+        D[o + c] = v + (now - v) * force;
+      }
+    }
+  }
+
+  // lê uma imagem de gw × gh trios de cores, aos poucos entre um e outro, em cada ponto da foto: use(ponto, r, g, b)
+  function spread({ a, gw, gh, cell }, w, h, use) {
+    const at = (n, many) => Array.from({ length: n }, (_, i) => { const v = Math.max(0, Math.min(many - 1, (i + 0.5) / cell - 0.5)), k = Math.floor(v); return [k, Math.min(many - 1, k + 1), v - k]; });
+    const X = at(w, gw), i0 = Int32Array.from(X, v => v[0] * 3), i1 = Int32Array.from(X, v => v[1] * 3), fx = Float32Array.from(X, v => v[2]), row = new Float32Array(gw * 3);
+    at(h, gh).forEach(([j0, j1, g], y) => {
+      for (let i = 0; i < row.length; i++) row[i] = a[j0 * gw * 3 + i] * (1 - g) + a[j1 * gw * 3 + i] * g;
+      for (let x = 0, o = y * w * 4; x < w; x++, o += 4) { const p = i0[x], q = i1[x], f = fx[x]; use(o, row[p] + (row[q] - row[p]) * f, row[p + 1] + (row[q + 1] - row[p + 1]) * f, row[p + 2] + (row[q + 2] - row[p + 2]) * f); }
+    });
+  }
+
+  /* ---------- 13. brilho difuso: a luz das partes claras vaza em volta ---------- */
+  function hazeStage(D, w, h, s, P) {
+    const size = P.hazeSize * s, small = tiled(D, w, h, Math.max(1, size / 5)), { a, gw, gh, cell } = small, from = P.hazeFrom / 100 * 255, tint = P.hazeTint / 100, ink = rgbOf(P.hazeInk), force = P.hazeForce / 100;
+    for (let q = 0; q < a.length; q += 3) {
+      const Y = 0.2126 * a[q] + 0.7152 * a[q + 1] + 0.0722 * a[q + 2], k = Math.max(0, Math.min(1, (Y - from) / (255 - from) * 1.6)) ** (from ? 1 : 0.6);
+      for (let c = 0; c < 3; c++) { const v = a[q + c]; a[q + c] = (v + (ink[c] * Y / 255 - v) * tint) * k * force; }
+    }
+    blur(a, gw, gh, Math.max(1, Math.round(size / cell / 1.6)));
+    spread(small, w, h, (o, r, g, b) => { D[o] += r * (1 - D[o] / 255); D[o + 1] += g * (1 - D[o + 1] / 255); D[o + 2] += b * (1 - D[o + 2] / 255); });
+  }
+
+  /* ---------- 14. enfeites: desenhos soltos por cima da foto ----------
+     SHAPES: quanto um ponto está para dentro do desenho, de raio 1; fora dele, negativo. É
+     em partes do raio, para a borda sair lisa em qualquer tamanho. */
+  const SHAPES = {
+    spark: (u, v) => { const d = Math.hypot(u, v), a = Math.sqrt(Math.abs(u)) + Math.sqrt(Math.abs(v)); return d < 1e-4 ? 0.1 : (d / a ** 2 - d) * 0.45; },
+    star(u, v) {
+      const turn = 2 * Math.PI / 5, a = Math.abs(((Math.atan2(u, -v) % turn) + 1.5 * turn) % turn - turn / 2), d = Math.hypot(u, v), x = d * Math.cos(a), y = d * Math.sin(a);
+      // a aresta vai de uma ponta, em (1, 0), ao canto de dentro
+      const ix = 0.45 * Math.cos(turn / 2), iy = 0.45 * Math.sin(turn / 2), n = Math.hypot(iy, 1 - ix);
+      return (iy * (1 - x) - (1 - ix) * y) / n;
+    },
+    heart(u, v) {
+      const x = Math.abs(u) * 0.62, y = 0.62 - v * 0.62;
+      if (x + y > 1) return (0.3536 - Math.hypot(x - 0.25, y - 0.75)) * 1.6;
+      const m = 0.5 * Math.max(x + y, 0), d = Math.sqrt(Math.min(x * x + (y - 1) ** 2, (x - m) ** 2 + (y - m) ** 2));
+      return -d * Math.sign(x - y) * 1.6;
+    },
+    flower: (u, v) => Math.min((0.66 + 0.34 * Math.cos(5 * Math.atan2(v, u)) - Math.hypot(u, v)) * 0.6, Math.hypot(u, v) - 0.2),
+    ring: (u, v) => { const d = Math.hypot(u, v); return Math.max(0.09 - Math.abs(d - 0.9), 0.05 - Math.abs(d - 0.66), 0.42 - d); },
+    // pontas afiadas e um aro no meio
+    cross: (u, v) => { const t = v + 0.32; return Math.max(0.15 * (1 - Math.abs(t) / (t < 0 ? 0.68 : 1.32)) - Math.abs(u), 0.15 * (1 - Math.abs(u) / 0.62) - Math.abs(t), 0.035 - Math.abs(Math.hypot(u, t) - 0.27)); },
+    eye: (u, v) => 1.25 - Math.max(Math.hypot(u, v - 0.75), Math.hypot(u, v + 0.75)),
+    disc: (u, v) => 1 - Math.hypot(u, v)
+  };
+  const PUFFS = [[-0.55, 0.12, 0.34], [-0.2, -0.12, 0.42], [0.22, -0.05, 0.4], [0.6, 0.14, 0.3], [0, 0.2, 0.36]];
+  // o lugar, o tamanho e a cor de cada um: x e y de 0 a 1, r em px da pré-visualização
+  function decos(P, ratio) {
+    const seed = seedOf(P, "decoSeed") + 9173, list = [], ink = rgbOf(P.decoInk), most = Math.max(...ink), least = Math.min(...ink), vary = P.decoVary / 100;
+    for (let i = 0; i < P.decoMany; i++) {
+      let best = null;
+      // de alguns lugares sorteados, o mais longe dos outros
+      for (let k = 0; k < 6; k++) { const x = hash2(i * 8 + k, 1, seed), y = hash2(i * 8 + k, 2, seed), far = Math.min(9, ...list.map(p => Math.hypot(p.x - x, (p.y - y) * ratio))); if (!best || far > best.far) best = { x, y, far }; }
+      const luck = hash2(i, 3, seed), r = P.decoSize / 2 * (1 - 0.85 * vary * luck) * (1 + 0.6 * vary * (hash2(i, 4, seed) > 0.8 ? 1 : 0)), turn = (hash2(i, 5, seed) - 0.5) * 0.9;
+      let color = ink;
+      if (P.decoHues && most > least) {
+        const [R, G, B] = ink, c = most - least, hue = (most === R ? (G - B) / c + 6 : most === G ? (B - R) / c + 2 : (R - G) / c + 4) / 6 + (hash2(i, 6, seed) - 0.5) * P.decoHues / 100;
+        color = hueColor(hue, 1).map(v => least + v * c);
+      }
+      list.push({ x: best.x, y: best.y, r, turn, color });
+    }
+    return list;
+  }
+  function decoStage(D, w, h, s, P) {
+    const kind = P.decoKind, shape = SHAPES[kind] || SHAPES.disc, force = P.decoForce / 100, glow = P.decoGlow / 100, still = ["spark", "bubble", "light", "ring", "cloud", "eye"].includes(kind), wide = glow ? 2.4 : 1.1;
+    for (const { x: px, y: py, r: size, turn, color } of decos(P, h / w)) {
+      const r = Math.max(0.5, size * s), cx = px * w, cy = py * h, co = still ? 1 : Math.cos(turn), si = still ? 0 : Math.sin(turn), dark = color.map(v => v * 0.25);
+      for (let y = Math.max(0, Math.floor(cy - r * wide)); y < Math.min(h, cy + r * wide); y++) for (let x = Math.max(0, Math.floor(cx - r * wide)); x < Math.min(w, cx + r * wide); x++) {
+        const dx = (x + 0.5 - cx) / r, dy = (y + 0.5 - cy) / r, u = dx * co + dy * si, v = dy * co - dx * si, d = Math.hypot(u, v), o = (y * w + x) * 4;
+        // a: quanto o desenho cobre; lit: quanto branco há nele; halo: a luz em volta, que só clareia
+        let a = 0, lit = 0, ink = color;
+        const halo = glow && d < 2.4 ? glow * 0.55 * Math.exp(-d * d * 1.3) * (1 - d / 2.4) : 0;
+        if (kind === "cloud") { let sum = 0; for (const [a0, b0, c0] of PUFFS) sum += Math.exp(-((u - a0) ** 2 + (v - b0) ** 2) / (c0 * c0 * 0.55)); a = Math.max(0, Math.min(1, sum * 1.15 - 0.25)) * 0.92; }
+        else {
+          const g = shape(u, v), edge = clamp01(0.5 + g * r);
+          if (kind === "light") { a = edge * (0.4 + 0.4 * d ** 8); lit = 0.35; }
+          else if (kind === "bubble") {
+            // casca fina, um reflexo em cima, à esquerda, e outro menor do lado oposto
+            const top = Math.exp(-((u + 0.38) ** 2 * 7 + (v + 0.5) ** 2 * 22)), low = clamp01(1 - Math.abs(d - 0.8) * 9) * clamp01((u + v) * 1.1 - 0.75);
+            a = edge * Math.min(1, 0.1 + 0.62 * d ** 7 + 0.9 * top + 0.5 * low); lit = Math.min(1, 1.3 * top + 0.8 * low + 0.3 * d ** 14);
+          } else if (kind === "eye") { a = edge; if (d < 0.46) { ink = dark; lit = d < 0.44 && Math.hypot(u + 0.14, v + 0.14) < 0.1 ? 1 : 0; if (d < 0.24 && !lit) ink = [0, 0, 0]; } else if (g < 0.07) ink = [0, 0, 0]; }
+          else { a = edge; if (kind === "spark") lit = clamp01(1 - d * 2.2); }
+        }
+        a *= force;
+        if (a > 0 || halo > 0.002) for (let c = 0; c < 3; c++) { let v1 = D[o + c]; v1 += (255 - v1) * color[c] / 255 * halo * force; D[o + c] = v1 + (ink[c] + (255 - ink[c]) * lit - v1) * a; }
+      }
+    }
+  }
+
+  /* ---------- 15. baixa resolução: a foto encolhe, é salva em JPEG ruim e volta ao tamanho ----------
+     O estrago é o do JPEG de verdade: blocos de 8 × 8, em que os detalhes pequenos são
+     arredondados, e a cor muito mais que o brilho. */
+  const COS = Float32Array.from({ length: 64 }, (_, i) => Math.cos((2 * (i & 7) + 1) * (i >> 3) * Math.PI / 16) * (i >> 3 ? 0.5 : Math.SQRT1_2 / 2));
+  function crush(a, gw, gh, much) {
+    const B = new Float32Array(64), T = new Float32Array(64), base = 2 + 120 * much ** 2;
+    const turnTo = (from, to, back) => { for (let i = 0; i < 8; i++) for (let k = 0; k < 8; k++) { let sum = 0; for (let j = 0; j < 8; j++) sum += from[i * 8 + j] * COS[back ? j * 8 + k : k * 8 + j]; to[k * 8 + i] = sum; } };
+    for (let q = 0; q < a.length; q += 3) { const r = a[q], g = a[q + 1], b = a[q + 2], Y = 0.299 * r + 0.587 * g + 0.114 * b; a[q] = Y - 128; a[q + 1] = (b - Y) * 0.564; a[q + 2] = (r - Y) * 0.713; }
+    for (let by = 0; by < gh; by += 8) for (let bx = 0; bx < gw; bx += 8) for (let c = 0; c < 3; c++) {
+      const at = i => (Math.min(gh - 1, by + (i >> 3)) * gw + Math.min(gw - 1, bx + (i & 7))) * 3 + c;
+      for (let i = 0; i < 64; i++) B[i] = a[at(i)];
+      turnTo(B, T); turnTo(T, B);
+      for (let i = 0; i < 64; i++) { const step = base * (c ? 1.7 : 1) * (0.35 + 0.22 * ((i >> 3) + (i & 7))); B[i] = Math.round(B[i] / step) * step; }
+      turnTo(B, T, true); turnTo(T, B, true);
+      for (let y = by; y < Math.min(gh, by + 8); y++) for (let x = bx; x < Math.min(gw, bx + 8); x++) a[(y * gw + x) * 3 + c] = B[(y - by) * 8 + x - bx];
+    }
+    for (let q = 0; q < a.length; q += 3) { const Y = a[q] + 128, b = Y + a[q + 1] / 0.564, r = Y + a[q + 2] / 0.713; a[q] = r; a[q + 1] = (Y - 0.299 * r - 0.114 * b) / 0.587; a[q + 2] = b; }
+  }
+  function lowStage(D, w, h, s, P) {
+    const small = tiled(D, w, h, Math.max(1, P.lowSize * s)), { a, gw, gh, col, row } = small;
+    if (P.lowCrush) crush(a, gw, gh, P.lowCrush / 100);
+    if (P.lowWay === "soft") { spread(small, w, h, (o, r, g, b) => { D[o] = r; D[o + 1] = g; D[o + 2] = b; }); return; }
+    for (let y = 0, o = 0; y < h; y++) for (let x = 0; x < w; x++, o += 4) { const q = (row[y] + col[x]) * 3; D[o] = a[q]; D[o + 1] = a[q + 1]; D[o + 2] = a[q + 2]; }
+  }
+
+  /* ---------- 16. dithering: poucas cores, misturadas em pontinhos ----------
      A foto vira quadradinhos de uma cor só. Cada um troca a sua por uma das poucas que há, a
      de cima ou a de baixo conforme o lugar dele no desenho, e de longe os vizinhos se somam:
      um cinza são pontos pretos e brancos. */
@@ -595,7 +753,7 @@ const Engine = (() => {
     for (let y = 0, o = 0; y < h; y++) for (let x = 0; x < w; x++, o += 4) { const q = (row[y] + col[x]) * 3; D[o] = out[q]; D[o + 1] = out[q + 1]; D[o + 2] = out[q + 2]; }
   }
 
-  /* ---------- 12. VHS: cor escorrendo, faixa de tracking, falhas na fita ---------- */
+  /* ---------- 17. VHS: cor escorrendo, faixa de tracking, falhas na fita ---------- */
   function vhsStage(D, w, h, s, P) {
     const seed = seedOf(P, "vhsSeed") + 4242;
     const rad = P.vhsBleed * s;
@@ -641,7 +799,7 @@ const Engine = (() => {
     }
   }
 
-  /* ---------- 13. entrelaçado: um campo deslocado e escurecido ---------- */
+  /* ---------- 18. entrelaçado: um campo deslocado e escurecido ---------- */
   function interlaceStage(D, w, h, s, P) {
     const t = Math.max(1, Math.round(P.interLine * s)), sh = Math.round(P.interShift * s), dark = 1 - P.interDark / 100;
     const row = new Uint8ClampedArray(w * 4);
@@ -659,7 +817,7 @@ const Engine = (() => {
     }
   }
 
-  /* ---------- 14. CRT: a foto numa tela de tubo ----------
+  /* ---------- 19. CRT: a foto numa tela de tubo ----------
      A tela só tem pontinhos vermelhos, verdes e azuis, e cada um acende conforme a cor da
      foto ali. "dots": bolinhas; "slots": fendas, como na maioria das TVs; "stripes": listras
      de cima a baixo. O claro vaza em volta (crtGlow), e o vidro pode ser curvo (crtCurve).
@@ -786,6 +944,11 @@ const Engine = (() => {
     if (P.echoOn && P.echoCount > 0 && P.echoForce > 0) through("echoOn", echoStage);
     if (P.splitOn && P.splitDist > 0) through("splitOn", splitStage);
     if (P.waveOn && P.waveForce > 0) for (const axis of ["rows", "cols"]) if (P.waveAxis === axis || P.waveAxis === "both") through("waveOn", (...a) => waveStage(...a, axis === "cols"));
+    if (P.lensOn && (P.lensBend > 0 || P.lensDark > 0)) through("lensOn", lensStage);
+    if (P.washOn && P.washForce > 0) within("washOn", washStage);
+    if (P.hazeOn && P.hazeForce > 0) within("hazeOn", hazeStage);
+    if (P.decoOn && P.decoForce > 0) within("decoOn", decoStage);
+    if (P.lowOn) within("lowOn", lowStage);
     if (P.ditherOn) within("ditherOn", ditherStage);
     if (P.vhsOn) within("vhsOn", vhsStage);
     if (P.interOn) within("interOn", interlaceStage);

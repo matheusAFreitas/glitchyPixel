@@ -47,6 +47,7 @@ test("os valores cabem nos controles, e as curvas andam sempre para a direita", 
       else if (key === "smearDir") assert.ok(Engine.dirsOf(rest).every(([dir]) => c.options.some(([o]) => o === dir)), where + JSON.stringify(v));
       else if (key === "bitsSkip") assert.match(v, /^[rgb]?$/, where + key);
       else if (key === "seed" || seeds.includes(key)) assert.ok(Number.isInteger(v) && v >= 0 && v < 1e6, where + key);
+      else if (c.t === "color") assert.match(v, /^#[0-9a-f]{6}$/, where + key);
       else if (c.t === "toggle") assert.strictEqual(typeof v, "boolean", where + key);
       else if (c.options) assert.ok(c.options.some(([o]) => o === v), `${where}${key} = ${v}`);
       else assert.ok(Number.isInteger(v) && v >= c.min && v <= c.max, `${where}${key} = ${v}`);

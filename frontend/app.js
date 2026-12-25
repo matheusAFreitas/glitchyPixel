@@ -98,11 +98,11 @@
     const { width: w, height: h } = shown;
     return c ? Crop.scale(c, photo.w, photo.h, w, h) : { x: 0, y: 0, w, h };
   }
-  // as camadas, com a parte da foto que o vidro do CRT emoldura: a que o corte deixa. Enquanto a pessoa corta, é a foto inteira
+  // as camadas, com a parte da foto que o vidro do CRT e os cantos da lente emolduram: a que o corte deixa. Enquanto a pessoa corta, é a foto inteira
   function framed() {
     if (!crop || draft) return layers;
     const crtArea = [crop.x / photo.w, crop.y / photo.h, (crop.x + crop.w) / photo.w, (crop.y + crop.h) / photo.h];
-    return layers.map(l => (l.fx.crtOn ? { ...l, fx: { ...l.fx, crtArea } } : l));
+    return layers.map(l => (l.fx.crtOn || l.fx.lensOn ? { ...l, fx: { ...l.fx, crtArea } } : l));
   }
   function paint() {
     if (!shown || body.classList.contains("loading")) return;
@@ -918,9 +918,10 @@
   const usable = p => { try { return typeof p.name === "string" && (p.text ? typeof p.text.say === "string" && p.text.font in Lettering.FONTS : !!(p.state || p.layers) && stackOf(p).every(l => E.lutsFor(l.fx))); } catch (_) { return false; } };
   const stackOf = p => p.layers || [{ ...Layers.NEW, fx: { ...clone(E.BASE), ...p.state } }];
   function presetList() {
-    const all = Object.entries(BUILTIN_PRESETS).map(([name, state]) => ({ key: "b:" + name, name, state }));
-    if (lastLook) all.unshift({ key: "last", name: "Da foto anterior", layers: lastLook });
-    return all.concat(presets.filter(p => !p.text).map(p => ({ ...p, key: "u:" + p.name, user: true })));
+    const all = Object.entries(BUILTIN_PRESETS).map(([name, state]) => ({ key: "b:" + name, name, state })), at = all.findIndex(p => p.name === FIRST_AESTHETIC);
+    const last = lastLook ? [{ key: "last", name: "Da foto anterior", layers: lastLook }] : [], mine = presets.filter(p => !p.text).map(p => ({ ...p, key: "u:" + p.name, user: true }));
+    // `group` abre um grupo, com esse título em cima
+    return [[last, ""], [mine, "Suas"], [all.slice(0, at), "Glitch"], [all.slice(at), "Estéticas"]].flatMap(([list, group]) => list.map((p, i) => (i ? p : { ...p, group })));
   }
   const styleList = () => Object.entries(TEXT_STYLES).map(([name, { mode, text }]) => ({ key: "s:" + name, name, mode, text: { ...text, say: phrasesOf(name)[0] } }))
     .concat(presets.filter(p => p.text).map(p => ({ ...p, key: "v:" + p.name, user: true })));
@@ -938,7 +939,7 @@
     renderPresets(); $("presets").scrollTop = rolled[now];
   }
   function renderPresets() {
-    $("presets").replaceChildren(...shelfList().map(p => {
+    $("presets").replaceChildren(...shelfList().flatMap(p => {
       const tile = el("div", "tile"), use = button("use", p.name, () => (p.text ? applyStyle(p) : applyPreset(p))), pic = el("canvas", "pic"), strips = el("span", "strips"), k = p.text ? 2 : 1;      // letras precisam de mais pontos
       pic.width = TW * k; pic.height = TH * k; use.textContent = "";
       if (!p.text) for (const l of stackOf(p).slice().reverse()) { const s = el("canvas", "strip"); palette(s, l.fx); strips.append(s); }
@@ -952,11 +953,11 @@
         });
         del.setAttribute("aria-label", "Apagar " + p.name); tile.append(del);
       }
-      return tile;
+      return p.group ? [el("h3", "", p.group), tile] : [tile];
     }));
     markPresets(); tiles();
   }
-  function markPresets() { const l = cur(), key = l && l.preset; for (const t of $("presets").children) t.classList.toggle("on", t.dataset.key === key); }
+  function markPresets() { const l = cur(), key = l && l.preset; for (const t of $("presets").querySelectorAll(".tile")) t.classList.toggle("on", t.dataset.key === key); }
   // as miniaturas das predefinições usam a foto aberta e são feitas quando sobra tempo
   let tiling = false;
   async function tiles() {
@@ -977,7 +978,7 @@
       if (tile.isConnected) { tile.querySelector(".pic").getContext("2d").putImageData(drawn.get(want), 0, 0); tile.dataset.done = want; }
     }
     tiling = false;
-    if (!flying && !dirty && [...$("presets").children].some(t => !(t.dataset.done || "").startsWith(version()))) setTimeout(tiles, 0);
+    if (!flying && !dirty && [...$("presets").querySelectorAll(".tile")].some(t => !(t.dataset.done || "").startsWith(version()))) setTimeout(tiles, 0);
   }
 
   function applyPreset(p) {

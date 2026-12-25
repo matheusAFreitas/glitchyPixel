@@ -105,10 +105,15 @@ Dentro de uma camada, eles são aplicados nesta ordem:
 8. **Eco (feedback)**: repete a foto dentro dela mesma, como uma câmera que filma a própria TV. Cada cópia é a anterior outra vez reduzida, girada e deslocada, com outra cor. Em **Repetir**, **O claro** ou **O escuro** faz só essa parte da foto deixar um rastro, por trás dela mesma.
 9. **Separação RGB**: o vermelho, o verde e o azul vão cada um para um lado e deixam franjas nas bordas. Em **Lente**, eles se afastam de um ponto da foto, e o que está em volta dele fica inteiro.
 10. **Onda**: entorta a foto em curvas, como um sinal analógico com interferência. As linhas andam para os lados, as colunas para cima e para baixo, ou as duas. A **Variação** faz as ondas crescerem, sumirem e mudarem de passo, e **Separar as cores** faz o vermelho, o verde e o azul ondularem um atrás do outro.
-11. **Dithering**: refaz a foto com poucas cores, misturadas em pontinhos. Elas podem ser as da própria foto ou as de uma tela antiga: preto e branco, Game Boy, PC com CGA, Commodore 64 ou monitor âmbar.
-12. **Fita VHS**: cor escorrendo, faixa de tracking e falhas na fita.
-13. **Entrelaçado**: um campo de linhas deslocado e escurecido.
-14. **Tela de tubo (CRT)**: a foto como numa TV antiga vista de perto, feita de pontinhos vermelhos, verdes e azuis. O brilho das partes claras vaza em volta, e o vidro pode ser curvo. Numa foto cortada, ele fica do tamanho do corte.
+11. **Lente**: olho de peixe, que estufa o meio da foto, e cantos que escurecem ou clareiam. Numa foto cortada, os cantos são os do corte.
+12. **Degradê de cor**: duas cores de um lado ao outro da foto, que a tingem, a iluminam ou se sobrepõem a ela.
+13. **Brilho difuso**: a luz das partes claras vaza em volta. Com o limite em 0%, a foto inteira ganha uma névoa.
+14. **Enfeites**: brilhos, estrelas, corações, flores, bolhas, luzes desfocadas, círculos, nuvens, olhos ou cruzes espalhados pela foto.
+15. **Baixa resolução**: a foto encolhe, é salva num JPEG ruim e volta ao tamanho, em quadradinhos ou borrada.
+16. **Dithering**: refaz a foto com poucas cores, misturadas em pontinhos. Elas podem ser as da própria foto ou as de uma tela antiga: preto e branco, Game Boy, PC com CGA, Commodore 64 ou monitor âmbar.
+17. **Fita VHS**: cor escorrendo, faixa de tracking e falhas na fita.
+18. **Entrelaçado**: um campo de linhas deslocado e escurecido.
+19. **Tela de tubo (CRT)**: a foto como numa TV antiga vista de perto, feita de pontinhos vermelhos, verdes e azuis. O brilho das partes claras vaza em volta, e o vidro pode ser curvo. Numa foto cortada, ele fica do tamanho do corte.
 
 **Passar para outra camada** leva o efeito, com os ajustes dele, para uma camada nova. Lá, a máscara, a mistura e a opacidade valem só para ele. A foto continua igual, a não ser que ele estivesse no meio de outros efeitos: como cada camada age depois da de baixo, ele passa a vir por último.
 
@@ -117,6 +122,8 @@ Com a aba **Efeitos** aberta, o que tem um lugar na foto pode ser arrastado nela
 Cada efeito que tem algo de aleatório tem o seu **Sorteio**. O mesmo número faz sempre o mesmo desenho, e trocar um não mexe nos outros. **Sortear todos os efeitos** troca os números dos que estão ligados, e também o do ruído.
 
 ## Predefinições
+
+A lista tem três grupos: **Suas**, **Glitch** e **Estéticas**, com a cara dos edits de cada estética da internet: Y2K, Frutiger Aero, Frutiger Metro, Dreamcore, Weirdcore, Liminal Space, Digicam, Vaporwave, Synthwave, Webcore, Cybercore, Chromecore, Cybersigilism, Breakcore, Scenecore, Grunge, Fairycore e Lovecore. Várias têm um estilo de texto com o mesmo nome.
 
 Uma predefinição guarda o glitch de uma camada ou a pilha inteira. As de fábrica ficam em `frontend/presets.js`; as que você salva, em `%APPDATA%\glitchyPixel\presets.json`.
 

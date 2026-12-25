@@ -230,3 +230,96 @@ test("todos saem iguais na tela e na exportação", () => {
     assert.ok(off < 0.08 * W * H, `${name}: ${off} de ${W * H} pontos diferentes, ${JSON.stringify(fx)}`);
   }
 });
+
+/* ---------- os efeitos das estéticas ---------- */
+const PRESETS = require(path.join(__dirname, "..", "frontend", "presets.js")), same = (a, b) => Buffer.from(a).equals(Buffer.from(b));
+const KINDS = ["spark", "star", "heart", "flower", "bubble", "light", "ring", "cloud", "eye", "cross"];
+
+test("saturação: em zero nada muda, em -100 a foto fica cinza com o mesmo brilho", () => {
+  assert.ok(same(run(scene, W, H, { sat: 0 }), scene));
+  const out = run(scene, W, H, { sat: -100 });
+  for (let p = 0; p < W * H; p++) {
+    const [r, g, b] = at(out, W, p % W, (p / W) | 0), [R, G, B] = at(scene, W, p % W, (p / W) | 0);
+    assert.ok(r === g && g === b && Math.abs(r - (0.2126 * R + 0.7152 * G + 0.0722 * B)) <= 1);
+  }
+});
+
+test("lente: sem nada ligado a foto fica igual, a curva aumenta o meio, e os cantos seguem o corte", () => {
+  assert.ok(same(run(scene, W, H, { lensOn: true, lensBend: 0, lensDark: 0 }), scene));
+  const dot = paint(W, H, (x, y) => (Math.hypot(x + 0.5 - W / 2, y + 0.5 - H / 2) < 10 ? [255, 255, 255] : [0, 0, 0])), lit = d => { let n = 0; for (let o = 0; o < d.length; o += 4) if (d[o] > 127) n++; return n; };
+  assert.ok(lit(run(dot, W, H, { lensOn: true, lensBend: 80, lensDark: 0 })) > 1.5 * lit(dot));
+  const gray = paint(W, H, () => [120, 120, 120]);
+  for (const [lensInk, sign] of [["black", -1], ["white", 1]]) for (const crtArea of [undefined, [0.2, 0.1, 0.7, 0.5]]) {
+    const out = run(gray, W, H, { lensOn: true, lensBend: 0, lensDark: 80, lensInk, crtArea }), [x0, y0, x1, y1] = crtArea || [0, 0, 1, 1];
+    assert.ok((at(out, W, Math.round(x0 * W) + 1, Math.round(y0 * H) + 1)[0] - 120) * sign > 40, `${lensInk}: o canto não mudou`);
+    assert.ok(Math.abs(at(out, W, Math.floor((x0 + x1) * W / 2), Math.floor((y0 + y1) * H / 2))[0] - 120) <= 1);
+  }
+});
+
+test("degradê: tingir guarda o brilho, iluminar só clareia, e as cores ficam do lado certo", () => {
+  const Y = ([r, g, b]) => 0.2126 * r + 0.7152 * g + 0.0722 * b, wash = more => run(scene, W, H, { washOn: true, washTop: "#ff0000", washEnd: "#0000ff", washForce: 100, ...more });
+  const tint = wash({ washWay: "tint" }), light = wash({ washWay: "light" });
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const was = at(scene, W, x, y);
+    assert.ok(Math.abs(Y(at(tint, W, x, y)) - Y(was)) <= 1.5, `${x}, ${y}`);
+    assert.ok(at(light, W, x, y).every((v, c) => v >= was[c] - 1));
+  }
+  const [r, , b] = at(tint, W, 5, 2), [r2, , b2] = at(tint, W, 5, H - 2);
+  assert.ok(r > b && b2 > r2, "270° é a segunda cor embaixo");
+});
+
+test("brilho difuso: só clareia, e abaixo do limite nada brilha", () => {
+  const lamp = paint(200, 200, (x, y) => (Math.hypot(x - 100, y - 100) < 20 ? [255, 255, 255] : [10, 10, 10])), out = run(lamp, 200, 200, { hazeOn: true, hazeFrom: 50, hazeForce: 100 });
+  assert.ok(out.every((v, i) => v >= lamp[i]));
+  assert.ok(at(out, 200, 100, 75)[0] > at(out, 200, 100, 60)[0] && at(out, 200, 100, 75)[0] > 30);
+  const dark = paint(60, 60, () => [40, 40, 40]);
+  assert.ok(same(run(dark, 60, 60, { hazeOn: true, hazeFrom: 50 }), dark));
+});
+
+test("enfeites: todos aparecem, o sorteio muda o lugar deles, e o resto da foto fica igual", () => {
+  for (const decoKind of KINDS) {
+    const deco = more => run(scene, W, H, { decoOn: true, decoKind, decoMany: 3, decoSize: 24, decoGlow: 0, decoInk: "#ff00ff", decoSeed: 4, ...more }), out = deco();
+    let n = 0; for (let p = 0; p < W * H; p++) if (at(out, W, p % W, (p / W) | 0).join() !== at(scene, W, p % W, (p / W) | 0).join()) n++;
+    assert.ok(n > 40 && n < 0.35 * W * H, `${decoKind}: ${n} pontos`);
+    assert.ok(!same(out, deco({ decoSeed: 5 })), decoKind);
+    assert.ok(same(deco({ decoForce: 0 }), scene));
+  }
+});
+
+test("baixa resolução: quadradinhos do tamanho pedido, e o JPEG guarda o brilho geral", () => {
+  const out = run(scene, W, H, { lowOn: true, lowSize: 6, lowCrush: 60 });
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) assert.deepEqual(at(out, W, x, y), at(out, W, x - x % 6, y - y % 6));
+  for (const v of [20, 128, 230]) for (const lowWay of ["hard", "soft"]) assert.ok(run(paint(W, H, () => [v, v, v]), W, H, { lowOn: true, lowWay, lowCrush: 30 }).every((n, i) => i % 4 === 3 || Math.abs(n - v) < 8), `${lowWay}: ${v}`);
+});
+
+test("os cinco saem iguais na tela e na exportação", () => {
+  const rng = mulberry32(8), pick = l => l[Math.floor(rng() * l.length)], whole = (a, b) => Math.floor(a + rng() * (b - a + 1)), k = 3, ink = () => pick(["#ff7ad9", "#ffffff", "#20c0ff", "#000000", "#9dff6b"]);
+  const big = paint(W * k, H * k, (x, y) => at(scene, W, (x / k) | 0, (y / k) | 0));
+  const ideas = {
+    lente: () => ({ lensOn: true, lensBend: whole(0, 100), lensDark: whole(0, 100), lensInk: pick(["black", "white"]) }),
+    degradê: () => ({ washOn: true, washWay: pick(["tint", "light", "over"]), washTop: ink(), washEnd: ink(), washAngle: whole(0, 360), washForce: whole(0, 100) }),
+    brilho: () => ({ hazeOn: true, hazeForce: whole(0, 100), hazeFrom: whole(0, 95), hazeSize: whole(2, 60), hazeTint: whole(0, 100), hazeInk: ink() }),
+    enfeites: () => ({ decoOn: true, decoKind: pick(KINDS), decoMany: whole(1, 20), decoSize: whole(10, 60), decoVary: whole(0, 60), decoInk: ink(), decoHues: whole(0, 100), decoForce: whole(0, 100), decoGlow: whole(0, 100), decoSeed: whole(0, 1e6) }),
+    "baixa resolução": () => ({ lowOn: true, lowSize: whole(1, 12), lowWay: pick(["hard", "soft"]), lowCrush: whole(0, 60) })
+  };
+  for (const [name, idea] of Object.entries(ideas)) for (let i = 0; i < 40; i++) {
+    const fx = idea(), a = run(scene, W, H, fx), b = run(big, W * k, H * k, fx, k);
+    let off = 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (at(a, W, x, y).some((v, c) => Math.abs(v - at(b, W * k, x * k + 1, y * k + 1)[c]) > 40)) off++;
+    assert.ok(off < 0.08 * W * H, `${name}: ${off} pontos diferentes, ${JSON.stringify(fx)}`);
+  }
+});
+
+test("toda predefinição só usa valores que existem, dentro dos controles", () => {
+  global.Develop = require(path.join(__dirname, "..", "frontend", "develop.js")); global.Lettering = require(path.join(__dirname, "..", "frontend", "lettering.js")); global.TextBox = require(path.join(__dirname, "..", "frontend", "textbox.js"));
+  const C = require(path.join(__dirname, "..", "frontend", "controls.js")), all = new Map([...C.CURVE, ...C.COLOR, ...C.EFFECTS.flatMap(e => [{ k: e.toggle, t: "toggle" }, ...e.controls])].map(c => [c.k, c]));
+  for (const [name, state] of Object.entries(PRESETS)) for (const [key, v] of Object.entries(state)) {
+    if (key === "curves") { for (const pts of Object.values(v)) assert.ok(pts[0][0] === 0 && pts.at(-1)[0] === 1 && pts.every(([x, y], i) => y >= 0 && y <= 1 && (!i || x > pts[i - 1][0])), `${name}: ${JSON.stringify(pts)}`); continue; }
+    const c = all.get(key), where = `${name}: ${key} = ${v}`;
+    assert.ok(c, where);
+    if (c.t === "toggle") assert.equal(typeof v, "boolean", where);
+    else if (c.t === "color") assert.match(v, /^#[0-9a-f]{6}$/, where);
+    else if (c.options) assert.ok(c.options.some(([o]) => o === v), where);
+    else assert.ok(v >= c.min && v <= c.max, where);
+  }
+});
