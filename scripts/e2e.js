@@ -418,12 +418,12 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
 
   // os efeitos sem um passo só deles: cada um muda a imagem, e a ponta do eco vai para onde o mouse a leva
   await page.click("#btnNew"); await settle();
-  const under = await canvas(), tail = async () => [await page.inputValue("#echoDist-num"), await page.inputValue("#echoAngle-num")].join(), seenBy = {}, others = ["bitsOn", "splitOn", "waveOn", "lensOn", "washOn", "hazeOn", "decoOn", "lowOn", "ditherOn", "crtOn"];
+  const under = await canvas(), tail = async () => [await page.inputValue("#echoDist-num"), await page.inputValue("#echoAngle-num")].join(), seenBy = {}, others = ["bitsOn", "splitOn", "waveOn", "lensOn", "washOn", "hazeOn", "decoOn", "lowOn", "ditherOn", "crtOn", "skyOn", "waterOn"];
   for (const k of [...others, "echoOn"]) {
     await page.click(`label:has(#${k})`); await settle(); seenBy[k] = await canvas();
     if (k !== "echoOn") await page.click(`label:has(#${k})`);
   }
-  assert.equal(new Set([under, ...Object.values(seenBy)]).size, 12, "um dos efeitos não mudou a imagem");
+  assert.equal(new Set([under, ...Object.values(seenBy)]).size, others.length + 2, "um dos efeitos não mudou a imagem");
   await page.mouse.move(...spot(0.5, 0.5)); await page.mouse.down(); await page.mouse.move(...spot(0.7, 0.3), { steps: 12 }); await page.mouse.up(); await settle();
   assert.equal(await tail(), "47 px,34°", "a ponta do eco não foi para onde o mouse a levou"); assert.notEqual(await canvas(), seenBy.echoOn);
   for (const k of others) await page.click(`label:has(#${k})`);

@@ -175,7 +175,9 @@ const Random = (() => {
       lensOn: [1, () => ({ lensBend: chance(0.4) ? 0 : whole(20, 90), lensDark: whole(20, 75), lensInk: chance(0.85) ? "black" : "white" })],
       washOn: [1.5, () => ({ washWay: weighted([[35, "tint"], [20, "light"], [45, "over"]]), washTop: ink(0), washEnd: ink(one([0.33, 0.5, 0.67])), washAngle: whole(0, 71) * 5, washForce: whole(30, 75) })],
       hazeOn: [1.5, () => ({ hazeForce: whole(35, 85), hazeFrom: whole(20, 70), hazeSize: spread(8, 70), hazeTint: chance(0.4) ? 0 : whole(20, 80), hazeInk: ink(0) })],
-      decoOn: [0.7, () => ({ decoKind: one(["spark", "star", "heart", "flower", "bubble", "light", "ring", "cloud", "eye", "cross"]), decoMany: whole(4, 18), decoSize: spread(30, 130), decoVary: whole(40, 95), decoInk: chance(0.5) ? "#ffffff" : ink(0), decoHues: chance(0.6) ? 0 : 100, decoGlow: whole(0, 60), decoForce: whole(75, 100) })],
+      decoOn: [0.7, () => ({ decoKind: one(["glint", "glint", "glass", "drop", "bokeh", "hearts", "stars", "ribbon", "gaze", "sigil"]), decoVary: whole(40, 95), decoInk: chance(0.5) ? "#ffffff" : ink(0), decoHues: chance(0.6) ? 0 : 100, decoGlow: whole(0, 60), decoForce: whole(75, 100) })],
+      skyOn: [0.8, () => ({ skyTop: ink(0), skyEnd: ink(one([0.12, 0.33, 0.5])), skyClouds: chance(0.25) ? 0 : whole(25, 85), skySun: weighted([[50, "none"], [25, "sun"], [25, "lines"]]), skyX: whole(15, 85), skyY: whole(8, 30), skyForce: 100 })],
+      waterOn: [0.6, () => ({ waterAt: whole(58, 82), waterInk: ink(one([0, 0.5])), waterForce: whole(65, 95), waterLight: whole(25, 70), waterWave: whole(20, 75) })],
       lowOn: [1.2, () => ({ lowSize: spread(2, 7), lowWay: chance(0.6) ? "hard" : "soft", lowCrush: whole(10, 65) })],
       crtOn: [1.5, () => ({ crtWay: weighted([[50, "slots"], [25, "dots"], [25, "stripes"]]), crtSize: spread(6, 18), crtDots: whole(45, 100), crtLines: whole(0, 60), crtGlow: whole(20, 90), crtCurve: chance(0.45) ? 0 : whole(10, 50) })],
       blocksOn: [3, () => ({ blocksDensity: spread(2, 20), blocksSize: spread(8, 80), blocksShift: spread(40, 320) })],
@@ -184,12 +186,15 @@ const Random = (() => {
       vhsOn: [1.5, () => ({ vhsBleed: spread(4, 36), vhsTrackPos: whole(5, 92), vhsTrackH: chance(0.35) ? 0 : spread(3, 18), vhsTrackShift: spread(20, 130), vhsDrop: whole(0, 60) })],
       interOn: [1.5, () => ({ interLine: weighted([[65, 1], [25, 2], [10, 4]]), interShift: whole(0, 24), interDark: whole(0, 40) })]
     };
+    // quantos e de que tamanho: poucos olhos grandes, muitas luzes pequenas
+    const DECOS = { glint: [6, 14, 160, 420], glass: [8, 22, 90, 240], drop: [20, 70, 30, 110], bokeh: [25, 60, 70, 180], hearts: [20, 45, 90, 220], stars: [20, 45, 90, 220], ribbon: [10, 34, 120, 300], gaze: [1, 6, 180, 460], sigil: [1, 2, 420, 700] };
     const HEAVY = ["sortOn", "moshOn", "smearOn", "echoOn"];          // três deles juntos não deixam nada da foto
     function effects(n) {
       const out = {};
       for (; n > 0; n--) {
         const full = HEAVY.filter(k => out[k]).length > 1, k = weighted(Object.keys(EFFECTS).filter(k => !out[k] && !(full && HEAVY.includes(k))).map(k => [EFFECTS[k][0], k]));
         Object.assign(out, { [k]: true }, EFFECTS[k][1]());
+        if (k === "decoOn") { const [few, many, small, big] = DECOS[out.decoKind]; Object.assign(out, { decoMany: whole(few, many), decoSize: spread(small, big) }); }
       }
       return out;
     }

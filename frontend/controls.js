@@ -11,6 +11,8 @@ const Controls = (() => {
   const px = " px", pct = "%", deg = "°", angle = "0° é para a direita, 90° para cima, 180° para a esquerda e 270° para baixo";
   const LOOSE = 35;      // a imprecisão de quem escolhe o contorno; em Engine.BASE ela é 0, para as edições antigas continuarem iguais
 
+  const inked = P => !["glass", "drop"].includes(P.decoKind);      // a cor das bolhas e das gotas vem da foto
+
   const CURVE = [
     { k: "src", t: "choice", label: "A curva lê", options: [["luma", "O brilho"], ["chan", "Cada canal"]],
       title: "O brilho: a foto vira tons de cinza e as curvas pintam por cima. Cada canal: as curvas mexem nas cores da foto." },
@@ -29,6 +31,20 @@ const Controls = (() => {
   ];
   // na ordem em que o Engine os aplica
   const EFFECTS = [
+    { toggle: "skyOn", title: "Céu", seed: "skySeed", rolls: P => P.skyClouds > 0, controls: [
+      { k: "skyTop", t: "color", label: "No alto", title: "O app acha o céu da foto sozinho e troca só ele. Numa foto sem céu, só o sol aparece. Se ele pegar um pedaço errado, dá para proteger na máscara." },
+      { k: "skyEnd", t: "color", label: "No horizonte" },
+      { k: "skyClouds", label: "Nuvens", min: 0, max: 100, unit: pct },
+      { k: "skySun", t: "choice", label: "Sol", options: [["none", "Nenhum"], ["sun", "Com raios"], ["lines", "Listrado"]], title: "Com raios: o sol batendo na lente. Listrado: o das capas de synthwave." },
+      { k: "skyX", label: "Sol, de lado a lado", min: 0, max: 100, unit: pct, when: P => P.skySun !== "none" },
+      { k: "skyY", label: "Sol, de cima a baixo", min: 0, max: 100, unit: pct, when: P => P.skySun !== "none" },
+      { k: "skyForce", label: "Força", min: 0, max: 100, unit: pct }] },
+    { toggle: "waterOn", title: "Água", seed: "waterSeed", controls: [
+      { k: "waterAt", label: "Nível da água", min: 0, max: 100, unit: pct, title: "Em 0%, a foto inteira fica embaixo da água" },
+      { k: "waterInk", t: "color", label: "Cor" },
+      { k: "waterWave", label: "Ondas", min: 0, max: 100, unit: pct },
+      { k: "waterLight", label: "Luz no fundo", min: 0, max: 100, unit: pct, title: "A rede de luz que o sol faz no fundo de uma piscina" },
+      { k: "waterForce", label: "Força", min: 0, max: 100, unit: pct }] },
     { toggle: "sortOn", title: "Pixel sorting", controls: [
       { k: "sortDir", t: "choice", label: "Direção", options: DIRS },
       { k: "sortSkip", t: "choice", label: "Cores afetadas", options: HUES, on: (skip, hue) => !skip.includes(hue),
@@ -116,13 +132,16 @@ const Controls = (() => {
       { k: "hazeTint", label: "Tingir o brilho", min: 0, max: 100, unit: pct },
       { k: "hazeInk", t: "color", label: "Cor do brilho", when: P => P.hazeTint > 0 }] },
     { toggle: "decoOn", title: "Enfeites", seed: "decoSeed", controls: [
-      { k: "decoKind", t: "select", label: "Desenho", options: [["spark", "Brilhos"], ["star", "Estrelas"], ["heart", "Corações"], ["flower", "Flores"], ["bubble", "Bolhas"], ["light", "Luzes desfocadas"], ["ring", "Círculos"], ["cloud", "Nuvens"], ["eye", "Olhos"], ["cross", "Cruzes"]] },
+      { k: "decoKind", t: "select", label: "Desenho", options: [["glint", "Brilhos"], ["glass", "Bolhas de sabão"], ["drop", "Gotas"], ["bokeh", "Luzes desfocadas"], ["hearts", "Luzes em coração"], ["stars", "Luzes em estrela"], ["ribbon", "Fitas de luz"], ["gaze", "Olhos"], ["sigil", "Tribal cromado"]],
+        // os desenhos da 1.13.0 à 1.15.0: só aparecem em quem já usa um deles
+        old: [["spark", "Brilhos (antigos)"], ["star", "Estrelas (antigas)"], ["heart", "Corações (antigos)"], ["flower", "Flores (antigas)"], ["bubble", "Bolhas (antigas)"], ["light", "Luzes desfocadas (antigas)"], ["ring", "Círculos (antigos)"], ["cloud", "Nuvens (antigas)"], ["eye", "Olhos (antigos)"], ["cross", "Cruzes (antigas)"]],
+        title: "Brilhos: nascem nas luzes da própria foto. Bolhas e gotas: a foto aparece torta dentro delas, como no vidro." },
       { k: "decoMany", label: "Quantos", min: 1, max: 80 },
-      { k: "decoSize", label: "Tamanho", min: 4, max: 300, unit: px },
+      { k: "decoSize", label: "Tamanho", min: 4, max: 1000, unit: px },
       { k: "decoVary", label: "Tamanhos diferentes", min: 0, max: 100, unit: pct },
-      { k: "decoInk", t: "color", label: "Cor" },
-      { k: "decoHues", label: "Variar as cores", min: 0, max: 100, unit: pct, title: "Quanto cada um foge da cor escolhida. O branco e o preto não mudam." },
-      { k: "decoGlow", label: "Luz em volta", min: 0, max: 100, unit: pct },
+      { k: "decoInk", t: "color", label: "Cor", when: inked },
+      { k: "decoHues", label: "Variar as cores", min: 0, max: 100, unit: pct, when: P => inked(P) && !["gaze", "sigil"].includes(P.decoKind), title: "Quanto cada um foge da cor escolhida. O branco e o preto não mudam." },
+      { k: "decoGlow", label: "Luz em volta", min: 0, max: 100, unit: pct, when: P => inked(P) && P.decoKind !== "gaze" },
       { k: "decoForce", label: "Opacidade", min: 0, max: 100, unit: pct }] },
     { toggle: "lowOn", title: "Baixa resolução", controls: [
       { k: "lowSize", label: "Tamanho do pixel", min: 1, max: 40, unit: px },

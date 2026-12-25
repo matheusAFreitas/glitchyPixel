@@ -24,6 +24,7 @@
   const words = () => ({ ...Lettering.BASE, ...cur()?.text }), wordy = () => !!cur()?.text;      // o texto da camada escolhida, e se ela é um
   const textsOf = stack => stack.filter(l => l.text).map(l => ({ ...Lettering.BASE, ...l.text }));
   const random = () => Math.floor(Math.random() * 1e6);
+  // `extra` marca a camada de enfeites que veio com uma predefinição, e que sai quando outra entra no lugar
   function makeLayer(fx, more) {
     const id = nextId++;
     return { name: "Camada " + id, auto: true, preset: "", ...Layers.NEW, ...more, id, fx: { ...clone(E.BASE), ...clone(fx) } };
@@ -775,7 +776,7 @@
   function newLayer() { if (photo) insert(makeLayer(cleanFx())); }
   function duplicate() {
     const l = cur(); if (!l) return;
-    const copy = { ...clone(l), id: nextId++, name: l.name.replace(/ \(cópia\)$/, "") + " (cópia)", auto: false };
+    const copy = { ...clone(l), id: nextId++, name: l.name.replace(/ \(cópia\)$/, "") + " (cópia)", auto: false, extra: false };
     masks = { ...masks, ...Object.fromEntries(keysOf(l.id).map(key => [key.replace(/^\d+/, copy.id), masks[key]])) };
     if (l.text) Object.assign(copy.text, { x: l.text.x + 24 / px.width, y: l.text.y + 24 / px.height, place: null });      // um pouco ao lado, para dar para ver que são dois
     insert(copy);
@@ -1033,9 +1034,10 @@
     presets = all.filter(usable); unknown = all.filter(p => !usable(p)); loaded = true; renderPresets();
   }
   const usable = p => { try { return typeof p.name === "string" && (p.text ? typeof p.text.say === "string" && p.text.font in Lettering.FONTS : !!(p.state || p.layers) && stackOf(p).every(l => E.lutsFor(l.fx))); } catch (_) { return false; } };
-  const stackOf = p => p.layers || [{ ...Layers.NEW, fx: { ...clone(E.BASE), ...p.state } }];
+  // as camadas de uma predefinição. `extra` é a dos enfeites, que as estéticas trazem à parte
+  const stackOf = p => p.layers || [p.state, p.extra && { ...cleanFx(), seed: 0, ...p.extra }].filter(Boolean).map(fx => ({ ...Layers.NEW, fx: { ...clone(E.BASE), ...fx } }));
   function presetList() {
-    const all = Object.entries(BUILTIN_PRESETS).map(([name, state]) => ({ key: "b:" + name, name, state })), at = all.findIndex(p => p.name === FIRST_AESTHETIC);
+    const all = Object.entries(BUILTIN_PRESETS).map(([name, state]) => ({ key: "b:" + name, name, state, extra: PRESET_EXTRAS[name] })), at = all.findIndex(p => p.name === FIRST_AESTHETIC);
     const last = lastLook ? [{ key: "last", name: "Da foto anterior", layers: lastLook }] : [], mine = presets.filter(p => !p.text).map(p => ({ ...p, key: "u:" + p.name, user: true }));
     // `group` abre um grupo, com esse título em cima
     return [[last, ""], [mine, "Suas"], [all.slice(0, at), "Glitch"], [all.slice(at), "Estéticas"]].flatMap(([list, group]) => list.map((p, i) => (i ? p : { ...p, group })));
@@ -1059,8 +1061,8 @@
     $("presets").replaceChildren(...shelfList().flatMap(p => {
       const tile = el("div", "tile"), use = button("use", p.name, () => (p.text ? applyStyle(p) : applyPreset(p))), pic = el("canvas", "pic"), strips = el("span", "strips"), k = p.text ? 2 : 1;      // letras precisam de mais pontos
       pic.width = TW * k; pic.height = TH * k; use.textContent = "";
-      if (!p.text) for (const l of stackOf(p).slice().reverse()) { const s = el("canvas", "strip"); palette(s, l.fx); strips.append(s); }
-      use.append(pic, strips, el("span", "name", p.name)); use.title = p.name + (p.layers ? ` (${p.layers.length} camada${p.layers.length > 1 ? "s" : ""}, troca todas)` : "");
+      if (!p.text) for (const l of stackOf(p).slice(0, p.layers ? undefined : 1).reverse()) { const s = el("canvas", "strip"); palette(s, l.fx); strips.append(s); }
+      use.append(pic, strips, el("span", "name", p.name)); use.title = p.name + (p.extra ? " (os enfeites vêm numa camada só deles)" : "") + (p.layers ? ` (${p.layers.length} camada${p.layers.length > 1 ? "s" : ""}, troca todas)` : "");
       tile.dataset.key = p.key; tile.append(use);
       if (p.user) {
         const del = button("del", "×", () => {
@@ -1102,14 +1104,21 @@
     if (!photo) return;
     curve.free();
     if (p.layers) { applyStack(p); return; }
+    // com a camada dos enfeites escolhida, quem muda é a de baixo, a dona deles
     let l = cur() || layers.findLast(o => !o.text);
+    if (l && l.extra) l = layers.slice(0, layers.indexOf(l)).findLast(o => !o.text && !o.extra) || l;
     if (!l) layers.unshift(l = makeLayer(cleanFx()));      // embaixo dos textos, para eles continuarem inteiros
     const was = l.fx;
     l.fx = { ...clone(E.BASE), ...clone(p.state) };
     for (const [dir, at] of Object.entries(was.smearLine || {})) if (Array.isArray(at)) l.fx.smearLine = { ...l.fx.smearLine, [dir]: at };      // o contorno desenhado é da foto
     if (p.key.startsWith("b:")) for (const k of ["seed", ...SEEDS]) l.fx[k] = was[k];      // as de fábrica mantêm os sorteios da camada
     if (l.auto) l.name = p.name;
-    l.preset = p.key; l.on = true; sel = l.id;
+    l.preset = p.key; l.on = true; l.extra = false; sel = l.id;
+    // saem os enfeites da predefinição anterior e entram os desta, logo em cima
+    const at = layers.indexOf(l) + 1;
+    let end = at; while (layers[end] && layers[end].extra) end++;
+    for (const old of layers.splice(at, end - at)) masks = Object.fromEntries(Object.entries(masks).filter(([key]) => Layers.ownerOf(key) !== old.id));
+    if (p.extra) layers.splice(at, 0, makeLayer({ ...cleanFx(), ...p.extra, seed: l.fx.seed }, { name: "Enfeites", auto: false, preset: p.key, extra: true }));
     syncAll(); changed();
   }
   // uma pilha inteira no lugar da que está na foto; um texto que estava no tamanho automático se ajeita nesta

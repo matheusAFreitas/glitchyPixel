@@ -6,7 +6,7 @@
    Todo valor em px é multiplicado por ela, e todo sorteio usa coordenadas da
    pré-visualização, para o arquivo final sair igual ao que aparece na tela.
 
-   Ordem das etapas: cor > pixel sorting > erro de bits > datamosh > blocos >
+   Ordem das etapas: cor > céu > água > pixel sorting > erro de bits > datamosh > blocos >
    sincronia > arrasto > eco > separação RGB > onda > lente > degradê > brilho >
    enfeites > baixa resolução > dithering > VHS > entrelaçado > CRT. Isso é uma camada; layers.js empilha várias.
    Para criar um efeito novo: escreva a função, chame-a em run(), ponha os
@@ -42,6 +42,8 @@ const Engine = (() => {
     exposure: 0, contrast: 0, noise: 0, grain: 1, levels: 33, mix: 100, sat: 0, noiseColor: false,
     src: "luma", interp: "linear",             // um traçado para as três curvas, ou um para cada: { r, g, b }
     curves: { r: [[0, 0], [1, 1]], g: [[0, 0], [1, 1]], b: [[0, 0], [1, 1]] },
+    skyOn: false, skyTop: "#0b52d6", skyEnd: "#a9e2ff", skyClouds: 60, skySun: "sun", skyX: 80, skyY: 10, skyForce: 100,
+    waterOn: false, waterAt: 72, waterInk: "#12b4ec", waterForce: 85, waterLight: 50, waterWave: 50,
     sortOn: false, sortDir: "down", sortLo: 25, sortHi: 80, sortMax: 300, sortSkip: "",      // sortSkip: ver HUES
     bitsOn: false, bitsWay: "mix", bitsForce: 8, bitsSkip: "", bitsRows: 50, bitsBand: 40, bitsEach: true, bitsLag: 40,
     moshOn: false, moshAmt: 60, moshBlock: 16, moshTurb: 6,
@@ -57,12 +59,12 @@ const Engine = (() => {
     lensOn: false, lensBend: 40, lensDark: 40, lensInk: "black",      // crtArea também vale para a lente
     washOn: false, washWay: "tint", washTop: "#ff7ad9", washEnd: "#5ad7ff", washAngle: 270, washForce: 60,
     hazeOn: false, hazeForce: 60, hazeFrom: 40, hazeSize: 24, hazeTint: 0, hazeInk: "#ff9fdc",
-    decoOn: false, decoKind: "spark", decoMany: 12, decoSize: 40, decoVary: 70, decoInk: "#ffffff", decoHues: 0, decoForce: 90, decoGlow: 40,
+    decoOn: false, decoKind: "glint", decoMany: 12, decoSize: 120, decoVary: 70, decoInk: "#ffffff", decoHues: 0, decoForce: 90, decoGlow: 40,
     lowOn: false, lowSize: 4, lowWay: "hard", lowCrush: 40,
     ditherOn: false, ditherInk: "photo", ditherTones: 4, ditherWay: "grid", ditherSize: 4, ditherForce: 100,
     crtOn: false, crtWay: "slots", crtSize: 9, crtDots: 70, crtLines: 30, crtGlow: 50, crtCurve: 30,      // crtArea: ver crtStage
     seed: 1977,                                // vale para o ruído e para cada efeito sem um número só dele
-    bitsSeed: null, moshSeed: null, blocksSeed: null, syncSeed: null, smearSeed: null, echoSeed: null, splitSeed: null, waveSeed: null, decoSeed: null, vhsSeed: null
+    skySeed: null, waterSeed: null, bitsSeed: null, moshSeed: null, blocksSeed: null, syncSeed: null, smearSeed: null, echoSeed: null, splitSeed: null, waveSeed: null, decoSeed: null, vhsSeed: null
   };
   const seedOf = (P, k) => (P[k] ?? P.seed) | 0;
 
@@ -189,7 +191,151 @@ const Engine = (() => {
     return vertical => (i, j) => map[vertical ? row[j] + col[i] : row[i] + col[j]];
   }
 
-  /* ---------- 2. pixel sorting: ordena por brilho os trechos dentro da faixa ----------
+  /* ---------- 2. céu: troca o céu da foto por outro ----------
+     O céu é achado sozinho: a parte lisa que começa no alto da foto. Do que está na frente
+     dele, cada ponto fica tanto quanto a sua cor se afasta da do céu em volta: um fio ou um
+     galho continua inteiro, e uma árvore na neblina deixa passar um pouco da cor nova. */
+  const smooth = (a, b, v) => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+  function cloudy(x, y, seed, many) { let sum = 0, part = 0.5; for (let i = 0; i < many; i++) { sum += part * vnoise(x, y, seed + i * 17); const t = x; x = 1.62 * x + 1.18 * y + 5.3; y = 1.62 * y - 1.18 * t + 1.7; part *= 0.5; } return sum / (1 - 2 * part); }
+  // borra um número só por quadradinho
+  function soften(one, gw, gh, r) { const a = new Float32Array(gw * gh * 3); for (let g = 0; g < one.length; g++) a[g * 3] = one[g]; blur(a, gw, gh, r); return Float32Array.from(one, (_, g) => a[g * 3]); }
+  // quanto uma cor se afasta da reta que vai da cor do céu, em m[o], ao branco
+  function whiter(r, g, b, m, o) {
+    const x = 255 - m[o], y = 255 - m[o + 1], z = 255 - m[o + 2], u = r - m[o], v = g - m[o + 1], w = b - m[o + 2], t = clamp01((u * x + v * y + w * z) / (x * x + y * y + z * z + 1));
+    return Math.max(Math.abs(u - t * x), Math.abs(v - t * y), Math.abs(w - t * z));
+  }
+  function skyOf(D, w, h, s) {
+    const { a, gw, gh, cell } = tiled(D, w, h, Math.max(1, 4 * s)), n = gw * gh, sky = new Float32Array(n), mean = new Float32Array(n * 3), queue = new Int32Array(n);
+    const far = (p, b, q) => Math.max(Math.abs(a[p * 3] - b[q * 3]), Math.abs(a[p * 3 + 1] - b[q * 3 + 1]), Math.abs(a[p * 3 + 2] - b[q * 3 + 2]));
+    // as distâncias entre cores acompanham o contraste da foto: numa neblina, tudo é parecido
+    const light = Float32Array.from({ length: n }, (_, g) => 0.2126 * a[g * 3] + 0.7152 * a[g * 3 + 1] + 0.0722 * a[g * 3 + 2]).sort(), k = Math.max(0.42, Math.min(1, (light[Math.floor(n * 0.98)] - light[Math.floor(n * 0.02)]) / 210));
+    let end = 0;
+    const take = (p, q) => { sky[p] = 1; for (let c = 0; c < 3; c++) mean[p * 3 + c] = q < 0 ? a[p * 3 + c] : mean[q * 3 + c] * 0.94 + a[p * 3 + c] * 0.06; queue[end++] = p; };
+    for (let y = 0; y < Math.max(1, gh * 0.03); y++) for (let x = 0; x < gw; x++) { const p = y * gw + x; if (x + 1 < gw && y + 1 < gh && far(p, a, p + 1) < 9 * k && far(p, a, p + gw) < 9 * k) take(p, -1); }
+    // um passo para o lado e, por cima de um fio, um pulo
+    const steps = [[1, 0, 10, 26], [-1, 0, 10, 26], [0, 1, 10, 26], [0, -1, 10, 26], [0, 4, 8, 14], [4, 0, 8, 14], [-4, 0, 8, 14]];
+    for (let i = 0; i < end; i++) {
+      const p = queue[i], x = p % gw, y = (p / gw) | 0;
+      for (const [dx, dy, near, whole] of steps) { const u = x + dx, v = y + dy, q = v * gw + u; if (u >= 0 && u < gw && v >= 0 && v < gh && !sky[q] && far(q, a, p) < near * k && far(q, mean, p) < whole * k) take(q, p); }
+    }
+    // o pedaço que ficou preso entre dois postes ou nos vãos de uma árvore, longe da beira de tudo, tem a cor do céu em volta
+    if (end) {
+      const near = Math.max(1, Math.round(gw * 0.06)), sum = soften(sky, gw, gh, near), hue = a.map((v, i) => v * sky[(i / 3) | 0]); blur(hue, gw, gh, near);
+      for (let c = 0; c < hue.length; c++) hue[c] /= Math.max(1e-4, sum[(c / 3) | 0]);
+      for (let g = 0; g < n; g++) if (!sky[g] && sum[g] > 0.12 && far(g, hue, g) < 13 * k) { sky[g] = 1; for (let c = 0; c < 3; c++) mean[g * 3 + c] = hue[g * 3 + c]; queue[end++] = g; }
+    }
+    /* num céu azul, as nuvens também são céu: o que vai, aos poucos, da cor dele ao branco */
+    const cloud = new Float32Array(n);
+    for (let i = 0; i < end; i++) {
+      const p = queue[i], x = p % gw, y = (p / gw) | 0, m = p * 3; if (mean[m + 2] - mean[m] < 28) continue;
+      for (const [dx, dy] of steps.slice(0, 4)) {
+        const u = x + dx, v = y + dy, q = v * gw + u; if (u < 0 || u >= gw || v < 0 || v >= gh || sky[q] || far(q, a, p) > 26) continue;
+        if (whiter(a[q * 3], a[q * 3 + 1], a[q * 3 + 2], mean, m) < 17) { sky[q] = cloud[q] = 1; for (let c = 0; c < 3; c++) mean[q * 3 + c] = mean[m + c]; queue[end++] = q; }
+      }
+    }
+    // o que está debaixo de uma coisa larga, como um viaduto, não é céu
+    const under = new Float32Array(n), long = gh * 0.05;
+    for (let x = 0; x < gw; x++) for (let y = 0, run = 0, shut = 0; y < gh; y++) { const p = y * gw + x; run = sky[p] ? 0 : run + 1; if (run > long) shut = 1; under[p] = shut; }
+    const roof = soften(under, gw, gh, Math.max(1, Math.round(gw * 0.05)));
+    end = 0; for (let g = 0; g < n; g++) { if (sky[g] && under[g] && roof[g] > 0.62) sky[g] = cloud[g] = 0; end += sky[g]; }
+    if (end < n * 0.04) return null;
+    // até onde ele desce, e a cor dele em volta de cada ponto
+    let seen = 0, low = gh; for (let y = 0; y < gh && seen < end * 0.97; y++) { for (let x = 0; x < gw; x++) seen += sky[y * gw + x]; low = y + 1; }
+    const tone = mean.map((v, i) => (cloud[(i / 3) | 0] ? v : a[i]) * sky[(i / 3) | 0]), r = Math.max(1, Math.round(gw * 0.05)), many = soften(sky, gw, gh, r); blur(tone, gw, gh, r);
+    for (let g = 0; g < n; g++) for (let c = 0; c < 3; c++) tone[g * 3 + c] = many[g] > 1e-4 ? tone[g * 3 + c] / many[g] : -999;
+    const near = Math.max(1, Math.round(gw * 0.012)), wide = soften(sky, gw, gh, near), white = soften(cloud, gw, gh, near);
+    return { tone: { a: tone, gw, gh, cell }, wide: { a: Float32Array.from({ length: n * 3 }, (_, i) => Math.min(1, (i % 3 === 1 ? white : wide)[(i / 3) | 0] * 2.6)), gw, gh, cell }, low: low / gh, k };
+  }
+  function skyStage(D, w, h, s, P) {
+    const seed = seedOf(P, "skySeed") + 3301, found = skyOf(D, w, h, s), top = rgbOf(P.skyTop), end = rgbOf(P.skyEnd), force = P.skyForce / 100;
+    const sx = P.skyX / 100 * w, sy = P.skyY / 100 * h, R = Math.max(w, h);
+    if (found) {
+      const cell = Math.max(1, 2 * s), gw = Math.ceil(w / cell), gh = Math.ceil(h / cell), a = new Float32Array(gw * gh * 3), low = Math.max(0.15, found.low) * h, much = P.skyClouds / 100, k = 1 / Math.min(w, h), disc = 0.27 * Math.min(w, h);
+      const dusk = top.map((v, c) => (v * 0.35 + end[c] * 0.65) * 0.86);
+      for (let y = 0, o = 0; y < gh; y++) for (let x = 0; x < gw; x++, o += 3) {
+        const px = (x + 0.5) * cell, py = (y + 0.5) * cell, v = Math.min(1, py / low), t = v ** 1.15;
+        let color = [0, 1, 2].map(c => top[c] + (end[c] - top[c]) * t);
+        if (P.skySun === "lines") {
+          const d = Math.hypot(px - sx, py - sy) / disc, q = (py - sy) / disc, soft = 1.5 * cell / disc, gap = q < 0.05 ? 1 : smooth(-soft * 7.5, soft * 7.5, Math.abs((q * 7.5) % 1 - 0.5) < 0.5 ? (q * 7.5) % 1 - 0.12 - 0.5 * q : 0), on = smooth(1 + soft, 1 - soft, d) * gap;
+          const g = 0.5 * Math.exp(-Math.max(0, d - 1) * 3.2), sun = [255, 236 - 150 * (q * 0.5 + 0.5), 92 + 90 * (q * 0.5 + 0.5)];
+          color = color.map((c, i) => { const v = c + ([255, 90, 190][i] - c) * g; return v + (sun[i] - v) * on; });
+        }
+        if (much) {
+          // em cima, fiapos; embaixo, nuvens fofas, que se juntam no horizonte
+          const u = px * k * 2.6, z = py * k * 2.6, bend = cloudy(u * 0.7, z * 0.9, seed + 90, 3) - 0.5;
+          const wisp = smooth(0.52, 0.86, cloudy(u * 0.55 + bend * 1.5 + z * 0.35, z * 3.4 + bend * 2.6, seed + 40, 5)) * (1 - 0.6 * v) * Math.min(1, much * 1.3);
+          const puff = (X, Y) => { const n = cloudy(X + bend * 0.5, Y * 1.45, seed, 6), b = Math.abs(2 * vnoise(X * 4.2, Y * 5.2, seed + 7) - 1), b2 = Math.abs(2 * vnoise(X * 9.1, Y * 10.4, seed + 8) - 1); return n - 0.075 * b - 0.04 * b2; };
+          const here = puff(u, z), edge = 0.66 - 0.2 * much - 0.13 * much * smooth(0.25, 0.95, v), full = smooth(edge, edge + 0.055, here);
+          const lit = full ? clamp01(0.62 + (here - puff(u + 0.1 * Math.max(-1, Math.min(1, (sx - px) / w * 2.5)), z - 0.12)) * 4.2 - Math.max(0, here - edge - 0.12) * 1.1) : 0;
+          for (let c = 0; c < 3; c++) { color[c] += (255 - color[c]) * wisp * 0.75; color[c] += (dusk[c] + (255 - dusk[c]) * lit - color[c]) * full; }
+        }
+        a[o] = color[0]; a[o + 1] = color[1]; a[o + 2] = color[2];
+      }
+      // três imagens pequenas lidas juntas, uma linha de cada vez
+      const lines = [found.tone, found.wide].map(g => sampler(g, w, h)), paintRow = sampler({ a, gw, gh, cell }, w, h);
+      for (let y = 0; y < h; y++) {
+        const tone = lines[0](y), wide = lines[1](y), now = paintRow(y);
+        for (let x = 0, o = y * w * 4, q = 0; x < w; x++, o += 4, q += 3) {
+          const W = wide[q]; if (W < 0.004) continue;
+          const d = Math.max(Math.abs(D[o] - tone[q]), Math.abs(D[o + 1] - tone[q + 1]), Math.abs(D[o + 2] - tone[q + 2])), e = wide[q + 1] > 0.02 ? d + (Math.min(d, whiter(D[o], D[o + 1], D[o + 2], tone, q)) - d) * wide[q + 1] : d, m = W * (1 - smooth(13 * found.k, 78 * found.k, e)) ** 1.3 * force;
+          // na beira de uma coisa, o que sai do ponto é a parte do céu antigo que se misturou nele
+          if (m > 0) for (let c = 0; c < 3; c++) D[o + c] += (now[q + c] - D[o + c] * m - tone[q + c] * (1 - m)) * m;
+        }
+      }
+    }
+    if (P.skySun === "sun") {
+      // a luz direta na lente: o clarão, os raios e, do outro lado da foto, os reflexos dela
+      const power = 0.35 + 0.65 * force, rays = Float32Array.from({ length: 720 }, (_, i) => vnoise(i / 9, 0.5, seed + 5) ** 3 * 0.7 + 0.5 * Math.abs(Math.cos(i * Math.PI / 240)) ** 60);
+      for (let y = 0, o = 0; y < h; y++) for (let x = 0; x < w; x++, o += 4) {
+        const dx = x + 0.5 - sx, dy = y + 0.5 - sy, d = Math.hypot(dx, dy) / R; if (d > 0.8) continue;
+        const at = (Math.atan2(dy, dx) / Math.PI + 1) * 359.99, i = at | 0, ray = rays[i] + (rays[(i + 1) % 720] - rays[i]) * (at - i);
+        const l = Math.min(1, (1.5 * Math.exp(-((d * 21) ** 2)) + 0.5 * Math.exp(-d * 9) + ray * 0.75 * Math.exp(-d * 8.5)) * power) * (1 - d / 0.8);
+        D[o] += (255 - D[o]) * l; D[o + 1] += (255 - D[o + 1]) * l * 0.985; D[o + 2] += (255 - D[o + 2]) * l * 0.93;
+      }
+      for (const [far, size, r, g, b, much, hollow] of [[0.45, 0.018, 150, 255, 190, 0.35, 0], [0.72, 0.045, 120, 220, 255, 0.17, 1], [1.05, 0.012, 255, 240, 170, 0.4, 0], [1.3, 0.03, 140, 255, 150, 0.2, 1], [1.62, 0.085, 120, 190, 255, 0.15, 1], [1.85, 0.022, 255, 170, 220, 0.24, 0]]) {
+        const gx = sx + (w / 2 - sx) * far, gy = sy + (h / 2 - sy) * far, r0 = size * R;
+        for (let y = Math.max(0, Math.floor(gy - r0)); y < Math.min(h, gy + r0); y++) for (let x = Math.max(0, Math.floor(gx - r0)); x < Math.min(w, gx + r0); x++) {
+          const d = Math.hypot(x + 0.5 - gx, y + 0.5 - gy) / r0; if (d >= 1) continue;
+          const l = much * power * (hollow ? 0.35 + 0.65 * d ** 5 : 1 - d * d * 0.6) * Math.min(1, (1 - d) * 9), o = (y * w + x) * 4;
+          D[o] += (255 - D[o]) * l * r / 255; D[o + 1] += (255 - D[o + 1]) * l * g / 255; D[o + 2] += (255 - D[o + 2]) * l * b / 255;
+        }
+      }
+    }
+  }
+
+  /* ---------- 3. água: a foto alagada, com o que está acima da linha refletido nela ----------
+     Perto da linha, ela é espelho; para baixo, fica clara como a de uma piscina, com a luz
+     desenhando no fundo. */
+  function waterStage(S, D, w, h, s, P) {
+    D.set(S);
+    const seed = seedOf(P, "waterSeed") + 6007, wave = P.waterWave / 100, ink = rgbOf(P.waterInk), force = P.waterForce / 100, light = P.waterLight / 100, base = P.waterAt / 100 * h, turn = hash2(1, 2, seed) * 6.28, W = Math.min(w, h);
+    const line = Float32Array.from({ length: w }, (_, x) => { const u = x / W; return base + W * wave * (0.017 * Math.sin(u * 5.1 + turn) + 0.009 * Math.sin(u * 12.7 + turn * 2.3) + 0.004 * Math.sin(u * 31 + turn * 3.1)); });
+    const y0 = Math.max(0, Math.floor(base - W * 0.032)), room = Math.max(1, h - base);
+    if (y0 >= h) return;
+    // a luz no fundo, num desenho menor
+    const cell = Math.max(1, 2 * s), gw = Math.ceil(w / cell), gh = Math.ceil(h / cell), a = new Float32Array(gw * gh * 3);
+    if (light) for (let y = Math.floor(y0 / cell); y < gh; y++) for (let x = 0; x < gw; x++) {
+      const t = Math.max(0, ((y + 0.5) * cell - base) / room), z = 1 / (0.22 + 0.78 * t), u = ((x + 0.5) * cell - w / 2) / W * z * 7 + turn, v = z * 5.5 + turn * 3;
+      // a teia de luz de uma piscina: as divisas entre células, entortadas
+      const bu = u + 0.55 * Math.sin(v * 1.3 + turn) + 0.25 * Math.sin(v * 3.1 + u), bv = v + 0.5 * Math.sin(u * 1.4 + turn * 2) + 0.25 * Math.sin(u * 2.9 - v), cu = Math.floor(bu), cv = Math.floor(bv);
+      let f1 = 9, f2 = 9; for (let q = -1; q < 2; q++) for (let k = -1; k < 2; k++) { const d = Math.hypot(cu + k + hash2(cu + k, cv + q, seed) - bu, cv + q + hash2(cu + k, cv + q, seed + 1) - bv); if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) f2 = d; }
+      a[(y * gw + x) * 3] = (Math.exp(-(f2 - f1) * 17) + 0.3 * Math.exp(-(f2 - f1) * 3.2)) * (0.35 + 0.9 * vnoise(u * 0.6, v * 0.6, seed + 2)) * smooth(0.02, 0.45, t);
+    }
+    const lit = sampler({ a, gw, gh, cell }, w, h);
+    for (let y = y0; y < h; y++) {
+      const shine = light ? lit(y) : null;
+      for (let x = 0, o = y * w * 4; x < w; x++, o += 4) {
+        const deep = y + 0.5 - line[x]; if (deep < 0) continue;
+        const t = Math.min(1, deep / room), z = 1 / (0.05 + t), u = x / W;
+        const r = wave * (Math.sin(z * 9 + u * 9 * z ** 0.4 + turn) * 0.55 + Math.sin(z * 23 - u * 17 * z ** 0.4 + turn * 2) * 0.3 + Math.sin(z * 41 + u * 31 * z ** 0.35) * 0.15), grow = W * (0.006 + 0.05 * t);
+        const px = Math.max(0, Math.min(w - 1, Math.round(x + r * grow * 0.8))), py = Math.max(0, Math.min(Math.ceil(base), Math.round(line[x] - deep * 0.95 + r * grow))), q = (py * w + px) * 4;
+        const clear = (0.3 + 0.42 * smooth(0, 0.8, t)) * force, c0 = shine ? shine[x * 3] * light : 0, glint = Math.max(0, r) ** 2 * 0.35 * (1 - t), rim = Math.exp(-((deep / (W * 0.0035)) ** 2)) * 0.75, shade = 1 - 0.38 * Math.exp(-(((deep - W * 0.012) / (W * 0.009)) ** 2));
+        for (let c = 0; c < 3; c++) { let v = S[q + c]; v += (ink[c] - v) * clear; v *= shade; v += (255 - v) * Math.min(1, c0 * 0.8 + glint + rim); D[o + c] = S[o + c] + (v - S[o + c]) * Math.min(1, force * 1.6) * Math.min(1, deep / s); }
+      }
+    }
+  }
+
+  /* ---------- 4. pixel sorting: ordena por brilho os trechos dentro da faixa ----------
      Um trecho acaba onde o brilho sai da faixa, ou onde começa uma cor poupada ou a área
      protegida de uma das máscaras `stops`: nada passa por cima delas, e elas não saem do lugar. */
   const HELD = 230;                          // da máscara: daqui para baixo, o ponto conta como protegido
@@ -226,7 +372,7 @@ const Engine = (() => {
     }
   }
 
-  /* ---------- 3. erro de bits: os fios que levam as cores, ligados errado ----------
+  /* ---------- 5. erro de bits: os fios que levam as cores, ligados errado ----------
      Cada cor de um ponto é um número de 0 a 255, que na câmera chega por 8 fios. Os
      defeitos são os de uma câmera mexida por dentro: fios trocados de lugar (swap), todos
      algumas posições adiante (turn), um que diz o contrário (flip), um preso em 0 ou em 1
@@ -272,7 +418,7 @@ const Engine = (() => {
     }
   }
 
-  /* ---------- 4. datamosh: blocos arrastados por um campo de vetores ---------- */
+  /* ---------- 6. datamosh: blocos arrastados por um campo de vetores ---------- */
   function moshStage(S, D, w, h, s, P) {
     const bs = Math.max(2, Math.round(P.moshBlock * s)), turb = Math.max(1, P.moshTurb), amt = P.moshAmt * s, seed = seedOf(P, "moshSeed") + 555;
     for (let by = 0; by * bs < h; by++) {
@@ -292,7 +438,7 @@ const Engine = (() => {
     }
   }
 
-  /* ---------- 5. blocos corrompidos, como um JPEG quebrado ---------- */
+  /* ---------- 7. blocos corrompidos, como um JPEG quebrado ---------- */
   function blocksStage(S, D, w, h, s, P) {
     D.set(S);
     const bs = Math.max(2, Math.round(P.blocksSize * s)), dens = P.blocksDensity / 100, shift = P.blocksShift * s, seed = seedOf(P, "blocksSeed") + 777;
@@ -330,7 +476,7 @@ const Engine = (() => {
     }
   }
 
-  /* ---------- 6. sincronia: faixas de linhas deslocadas, R e B desalinhados ---------- */
+  /* ---------- 8. sincronia: faixas de linhas deslocadas, R e B desalinhados ---------- */
   function syncStage(S, D, w, h, s, P) {
     const rng = mulberry32(seedOf(P, "syncSeed") + 7919), hp = Math.ceil(h / s) + 1, shifts = new Int32Array(hp);
     const prob = P.lineShift > 0 ? P.lineProb / 100 : 0;
@@ -350,7 +496,7 @@ const Engine = (() => {
     }
   }
 
-  /* ---------- 7. arrasto: cada coluna repete um pixel até o fim ----------
+  /* ---------- 9. arrasto: cada coluna repete um pixel até o fim ----------
      smearDir é a direção dos riscos ou, quando são várias, { direção: número }. O número
      muda o sorteio daquela direção: sem ele, os riscos de cima repetiriam os de baixo. */
   const upright = dir => dir === "up" || dir === "down";
@@ -416,7 +562,7 @@ const Engine = (() => {
     };
   }
 
-  /* ---------- 8. eco: a foto dentro dela mesma, como uma câmera filmando a própria TV ----------
+  /* ---------- 10. eco: a foto dentro dela mesma, como uma câmera filmando a própria TV ----------
      Cada cópia é a anterior reduzida, girada e deslocada outra vez, com outra cor. Com
      "all", elas se empilham por cima da foto e formam um túnel. Com "light" ou "dark", só
      a parte mais clara ou mais escura da foto se repete, por trás dela mesma: um rastro. */
@@ -471,7 +617,7 @@ const Engine = (() => {
     }
   }
 
-  /* ---------- 9. separação RGB: cada cor vai para um lado ----------
+  /* ---------- 11. separação RGB: cada cor vai para um lado ----------
      "line": o vermelho para um lado e o azul para o outro. "fan": as três se abrem em
      triângulo. "out": elas se afastam de um ponto da foto, como numa lente ruim, e em volta
      dele tudo fica inteiro. Com splitVary, a distância muda ao longo da altura da foto. */
@@ -494,7 +640,7 @@ const Engine = (() => {
     }
   }
 
-  /* ---------- 10. onda: as linhas entortam, como num sinal com interferência ----------
+  /* ---------- 12. onda: as linhas entortam, como num sinal com interferência ----------
      "rows": cada linha anda para um lado; "cols": cada coluna sobe ou desce. Com waveVary, a
      onda cresce, some e muda de passo ao longo da foto, e com waveApart uma cor vem atrás
      da outra. */
@@ -528,7 +674,7 @@ const Engine = (() => {
     return { a, gw, gh, cell, col, row };
   }
 
-  /* ---------- 11. lente: a foto estufa no meio, e os cantos somem ----------
+  /* ---------- 13. lente: a foto estufa no meio, e os cantos somem ----------
      A curva é a de um olho de peixe que enche o quadro: os cantos ficam no lugar, e nada
      de fora da foto aparece. */
   const rgbOf = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
@@ -547,7 +693,7 @@ const Engine = (() => {
     }
   }
 
-  /* ---------- 12. degradê: duas cores, de um lado ao outro da foto ----------
+  /* ---------- 14. degradê: duas cores, de um lado ao outro da foto ----------
      "tint" troca a cor e guarda o brilho; "light" clareia; "over" escurece o escuro e
      clareia o claro. */
   function washStage(D, w, h, s, P) {
@@ -566,17 +712,24 @@ const Engine = (() => {
     }
   }
 
-  // lê uma imagem de gw × gh trios de cores, aos poucos entre um e outro, em cada ponto da foto: use(ponto, r, g, b)
-  function spread({ a, gw, gh, cell }, w, h, use) {
-    const at = (n, many) => Array.from({ length: n }, (_, i) => { const v = Math.max(0, Math.min(many - 1, (i + 0.5) / cell - 0.5)), k = Math.floor(v); return [k, Math.min(many - 1, k + 1), v - k]; });
-    const X = at(w, gw), i0 = Int32Array.from(X, v => v[0] * 3), i1 = Int32Array.from(X, v => v[1] * 3), fx = Float32Array.from(X, v => v[2]), row = new Float32Array(gw * 3);
-    at(h, gh).forEach(([j0, j1, g], y) => {
+  // lê uma imagem de gw × gh trios de cores, aos poucos entre um e outro: devolve uma função que dá a linha y inteira, em trios
+  function sampler({ a, gw, gh, cell }, w, h) {
+    const at = (i, many) => { const v = Math.max(0, Math.min(many - 1, (i + 0.5) / cell - 0.5)), k = Math.floor(v); return [k, Math.min(many - 1, k + 1), v - k]; };
+    const X = Array.from({ length: w }, (_, i) => at(i, gw)), i0 = Int32Array.from(X, v => v[0] * 3), i1 = Int32Array.from(X, v => v[1] * 3), fx = Float32Array.from(X, v => v[2]), row = new Float32Array(gw * 3), out = new Float64Array(w * 3);      // float64: as contas saem iguais às de antes, até o último ponto
+    return y => {
+      const [j0, j1, g] = at(y, gh);
       for (let i = 0; i < row.length; i++) row[i] = a[j0 * gw * 3 + i] * (1 - g) + a[j1 * gw * 3 + i] * g;
-      for (let x = 0, o = y * w * 4; x < w; x++, o += 4) { const p = i0[x], q = i1[x], f = fx[x]; use(o, row[p] + (row[q] - row[p]) * f, row[p + 1] + (row[q + 1] - row[p + 1]) * f, row[p + 2] + (row[q + 2] - row[p + 2]) * f); }
-    });
+      for (let x = 0, o = 0; x < w; x++, o += 3) { const p = i0[x], q = i1[x], f = fx[x]; out[o] = row[p] + (row[q] - row[p]) * f; out[o + 1] = row[p + 1] + (row[q + 1] - row[p + 1]) * f; out[o + 2] = row[p + 2] + (row[q + 2] - row[p + 2]) * f; }
+      return out;
+    };
+  }
+  // a mesma leitura na foto inteira: use(ponto, r, g, b)
+  function spread(small, w, h, use) {
+    const line = sampler(small, w, h);
+    for (let y = 0; y < h; y++) { const row = line(y); for (let x = 0, o = y * w * 4, q = 0; x < w; x++, o += 4, q += 3) use(o, row[q], row[q + 1], row[q + 2]); }
   }
 
-  /* ---------- 13. brilho difuso: a luz das partes claras vaza em volta ---------- */
+  /* ---------- 15. brilho difuso: a luz das partes claras vaza em volta ---------- */
   function hazeStage(D, w, h, s, P) {
     const size = P.hazeSize * s, small = tiled(D, w, h, Math.max(1, size / 5)), { a, gw, gh, cell } = small, from = P.hazeFrom / 100 * 255, tint = P.hazeTint / 100, ink = rgbOf(P.hazeInk), force = P.hazeForce / 100;
     for (let q = 0; q < a.length; q += 3) {
@@ -587,7 +740,7 @@ const Engine = (() => {
     spread(small, w, h, (o, r, g, b) => { D[o] += r * (1 - D[o] / 255); D[o + 1] += g * (1 - D[o + 1] / 255); D[o + 2] += b * (1 - D[o + 2] / 255); });
   }
 
-  /* ---------- 14. enfeites: desenhos soltos por cima da foto ----------
+  /* ---------- 16. enfeites: desenhos soltos por cima da foto ----------
      SHAPES: quanto um ponto está para dentro do desenho, de raio 1; fora dele, negativo. É
      em partes do raio, para a borda sair lisa em qualquer tamanho. */
   const SHAPES = {
@@ -630,6 +783,7 @@ const Engine = (() => {
     return list;
   }
   function decoStage(D, w, h, s, P) {
+    if (LOOKS[P.decoKind]) { LOOKS[P.decoKind](D, w, h, s, P, seedOf(P, "decoSeed") + 9173); return; }
     const kind = P.decoKind, shape = SHAPES[kind] || SHAPES.disc, force = P.decoForce / 100, glow = P.decoGlow / 100, still = ["spark", "bubble", "light", "ring", "cloud", "eye"].includes(kind), wide = glow ? 2.4 : 1.1;
     for (const { x: px, y: py, r: size, turn, color } of decos(P, h / w)) {
       const r = Math.max(0.5, size * s), cx = px * w, cy = py * h, co = still ? 1 : Math.cos(turn), si = still ? 0 : Math.sin(turn), dark = color.map(v => v * 0.25);
@@ -655,7 +809,178 @@ const Engine = (() => {
     }
   }
 
-  /* ---------- 15. baixa resolução: a foto encolhe, é salva em JPEG ruim e volta ao tamanho ----------
+  /* Os desenhos de cima são os da 1.13, e ficam aqui para as edições daquela época abrirem
+     iguais. Os de agora partem da própria foto: "glint" acende onde ela brilha, "glass" e
+     "drop" entortam o que está atrás, "bokeh" pega as cores dela e "ribbon" são fitas de luz. */
+  const LOOKS = {
+    glint(D, w, h, s, P, seed) {
+      const { a, gw, gh, cell } = tiled(D, w, h, Math.max(1, 6 * s)), Y = Float32Array.from({ length: gw * gh }, (_, g) => 0.2126 * a[g * 3] + 0.7152 * a[g * 3 + 1] + 0.0722 * a[g * 3 + 2]), around = soften(Y, gw, gh, Math.max(1, Math.round(gw * 0.02)));
+      const score = Y.map((v, g) => (Math.max(0, v - around[g]) * 2.2 + v * 0.3) * (0.55 + 0.45 * hash2(g % gw, (g / gw) | 0, seed))), order = Array.from(score.keys()).filter(g => Y[g] > 60).sort((p, q) => score[q] - score[p]).slice(0, 4000), list = [], gap = Math.max(P.decoSize * s * 0.55 / cell, gw * 0.05), ink = rgbOf(P.decoInk);
+      for (const g of order) { const x = g % gw, y = (g / gw) | 0; if (list.length >= P.decoMany) break; if (list.every(p => Math.hypot(p[0] - x, p[1] - y) > gap)) list.push([x, y]); }
+      list.forEach(([gx, gy], i) => {
+        const r = P.decoSize / 2 * s * (1 - P.decoVary / 100 * 0.8 * hash2(i, 3, seed) ** 0.7), cx = (gx + 0.5) * cell, cy = (gy + 0.5) * cell, tilt = 0.12, co = Math.cos(tilt), si = Math.sin(tilt), force = P.decoForce / 100, halo = P.decoGlow / 100, thin = Math.max(0.017, 0.8 / r);
+        for (let y = Math.max(0, Math.floor(cy - r)); y < Math.min(h, cy + r); y++) for (let x = Math.max(0, Math.floor(cx - r)); x < Math.min(w, cx + r); x++) {
+          const dx = (x + 0.5 - cx) / r, dy = (y + 0.5 - cy) / r, u = Math.abs(dx * co + dy * si), v = Math.abs(dy * co - dx * si), d = Math.hypot(u, v); if (d >= 1) continue;
+          const p = Math.abs(u - v) * 0.7071, q = (u + v) * 0.7071, ray = (l, n) => Math.max(0, 1 - l) ** 2.2 * Math.exp(-((n / (thin * (1.5 - l))) ** 2));
+          const l = Math.min(1, (ray(u, v) + ray(v * 1.15, u) + 0.4 * ray(q * 2.1, p) + 1.6 * Math.exp(-((d * 13) ** 2)) + halo * 0.55 * Math.exp(-d * 5.5) * (1 - d)) * force), white = Math.exp(-d * 6), o = (y * w + x) * 4;
+          for (let c = 0; c < 3; c++) D[o + c] += (255 - D[o + c]) * l * (ink[c] + (255 - ink[c]) * white) / 255;
+        }
+      });
+    },
+    glass(D, w, h, s, P, seed) { balls(D, w, h, s, P, seed, false); },
+    drop(D, w, h, s, P, seed) { balls(D, w, h, s, P, seed, true); },
+    bokeh(D, w, h, s, P, seed) { lights(D, w, h, s, P, seed, null); },
+    hearts(D, w, h, s, P, seed) { lights(D, w, h, s, P, seed, SHAPES.heart); },
+    stars(D, w, h, s, P, seed) { lights(D, w, h, s, P, seed, SHAPES.star); },
+    gaze(D, w, h, s, P, seed) {
+      const ink = rgbOf(P.decoInk), force = P.decoForce / 100, list = [];
+      for (let i = 0; i < P.decoMany; i++) {
+        const r = P.decoSize / 2 * s * (1 - P.decoVary / 100 * 0.75 * (i ? hash2(i, 3, seed) : 0)), in01 = (v, edge) => edge + v * (1 - 2 * edge);
+        let best = null;
+        for (let k = 0; k < 12; k++) { const x = in01(hash2(i * 13 + k, 1, seed), Math.min(0.5, r / w)) * w, y = in01(hash2(i * 13 + k, 2, seed), Math.min(0.5, r * 0.7 / h)) * h, free = Math.min(w, ...list.map(p => Math.hypot(p.x - x, p.y - y) - p.r - r)); if (!best || free > best.free) best = { x, y, r, free }; }
+        list.push(best);
+      }
+      const upper = u => -0.5 * Math.max(0, 1 - Math.abs(u) ** 2.1) ** 0.85 + 0.05 * u, lower = u => 0.31 * Math.max(0, 1 - Math.abs(u) ** 2.3) + 0.05 * u;
+      list.forEach(({ x: cx, y: cy, r }, i) => {
+        const side = hash2(i, 5, seed) < 0.5 ? -1 : 1, tilt = (hash2(i, 6, seed) - 0.5) * 0.3, co = Math.cos(tilt), si = Math.sin(tilt), ix = (hash2(i, 7, seed) - 0.5) * 0.3, iy = -0.07 + (hash2(i, 8, seed) - 0.5) * 0.08, aa = 1 / r;
+        for (let y = Math.max(0, Math.floor(cy - r)); y < Math.min(h, cy + r); y++) for (let x = Math.max(0, Math.floor(cx - r * 1.25)); x < Math.min(w, cx + r * 1.25); x++) {
+          const a = (x + 0.5 - cx) / r, b = (y + 0.5 - cy) / r, u = (a * co + b * si) * side, v = b * co - a * si, U = Math.max(-1, Math.min(1, u)), top = upper(U), low = lower(U), o = (y * w + x) * 4;
+          const inside = Math.abs(u) < 1 ? smooth(-aa, aa, Math.min(v - top, low - v)) : 0;
+          let c0 = 0, c1 = 0, c2 = 0, cover = 0;
+          if (inside > 0) {
+            // o branco nunca é branco: escurece nos cantos e na sombra da pálpebra, com um pouco de vermelho
+            const shade = (1 - 0.5 * Math.abs(u) ** 3) * (0.42 + 0.58 * smooth(0, 0.24, v - top)) * (0.8 + 0.2 * smooth(0, 0.1, low - v)), vein = Math.max(0, 1 - Math.abs(vnoise(u * 9 + v * 4, v * 22, seed + i) - 0.5) * 16) * smooth(0.4, 0.95, Math.abs(u)) * 0.22;
+            c0 = 236 * shade; c1 = 230 * shade * (1 - vein); c2 = 226 * shade * (1 - vein);
+            const dx = u - ix * side, dy = v - iy, d = Math.hypot(dx, dy) / 0.36;
+            if (d < 1.08) {
+              const ang = Math.atan2(dy, dx), m = 1 - smooth(0.94, 1.06, d), turn = ang + 7, fiber = 0.55 * vnoise(turn * 13, d * 2.2, seed + 3) + 0.45 * vnoise(turn * 31, d * 3.5, seed + 4), bowl = 0.55 + 0.75 * smooth(-0.6, 0.9, dy / 0.36);
+              const l = (0.3 + 0.95 * fiber) * bowl * (1 - 0.72 * smooth(0.72, 1, d)) * (0.55 + 0.45 * smooth(0, 0.2, v - top)), warm = 0.4 * (1 - smooth(0.36, 0.62, d)), dark = smooth(0.4, 0.44, d + 0.02 * fiber);
+              const iris = [ink[0] * (1 - warm) + 190 * warm, ink[1] * (1 - warm) + 140 * warm, ink[2] * (1 - warm) + 80 * warm].map(n => n * l * dark + 5 * (1 - dark));
+              c0 += (iris[0] - c0) * m; c1 += (iris[1] - c1) * m; c2 += (iris[2] - c2) * m;
+              const wx = dx * side + 0.12, wy = dy + 0.13, shine = smooth(0.065, 0.045, Math.max(Math.abs(wx + wy * 0.2), Math.abs(wy) * 0.8)) * 0.95 + 0.4 * smooth(0.05, 0.02, Math.hypot(dx * side - 0.13, dy - 0.15));
+              c0 += (255 - c0) * Math.min(1, shine); c1 += (255 - c1) * Math.min(1, shine); c2 += (255 - c2) * Math.min(1, shine);
+            }
+            cover = inside;
+          }
+          // o contorno das pálpebras e os cílios, que se abrem em leque
+          const e = Math.abs(u) < 1.02 ? Math.max(smooth(0.055 + aa, 0.012, Math.abs(v - top + 0.018) / (0.5 + 0.6 * smooth(-1, 0.6, u))), 0.55 * smooth(0.022 + aa, 0, Math.abs(v - low))) : 0;
+          let lash = 0;
+          for (const [edge, dir, long, many] of [[top, -1, 0.26, 33], [low, 1, 0.11, 23]]) {
+            const out = (v - edge) * dir; if (out < -0.01 || out > long * 1.2) continue;
+            const root = u / (1 + out * 1.1) - out * out * 1.6 * Math.sign(u + 0.15), n = Math.floor((root + 1) * many / 2), jit = hash2(n, 21 + dir, seed + i), len = long * (0.55 + 0.45 * jit) * smooth(-1.02, -0.3, root) * (0.75 + 0.35 * smooth(0, 0.8, root)), at = Math.abs((root + 1) * many / 2 - n - 0.5 - (jit - 0.5) * 0.4) * 2 / many;
+            if (Math.abs(root) < 1 && len > 0) { const edgeOf = Math.abs(root) < 1 ? out / len : 2; if (edgeOf < 1) lash = Math.max(lash, smooth(0.013 * (1 - edgeOf) + 0.002 + aa, 0.004 * (1 - edgeOf), at)); }
+          }
+          const crease = Math.abs(u) < 0.96 ? 0.5 * smooth(0.035 + aa, 0, Math.abs(v - top + 0.07 + 0.07 * (1 - u * u))) * (1 - Math.abs(u) ** 4) : 0, line = Math.max(e, lash * 0.92, crease * (1 - inside));
+          c0 = c0 * (1 - line) + 14 * line; c1 = c1 * (1 - line) + 10 * line; c2 = c2 * (1 - line) + 10 * line;
+          cover = Math.max(cover, line) * force;
+          // a sombra da órbita assenta o olho na foto
+          const socket = (1 - inside) * 0.5 * force * smooth(1.12, 0.45, Math.hypot(u * 0.88, (v + 0.08) * 1.55)) * (v < 0 ? 1 : 0.7);
+          if (socket > 0) for (let c = 0; c < 3; c++) D[o + c] *= 1 - socket;
+          if (cover > 0) { D[o] += (c0 - D[o]) * cover; D[o + 1] += (c1 - D[o + 1]) * cover; D[o + 2] += (c2 - D[o + 2]) * cover; }
+        }
+      });
+    },
+    sigil(D, w, h, s, P, seed) {
+      // a metade direita, em curvas de quatro pontos, com a grossura no fim; a esquerda é o espelho
+      const STROKES = [[0, -1.12, 0, -0.4, 0, 0.4, 0, 1.12, 0.03], [0, 0.12, 0.26, -0.34, 0.56, -0.12, 0.92, -0.76, 0.044], [0, -0.26, 0.3, 0.02, 0.6, -0.34, 1.05, -0.12, 0.036], [0.03, -0.3, 0.5, -0.48, 0.34, -0.96, 0.09, -0.99, 0.034], [0, 0, 0.52, 0.08, 0.26, 0.6, 0.62, 0.9, 0.04],
+        [0, 0.6, 0.36, 0.52, 0.28, 0.16, 0.55, 0.02, 0.028], [0.36, -0.26, 0.5, -0.4, 0.52, -0.6, 0.42, -0.84, 0.026], [0.58, -0.2, 0.7, -0.06, 0.74, 0.1, 0.66, 0.34, 0.026], [0.34, 0.36, 0.46, 0.34, 0.62, 0.28, 0.84, 0.44, 0.024], [0, 0.72, 0.14, 0.74, 0.16, 0.86, 0.1, 0.98, 0.022], [0, -0.62, 0.12, -0.66, 0.2, -0.76, 0.16, -0.9, 0.02]];
+      const ink = rgbOf(P.decoInk), force = P.decoForce / 100, STEPS = 16, FAR = 0.26;
+      for (let i = 0; i < P.decoMany; i++) {
+        const r = P.decoSize / 2 * s * (1 - P.decoVary / 100 * 0.7 * (i ? hash2(i, 3, seed) : 0)), cx = i ? hash2(i, 1, seed) * w : w / 2, cy = i ? hash2(i, 2, seed) * h : h * 0.45, wob = (k, q) => (k ? (hash2(k, q + i * 9, seed) - 0.5) * 0.2 : 0);
+        const cell = Math.max(1, 1.5 * s), n = Math.ceil(r * 1.36 * 2 / cell), a = new Float32Array(n * n * 3).fill(-9), at = v => (v * cell) / r - 1.36, of = v => (v + 1.36) * r / cell;
+        STROKES.forEach((S, k) => {
+          let x0, y0, w0;
+          for (let m = 0; m <= STEPS; m++) {
+            const t = m / STEPS, q = 1 - t, b = [q * q * q, 3 * q * q * t, 3 * q * t * t, t * t * t], along = c => b.reduce((sum, v, e) => sum + v * (S[e * 2 + c] + (e ? wob(k, e * 2 + c) : 0)), 0);
+            const x1 = along(0), y1 = along(1), w1 = S[8] * Math.sin(Math.PI * t ** 0.7) ** 0.9 - 0.002;      // nasce e acaba em ponta
+            if (m) {
+              const dx = x1 - x0, dy = y1 - y0, long = dx * dx + dy * dy || 1e-6;
+              for (let y = Math.max(0, Math.floor(of(Math.min(y0, y1) - FAR))), Y = Math.min(n, Math.ceil(of(Math.max(y0, y1) + FAR))); y < Y; y++) for (let x = Math.max(n >> 1, Math.floor(of(Math.min(x0, x1) - FAR))), X = Math.min(n, Math.ceil(of(Math.max(x0, x1) + FAR))); x < X; x++) {
+                const u = at(x + 0.5), v = at(y + 0.5), e = clamp01(((u - x0) * dx + (v - y0) * dy) / long), g = w0 + (w1 - w0) * e - Math.hypot(u - x0 - dx * e, v - y0 - dy * e), o = (y * n + x) * 3;
+                if (g > a[o]) a[o] = g;
+              }
+            }
+            x0 = x1; y0 = y1; w0 = w1;
+          }
+        });
+        for (let y = 0; y < n; y++) for (let x = 0; x < n >> 1; x++) a[(y * n + x) * 3] = a[(y * n + n - 1 - x) * 3];
+        // o cromado: cada lado do traço reflete um pedaço de um céu e de um chão
+        for (let y = 1; y < n - 1; y++) for (let x = 1; x < n - 1; x++) { const o = (y * n + x) * 3, gx = a[o + 3] - a[o - 3], gy = a[o + n * 3] - a[o - n * 3], l = Math.hypot(gx, gy) || 1, up = gy / l * 0.75 + gx / l * 0.35, body = Math.min(1, Math.max(0, a[o]) * 40), k = 0.5 + 0.5 * up * (1 - body * 0.6) + 0.12 * Math.sin((y / n) * 21); a[o + 1] = clamp01(k < 0.5 ? 0.12 + 0.5 * (k / 0.5) ** 3 : 0.35 + 1.1 * ((k - 0.5) / 0.5) ** 0.8); }
+        const size = Math.floor(r * 2.72), read = sampler({ a, gw: n, gh: n, cell }, size, size), left = Math.round(cx - r * 1.36), top = Math.round(cy - r * 1.36), glow = P.decoGlow / 100;
+        for (let y = Math.max(0, -top); y < size && y + top < h; y++) {
+          const row = read(y);
+          for (let x = Math.max(0, -left); x < size && x + left < w; x++) {
+            const g = row[x * 3], cover = clamp01(0.5 + g * r) * force, halo = glow * 0.6 * Math.max(0, Math.exp(Math.min(0, g) * 14) - 0.03) * (1 - cover) * force, rim = clamp01(0.5 + (g + 1.6 * s / r) * r) * force, o = ((y + top) * w + x + left) * 4, m = row[x * 3 + 1];
+            if (halo > 0.01 || rim > 0) for (let c = 0; c < 3; c++) { let v = D[o + c]; v += (255 - v) * halo * ink[c] / 255; v *= 1 - rim * 0.8; D[o + c] = v + ((m < 0.75 ? ink[c] * m / 0.75 : ink[c] + (255 - ink[c]) * (m - 0.75) * 4) - v) * cover; }
+          }
+        }
+      }
+    },
+    ribbon(D, w, h, s, P, seed) {
+      const ink = rgbOf(P.decoInk), n = P.decoMany, W = Math.max(w, h * 0.7), amp = P.decoSize * s * 0.9, p = i => hash2(i, 9, seed) * 6.28, mid = h * (0.3 + 0.4 * hash2(1, 8, seed)), force = P.decoForce / 100, vary = P.decoVary / 100;
+      for (let k = 0; k < n; k++) {
+        const t = n > 1 ? k / (n - 1) : 0.5, hue = P.decoHues / 100 * (t - 0.5) * 0.55, color = shifted(ink, hue), bright = (0.25 + 0.75 * hash2(k, 5, seed) ** 1.5) * force;
+        for (let x = 0; x < w; x++) {
+          const u = x / W, open = 0.25 + 0.75 * Math.abs(Math.sin(u * 2.3 + p(3))), y0 = mid + amp * (Math.sin(u * 4.1 + p(1) + t * 0.7 * vary) + 0.45 * Math.sin(u * 7.7 + p(2) + t * 1.5 * vary)) + (t - 0.5) * amp * 1.7 * open * Math.sin(u * 3.1 + p(4)), thin = (0.8 + 1.5 * hash2(k, 6, seed)) * s, veil = amp * 0.24, ends = Math.min(1, 0.35 + 0.65 * Math.sin(u * 2.9 + p(5) + t) ** 2);
+          for (let y = Math.max(0, Math.floor(y0 - thin * 3)); y < Math.min(h, y0 + veil); y++) {
+            const d = y + 0.5 - y0, core = Math.exp(-((d / thin) ** 2)), l = Math.min(1, bright * ends * (core * 0.85 + (d > 0 ? 0.13 * (1 - d / veil) ** 2 : 0) + P.decoGlow / 100 * 0.25 * Math.exp(-Math.abs(d) / thin / 2))), o = (y * w + x) * 4;
+            for (let c = 0; c < 3; c++) D[o + c] += (255 - D[o + c]) * l * (color[c] + (255 - color[c]) * core * 0.5) / 255;
+          }
+        }
+      }
+    }
+  };
+  // luzes fora de foco. Com `shape`, a abertura da lente tem esse desenho, como num recorte de papel na frente dela
+  function lights(D, w, h, s, P, seed, shape) {
+    const { a, gw, gh, cell } = tiled(D, w, h, Math.max(1, 24 * s)), ink = rgbOf(P.decoInk), was = a.slice();
+    for (let i = 0; i < P.decoMany; i++) {
+      // em grupos, com os maiores mais apagados e mais fora de foco
+      const group = Math.floor(hash2(i, 1, seed) * 4), ang = hash2(i, 2, seed) * 6.28, away = Math.sqrt(-2 * Math.log(1 - 0.98 * hash2(i, 3, seed))) * 0.17, x0 = (hash2(group, 11, seed) + Math.cos(ang) * away) * w, y0 = (hash2(group, 12, seed) + Math.sin(ang) * away) * h;
+      const luck = hash2(i, 4, seed), r = P.decoSize / 2 * s * (1 - P.decoVary / 100 * 0.88 * luck), g = (Math.max(0, Math.min(gh - 1, Math.floor(y0 / cell))) * gw + Math.max(0, Math.min(gw - 1, Math.floor(x0 / cell)))) * 3, top = Math.max(40, was[g], was[g + 1], was[g + 2]);
+      const color = shifted(ink, (hash2(i, 7, seed) - 0.5) * P.decoHues / 100).map((v, c) => v * 0.65 + was[g + c] / top * 255 * 0.35), soft = 0.05 + 0.3 * hash2(i, 5, seed) * (1 - luck * 0.6), much = P.decoForce / 100 * (shape ? 1.45 : 1) * (0.16 + 0.5 * luck * hash2(i, 6, seed) + 0.1 * luck), rim = 0.45 * (1 - soft * 2.4), wide = 1 + soft + P.decoGlow / 100 * 0.6;
+      for (let y = Math.max(0, Math.floor(y0 - r * wide)); y < Math.min(h, y0 + r * wide); y++) for (let x = Math.max(0, Math.floor(x0 - r * wide)); x < Math.min(w, x0 + r * wide); x++) {
+        const u = (x + 0.5 - x0) / r, v = (y + 0.5 - y0) / r, d = shape ? 1 - Math.max(-0.6, shape(u, v)) * 1.6 : Math.hypot(u, v), l = much * ((1 - smooth(1 - soft, 1 + soft * 0.4 + 1 / r, d)) * (1 - rim + rim * Math.min(1, d) ** 7) + (d < wide ? P.decoGlow / 100 * 0.22 * (1 - d / wide) : 0)), o = (y * w + x) * 4;
+        if (l > 0) for (let c = 0; c < 3; c++) { const v = D[o + c] * (1 - 0.75 * l * (1 - color[c] / 255)); D[o + c] = v + (255 - v) * l * color[c] / 255; }      // num fundo claro, a luz ainda tinge
+      }
+    }
+  }
+  function shifted(ink, by) {
+    const most = Math.max(...ink), c = most - Math.min(...ink), [R, G, B] = ink; if (!c || !by) return ink;
+    return hueColor((most === R ? (G - B) / c + 6 : most === G ? (B - R) / c + 2 : (R - G) / c + 4) / 6 + by, 1).map(v => most - c + v * c);
+  }
+  // bolhas de sabão ou, com `wet`, gotas de água na lente
+  function balls(D, w, h, s, P, seed, wet) {
+    const S = D.slice(), force = P.decoForce / 100, list = [];
+    for (let i = 0; i < P.decoMany; i++) {
+      const r = Math.max(1, P.decoSize / 2 * s * (1 - P.decoVary / 100 * 0.93 * (i ? hash2(i, 3, seed) ** 0.45 : 0)));
+      let best = null;
+      for (let k = 0; k < 8; k++) { const x = hash2(i * 9 + k, 1, seed) * w, y = hash2(i * 9 + k, 2, seed) * h, free = Math.min(r, ...list.map(p => Math.hypot(p.x - x, p.y - y) - p.r - r)); if (!best || free > best.free) best = { x, y, r, free }; }
+      list.push(best);
+    }
+    const see = (x, y, c) => S[(Math.max(0, Math.min(h - 1, y | 0)) * w + Math.max(0, Math.min(w - 1, x | 0))) * 4 + c];
+    list.forEach(({ x: cx, y: cy, r }, i) => {
+      const spin = hash2(i, 4, seed), wide = wet ? 1.25 : 1;
+      for (let y = Math.max(0, Math.floor(cy - r * wide)); y < Math.min(h, cy + r * wide); y++) for (let x = Math.max(0, Math.floor(cx - r * wide)); x < Math.min(w, cx + r * wide); x++) {
+        const u = (x + 0.5 - cx) / r, v = (y + 0.5 - cy) / r, a = Math.atan2(v, u), out = wet ? 1 + 0.09 * Math.sin(a * 2 + spin * 6) + 0.05 * Math.sin(a * 3 + spin * 20) : 1, d = Math.hypot(u, v) / out, o = (y * w + x) * 4;
+        if (d >= 1) { if (wet && d < 1.2 && v > 0) for (let c = 0; c < 3; c++) D[o + c] *= 1 - 0.3 * force * (1 - (d - 1) / 0.2) * v; continue; }
+        const cover = Math.min(1, (1 - d) * r) * force;
+        if (wet) {
+          // uma gota é uma lente: mostra a foto de cabeça para baixo
+          const k = -1.5 * (0.5 + 0.9 * d * d), shade = 1 - 0.5 * d ** 5 - 0.22 * Math.max(0, -v) * d, spot = Math.exp(-(((u + 0.36) / 0.16) ** 2) - ((v + 0.42) / 0.12) ** 2), low = 0.42 * smooth(0.45, 0.9, d) * Math.max(0, v) * (1 - d ** 8);
+          for (let c = 0; c < 3; c++) { let n = see(cx + u * r * k, cy + v * r * k, c) * shade; n += (255 - n) * Math.min(1, spot + low); D[o + c] = S[o + c] + (n - S[o + c]) * cover; }
+        } else {
+          /* a película: quase invisível no meio e colorida na beira, com a janela refletida em
+             cima e, de cabeça para baixo e menor, do outro lado */
+          const k = 1 - 0.4 * d ** 6, film = hueColor(a / 6.283 * 0.8 + d * 1.5 + 0.18 * Math.sin(u * 5 + v * 3 + spin * 9) + spin, 1), rim = d ** 9 * 0.62, tint = 0.05 + 0.42 * d ** 4;
+          const bow = (r0, thick, from, wideA) => { let e = Math.abs(((a - from + 9.4248) % 6.2832) - 3.1416) / wideA; return smooth(1, 0.72, e) * smooth(thick, thick * 0.55, Math.abs(d - r0)); };
+          const win = bow(0.74, 0.115, -2.3, 0.5) * 0.85, back = bow(0.8, 0.06, 0.85, 0.42) * 0.45, bar = Math.abs(((a + 2.3 + 9.4248) % 6.2832) - 3.1416) < 0.025 ? 0.35 : 1, spot = Math.exp(-(((u + 0.3) / 0.05) ** 2) - ((v + 0.36) / 0.05) ** 2) * 0.8;
+          for (let c = 0; c < 3; c++) { let n = see(cx + u * r * k, cy + v * r * k, c); n *= 1 - 0.1 * d ** 3; n += (255 - n) * tint * film[c]; n += (255 - n) * Math.min(1, rim * (0.55 + 0.45 * film[c]) + win * bar + back + spot); D[o + c] = S[o + c] + (n - S[o + c]) * cover; }
+        }
+      }
+    });
+  }
+
+  /* ---------- 17. baixa resolução: a foto encolhe, é salva em JPEG ruim e volta ao tamanho ----------
      O estrago é o do JPEG de verdade: blocos de 8 × 8, em que os detalhes pequenos são
      arredondados, e a cor muito mais que o brilho. */
   const COS = Float32Array.from({ length: 64 }, (_, i) => Math.cos((2 * (i & 7) + 1) * (i >> 3) * Math.PI / 16) * (i >> 3 ? 0.5 : Math.SQRT1_2 / 2));
@@ -680,7 +1005,7 @@ const Engine = (() => {
     for (let y = 0, o = 0; y < h; y++) for (let x = 0; x < w; x++, o += 4) { const q = (row[y] + col[x]) * 3; D[o] = a[q]; D[o + 1] = a[q + 1]; D[o + 2] = a[q + 2]; }
   }
 
-  /* ---------- 16. dithering: poucas cores, misturadas em pontinhos ----------
+  /* ---------- 18. dithering: poucas cores, misturadas em pontinhos ----------
      A foto vira quadradinhos de uma cor só. Cada um troca a sua por uma das poucas que há, a
      de cima ou a de baixo conforme o lugar dele no desenho, e de longe os vizinhos se somam:
      um cinza são pontos pretos e brancos. */
@@ -753,7 +1078,7 @@ const Engine = (() => {
     for (let y = 0, o = 0; y < h; y++) for (let x = 0; x < w; x++, o += 4) { const q = (row[y] + col[x]) * 3; D[o] = out[q]; D[o + 1] = out[q + 1]; D[o + 2] = out[q + 2]; }
   }
 
-  /* ---------- 17. VHS: cor escorrendo, faixa de tracking, falhas na fita ---------- */
+  /* ---------- 19. VHS: cor escorrendo, faixa de tracking, falhas na fita ---------- */
   function vhsStage(D, w, h, s, P) {
     const seed = seedOf(P, "vhsSeed") + 4242;
     const rad = P.vhsBleed * s;
@@ -799,7 +1124,7 @@ const Engine = (() => {
     }
   }
 
-  /* ---------- 18. entrelaçado: um campo deslocado e escurecido ---------- */
+  /* ---------- 20. entrelaçado: um campo deslocado e escurecido ---------- */
   function interlaceStage(D, w, h, s, P) {
     const t = Math.max(1, Math.round(P.interLine * s)), sh = Math.round(P.interShift * s), dark = 1 - P.interDark / 100;
     const row = new Uint8ClampedArray(w * 4);
@@ -817,7 +1142,7 @@ const Engine = (() => {
     }
   }
 
-  /* ---------- 19. CRT: a foto numa tela de tubo ----------
+  /* ---------- 21. CRT: a foto numa tela de tubo ----------
      A tela só tem pontinhos vermelhos, verdes e azuis, e cada um acende conforme a cor da
      foto ali. "dots": bolinhas; "slots": fendas, como na maioria das TVs; "stripes": listras
      de cima a baixo. O claro vaza em volta (crtGlow), e o vidro pode ser curvo (crtCurve).
@@ -935,6 +1260,8 @@ const Engine = (() => {
       stage(cur, w, h, s, P);
       if (limits[on]) confine(cur, alt, limits[on]);
     };
+    if (P.skyOn && P.skyForce > 0) within("skyOn", skyStage);
+    if (P.waterOn && P.waterForce > 0) through("waterOn", waterStage);
     if (P.sortOn) sortStage(cur, w, h, s, P, [opt.stop, limits.sortOn].filter(Boolean));
     if (P.bitsOn && P.bitsRows > 0) within("bitsOn", bitsStage);
     if (P.moshOn && P.moshAmt > 0) through("moshOn", moshStage);

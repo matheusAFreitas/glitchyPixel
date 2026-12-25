@@ -232,7 +232,7 @@ test("todos saem iguais na tela e na exportação", () => {
 });
 
 /* ---------- os efeitos das estéticas ---------- */
-const PRESETS = require(path.join(__dirname, "..", "frontend", "presets.js")), same = (a, b) => Buffer.from(a).equals(Buffer.from(b));
+const { BUILTIN_PRESETS: PRESETS, PRESET_EXTRAS } = require(path.join(__dirname, "..", "frontend", "presets.js")), same = (a, b) => Buffer.from(a).equals(Buffer.from(b));
 const KINDS = ["spark", "star", "heart", "flower", "bubble", "light", "ring", "cloud", "eye", "cross"];
 
 test("saturação: em zero nada muda, em -100 a foto fica cinza com o mesmo brilho", () => {
@@ -286,6 +286,48 @@ test("enfeites: todos aparecem, o sorteio muda o lugar deles, e o resto da foto 
   }
 });
 
+/* ---------- céu, água e os enfeites que partem da foto ---------- */
+// uma foto pequena: céu cinza, um poste com um fio, um viaduto e, debaixo dele, um pedaço claro que não é céu
+const VW = 240, VH = 300, NEW = ["glint", "glass", "drop", "bokeh", "hearts", "stars", "ribbon", "gaze", "sigil"];
+const view = (x, y) => (x >= 110 && x < 122 ? [70, 66, 60] : y === 60 ? [90, 90, 92] : y >= 160 && y < 190 ? [96, 92, 88] : y < 160 ? [186 + y / 12, 194 + y / 12, 200 + y / 12] : y < 230 ? [150, 150, 146] : [60, 92, 44]), town = paint(VW, VH, view);
+const blue = ([r, , b]) => b - r > 60, skyFx = { skyOn: true, skyTop: "#0b52d6", skyEnd: "#3f8cff", skyClouds: 0, skySun: "none" };
+
+test("céu: troca o céu, e deixa o poste, o viaduto e o que está embaixo dele", () => {
+  const out = run(town, VW, VH, skyFx);
+  for (const [x, y] of [[20, 10], [60, 100], [200, 30], [200, 140], [60, 52]]) assert.ok(blue(at(out, VW, x, y)), `${x}, ${y}: ${at(out, VW, x, y)}`);
+  for (const [x, y] of [[116, 40], [116, 120], [40, 175], [200, 175], [40, 210], [200, 210], [60, 270]]) assert.ok(at(out, VW, x, y).every((v, c) => Math.abs(v - view(x, y)[c]) < 12), `${x}, ${y}: ${at(out, VW, x, y)}`);
+  assert.ok(same(run(town, VW, VH, { ...skyFx, skyForce: 0 }), town));
+  const wall = paint(VW, VH, (x, y) => ((x >> 3) + (y >> 3)) % 2 ? [30, 30, 30] : [200, 180, 160]);
+  assert.ok(same(run(wall, VW, VH, skyFx), wall), "numa foto sem céu, nada muda");
+});
+
+test("água: só pega da linha para baixo", () => {
+  const out = run(town, VW, VH, { waterOn: true, waterAt: 60, waterWave: 50 });
+  for (let y = 0; y < VH * 0.5; y++) for (let x = 0; x < VW; x++) assert.deepEqual(at(out, VW, x, y), at(town, VW, x, y));
+  const [r, , b] = at(out, VW, 60, 280); assert.ok(b > r + 40, `${r}, ${b}`);
+});
+
+test("os enfeites que partem da foto aparecem, e em zero somem", () => {
+  for (const decoKind of NEW) {
+    const deco = more => run(town, VW, VH, { decoOn: true, decoKind, decoMany: 5, decoSize: 90, decoInk: "#ff00ff", decoSeed: 4, ...more }), out = deco();
+    let n = 0; for (let p = 0; p < VW * VH; p++) if (at(out, VW, p % VW, (p / VW) | 0).some((v, c) => Math.abs(v - town[p * 4 + c]) > 3)) n++;
+    assert.ok(n > 300 && n < 0.8 * VW * VH, `${decoKind}: ${n} pontos`);
+    assert.ok(!same(out, deco({ decoSeed: 5 })), decoKind);
+    assert.ok(same(deco({ decoForce: 0 }), town), decoKind);
+  }
+});
+
+test("céu, água e enfeites saem iguais na tela e na exportação", () => {
+  const k = 3, big = paint(VW * k, VH * k, (x, y) => view((x / k) | 0, (y / k) | 0));
+  const all = { céu: { ...skyFx, skyClouds: 60 }, sol: { ...skyFx, skyClouds: 60, skySun: "sun" }, listrado: { ...skyFx, skySun: "lines", skyX: 40, skyY: 30 }, água: { waterOn: true, waterAt: 55 }, ...Object.fromEntries(NEW.map(decoKind => [decoKind, { decoOn: true, decoKind, decoMany: 5, decoSize: 90 }])) };
+  for (const [name, more] of Object.entries(all)) {
+    const fx = { ...more, seed: 11 }, a = run(town, VW, VH, fx), b = run(big, VW * k, VH * k, fx, k);
+    let off = 0;
+    for (let y = 0; y < VH; y++) for (let x = 0; x < VW; x++) if (at(a, VW, x, y).some((v, c) => Math.abs(v - at(b, VW * k, x * k + 1, y * k + 1)[c]) > 40)) off++;
+    assert.ok(off < 0.05 * VW * VH, `${name}: ${off} pontos diferentes`);
+  }
+});
+
 test("baixa resolução: quadradinhos do tamanho pedido, e o JPEG guarda o brilho geral", () => {
   const out = run(scene, W, H, { lowOn: true, lowSize: 6, lowCrush: 60 });
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) assert.deepEqual(at(out, W, x, y), at(out, W, x - x % 6, y - y % 6));
@@ -313,7 +355,8 @@ test("os cinco saem iguais na tela e na exportação", () => {
 test("toda predefinição só usa valores que existem, dentro dos controles", () => {
   global.Develop = require(path.join(__dirname, "..", "frontend", "develop.js")); global.Lettering = require(path.join(__dirname, "..", "frontend", "lettering.js")); global.TextBox = require(path.join(__dirname, "..", "frontend", "textbox.js"));
   const C = require(path.join(__dirname, "..", "frontend", "controls.js")), all = new Map([...C.CURVE, ...C.COLOR, ...C.EFFECTS.flatMap(e => [{ k: e.toggle, t: "toggle" }, ...e.controls])].map(c => [c.k, c]));
-  for (const [name, state] of Object.entries(PRESETS)) for (const [key, v] of Object.entries(state)) {
+  for (const name of Object.keys(PRESET_EXTRAS)) assert.ok(PRESETS[name] && !PRESETS[name].decoOn, `${name}: os enfeites têm uma camada só deles`);
+  for (const [name, state] of [...Object.entries(PRESETS), ...Object.entries(PRESET_EXTRAS)]) for (const [key, v] of Object.entries(state)) {
     if (key === "curves") { for (const pts of Object.values(v)) assert.ok(pts[0][0] === 0 && pts.at(-1)[0] === 1 && pts.every(([x, y], i) => y >= 0 && y <= 1 && (!i || x > pts[i - 1][0])), `${name}: ${JSON.stringify(pts)}`); continue; }
     const c = all.get(key), where = `${name}: ${key} = ${v}`;
     assert.ok(c, where);

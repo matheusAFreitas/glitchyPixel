@@ -99,14 +99,16 @@ const UI = (() => {
     const row = el("label", "row pick"), s = el("select");
     s.id = c.k; row.append(el("span", "", c.label), s);
     if (c.title) row.title = c.title;
-    for (const [v, text] of c.options) { const o = el("option", "", text); o.value = v; s.append(o); }
+    const add = ([v, text]) => { const o = el("option", "", text); o.value = v; s.append(o); return o; };
+    c.options.forEach(add);
+    const old = (c.old || []).map(add);        // valores de versões antigas: só entram na lista enquanto um deles é o escolhido
     s.addEventListener("change", () => { set(s.value); s.blur(); });   // sem o foco, as teclas voltam a ser atalhos
     // aberta com o mouse e fechada sem mudar nada, ela também larga o foco na primeira tecla
     let mouse = false;
     s.addEventListener("pointerdown", () => { mouse = true; });
     s.addEventListener("blur", () => { mouse = false; });
     s.addEventListener("keydown", e => { if (mouse) { e.preventDefault(); s.blur(); } });
-    return { node: row, sync: () => { s.value = get(); } };
+    return { node: row, sync: () => { s.value = get(); for (const o of old) o.hidden = o.value !== s.value; } };
   }
 
   /* Uma cor: as mais usadas ficam à mão, e o quadrado abre a paleta do navegador, que tem

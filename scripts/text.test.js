@@ -15,7 +15,7 @@ global.self = { fonts: { add() {} } };
 const Engine = global.Engine = front("engine.js");
 global.Mask = front("mask.js"); global.Develop = front("develop.js"); global.Contour = front("contour.js");
 const Lettering = global.Lettering = front("lettering.js"), TextBox = global.TextBox = front("textbox.js"), Layers = global.Layers = front("layers.js");
-const Controls = front("controls.js"), Random = front("random.js"), { TEXT_STYLES, TEXT_PHRASES } = front("styles.js"), PRESETS = front("presets.js");
+const Controls = front("controls.js"), Random = front("random.js"), { TEXT_STYLES, TEXT_PHRASES } = front("styles.js"), { BUILTIN_PRESETS: PRESETS } = front("presets.js");
 
 const text = more => ({ ...Lettering.BASE, say: "oi", ...more }), near = (a, b, msg, by = 0.01) => assert.ok(Math.abs(a - b) <= by, `${msg || "perto"}: ${a} e ${b}`);
 const SPOTS = { deitada: [1200, 800], "em pé": [800, 1200], tira: [1200, 260], quadrada: [900, 900] }, all = (w, h) => ({ x: 0, y: 0, w, h });

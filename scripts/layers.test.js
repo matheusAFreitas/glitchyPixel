@@ -8,7 +8,7 @@ const Engine = global.Engine = front("engine.js");
 const Mask = global.Mask = front("mask.js");
 global.Contour = front("contour.js");
 global.Develop = front("develop.js");
-const Layers = front("layers.js"), PRESETS = front("presets.js");
+const Layers = front("layers.js"), { BUILTIN_PRESETS: PRESETS } = front("presets.js");
 
 const W = 48, H = 72, N = W * H * 4;
 const fxOf = (name, seed = 1977) => ({ ...Engine.BASE, ...PRESETS[name], seed });
@@ -53,7 +53,7 @@ test("cada curva tem o seu traçado, e um nome só vale para as três", () => {
   same(fresh(list), whole(list), "a exportação difere da tela");
 });
 test("cada efeito tem o seu sorteio, e sem ele vale o da camada", () => {
-  const KEYS = { bitsOn: "bitsSeed", moshOn: "moshSeed", blocksOn: "blocksSeed", syncOn: "syncSeed", smearOn: "smearSeed", echoOn: "echoSeed", splitOn: "splitSeed", waveOn: "waveSeed", decoOn: "decoSeed", vhsOn: "vhsSeed" };
+  const KEYS = { skyOn: "skySeed", waterOn: "waterSeed", bitsOn: "bitsSeed", moshOn: "moshSeed", blocksOn: "blocksSeed", syncOn: "syncSeed", smearOn: "smearSeed", echoOn: "echoSeed", splitOn: "splitSeed", waveOn: "waveSeed", decoOn: "decoSeed", vhsOn: "vhsSeed" };
   assert.deepEqual(Object.values(KEYS).sort(), Object.keys(Engine.BASE).filter(k => k.endsWith("Seed")).sort());
   for (const [on, key] of Object.entries(KEYS)) {
     const run = more => lone({ ...Engine.BASE, src: "chan", blocksDensity: 40, lineProb: 60, vhsDrop: 150, splitVary: 100, [on]: true, ...more }), old = run({ seed: 5 });
@@ -112,14 +112,14 @@ test("a área protegida mostra o de baixo, ou a cor das curvas", () => {
 
 /* ---------- a área de cada efeito ---------- */
 const EFFECTS = Object.keys(Engine.BASE).filter(k => k.endsWith("On"));
-const strong = { ...Engine.BASE, src: "chan", contrast: 30, seed: 5, sortDir: "up", sortLo: 5, sortHi: 95, bitsRows: 100, blocksDensity: 60, lineProb: 80, smearDensity: 100, smearStart: 0, echoOf: "all", splitVary: 0, waveAxis: "both", vhsDrop: 200 };
+const strong = { ...Engine.BASE, src: "chan", contrast: 30, seed: 5, sortDir: "up", sortLo: 5, sortHi: 95, bitsRows: 100, blocksDensity: 60, lineProb: 80, smearDensity: 100, smearStart: 0, echoOf: "all", splitVary: 0, waveAxis: "both", vhsDrop: 200, waterAt: 0 };
 const half = Uint8ClampedArray.from({ length: W * H }, (_, p) => ((p / W) | 0) + (p % W) / 3 < 40 ? 255 : 0);      // o alto da foto, com a borda torta
 const limited = (fx, limits) => { const l = layer(7, fx), masks = Object.fromEntries(Object.entries(limits).map(([on, data], i) => [Layers.limitKey(7, on), { v: i + 1, data }])), out = fresh([l], masks); same(out, whole([l], masks), "a exportação difere da tela"); return out; };
 const each = f => { for (let p = 0; p < W * H; p++) f(p * 4, half[p] > 0); };
 const dot = (d, o) => [d[o], d[o + 1], d[o + 2]].join();
 
 test("um efeito só pega na área dele, e fora dela a foto fica como se ele estivesse desligado", () => {
-  assert.equal(EFFECTS.length, 18);
+  assert.equal(EFFECTS.length, 20);
   const none = lone(strong), n = half.length;
   for (const on of EFFECTS) {
     const fx = { ...strong, [on]: true }, free = lone(fx), out = limited(fx, { [on]: half });

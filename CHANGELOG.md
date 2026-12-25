@@ -1,5 +1,13 @@
 # Versões
 
+## 1.16.0
+
+- As 18 estéticas foram revistas, e a maioria foi refeita. Frutiger Aero agora tem céu azul com nuvens e sol, água de piscina e bolhas de sabão. Vaporwave e Synthwave têm o sol listrado, e Dreamcore, um céu de nuvens rosa e lilás.
+- Efeito Céu: o app acha o céu da foto e põe outro no lugar, atrás dos postes, dos fios e das árvores, com as cores, as nuvens e o sol que você quiser.
+- Efeito Água: alaga a foto até a altura que você escolher, com reflexo e luz no fundo.
+- Enfeites redesenhados: brilhos nas luzes da própria foto, bolhas de sabão e gotas que entortam o que está atrás, luzes desfocadas (também em coração e em estrela), fitas de luz, olhos e um tribal cromado. As edições que já usam os antigos abrem iguais.
+- Os enfeites das estéticas vêm em uma camada só deles, em cima do resto. Assim, a baixa resolução e o ruído do Weirdcore, por exemplo, não estragam os olhos.
+
 ## 1.15.0
 
 - Tela Exportadas, ao lado de Fotos e Editar (Shift+E): só as imagens que saíram do app, em PNG ou JPEG, de qualquer pasta, com as mais novas primeiro. Ela também procura as que você exportou antes, na pasta Imagens e nas últimas pastas que você abriu.
