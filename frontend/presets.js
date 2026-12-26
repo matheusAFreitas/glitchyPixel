@@ -57,6 +57,8 @@ const BUILTIN_PRESETS = {
       b: [[0, 0.1], [0.5, 0.52], [1, 0.84]]
     }
   },
+  // a câmera de brinquedo do ACE, com os fios mexidos por ele
+  "Circuit bending": { src: "chan", bendOn: true },
   "Preto e branco": {},
   "Limpo": { src: "chan" },
 

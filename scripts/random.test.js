@@ -80,7 +80,7 @@ test("o risco só começa no contorno quando a foto tem um", () => {
 });
 
 test("às vezes os riscos vão para os dois lados", () => {
-  const many = Array.from({ length: 80 }, (_, k) => pick(COMMON["céu nublado"], k)).filter(fx => fx.smearOn).map(fx => Engine.dirsOf(fx).length), both = many.filter(n => n === 2).length;
+  const many = Array.from({ length: 240 }, (_, k) => pick(COMMON["céu nublado"], k)).filter(fx => fx.smearOn).map(fx => Engine.dirsOf(fx).length), both = many.filter(n => n === 2).length;
   assert.ok(both > 0 && both < many.length / 2 && Math.max(...many) === 2, `${both} de ${many.length}`);
 });
 

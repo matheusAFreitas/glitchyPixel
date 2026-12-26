@@ -62,6 +62,16 @@ const Controls = (() => {
       { k: "bitsBand", label: "Altura das faixas", min: 1, max: 200, unit: px, when: P => P.bitsRows < 100 || P.bitsEach },
       { k: "bitsEach", t: "toggle", label: "Cada faixa com um defeito", title: "Desligado, todas quebram do mesmo jeito" },
       { k: "bitsLag", label: "Atraso", min: 1, max: 200, unit: px, when: Engine.lagged, title: "De quão longe vem o valor dos bits atrasados" }] },
+    { toggle: "bendOn", title: "Circuit bending", seed: "bendSeed", controls: [
+      { k: "bendWire", t: "choice", label: "Fio solto", options: [["both", "Os dois"], ["blue", "Azul"], ["red", "Vermelho"]],
+        title: "Os dois fios que levam a cor na câmera. Com os dois soltos, o cinza vira verde, com pontos azuis, vermelhos e magenta. Com um só, sobram duas cores." },
+      { k: "bendHue", label: "Girar as cores", min: 0, max: 360, step: 5, unit: deg, title: "Troca todas as cores do defeito de uma vez" },
+      { k: "bendGain", label: "Força da cor", min: 1, max: 8, unit: "×", title: "Quanto a cor da foto cresce antes de estourar e dar a volta. Mais alto, cada coisa da foto se parte em mais cores." },
+      { k: "bendMix", label: "Mistura", min: 0, max: 100, unit: pct, title: "Mais baixo, uma cor toma conta do que é cinza na foto. Em 100%, as quatro brigam por igual." },
+      { k: "bendNoise", label: "Chuvisco", min: 0, max: 100, unit: pct },
+      { k: "bendSize", label: "Tamanho do pixel", min: 1, max: 24, unit: px },
+      { k: "bendLines", label: "Linhas da tela", min: 0, max: 100, unit: pct },
+      { k: "bendForce", label: "Opacidade", min: 0, max: 100, unit: pct }] },
     { toggle: "moshOn", title: "Datamosh", seed: "moshSeed", controls: [
       { k: "moshAmt", label: "Força", min: 0, max: 300, unit: px },
       { k: "moshBlock", label: "Tamanho do bloco", min: 4, max: 64, unit: px },

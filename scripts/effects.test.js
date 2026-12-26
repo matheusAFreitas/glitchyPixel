@@ -219,7 +219,8 @@ test("todos saem iguais na tela e na exportação", () => {
     separação: () => ({ splitOn: true, splitWay: pick(["line", "fan", "out"]), splitDist: whole(1, 30), splitAngle: whole(0, 360), splitX: whole(0, 100), splitY: whole(0, 100), splitVary: whole(0, 100), splitSeed: whole(0, 1e6) }),
     onda: () => ({ waveOn: true, waveWay: pick(["sine", "saw", "square"]), waveAxis: pick(["rows", "cols", "both"]), waveForce: whole(0, 60), waveSize: whole(10, 200), waveAt: whole(0, 100), waveVary: whole(0, 100), waveApart: whole(0, 100), waveSeed: whole(0, 1e6) }),
     dithering: () => ({ ditherOn: true, ditherInk: pick(["photo", ...Object.keys(DITHER)]), ditherTones: whole(2, 8), ditherWay: pick(WAYS), ditherSize: whole(1, 24), ditherForce: whole(0, 100) }),
-    CRT: () => ({ crtOn: true, crtWay: pick(TUBES), crtSize: whole(4, 40), crtDots: whole(0, 100), crtLines: whole(0, 100), crtGlow: whole(0, 100), crtCurve: whole(0, 100), crtArea: pick([undefined, [0.1, 0.2, 0.8, 0.9]]) })
+    CRT: () => ({ crtOn: true, crtWay: pick(TUBES), crtSize: whole(4, 40), crtDots: whole(0, 100), crtLines: whole(0, 100), crtGlow: whole(0, 100), crtCurve: whole(0, 100), crtArea: pick([undefined, [0.1, 0.2, 0.8, 0.9]]) }),
+    "circuit bending": () => ({ bendOn: true, bendWire: pick(["both", "blue", "red"]), bendGain: whole(1, 8), bendMix: whole(0, 100), bendHue: whole(0, 360), bendNoise: whole(0, 100), bendSize: whole(1, 12), bendLines: whole(0, 100), bendForce: whole(0, 100), bendSeed: whole(0, 1e6) })
   };
   // no CRT, cada ponto da tela junta a luz de vários da exportação, e a borda de um pontinho cai no meio dele
   const joined = (d, x, y) => { const sum = [0, 0, 0]; for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) at(d, W * k, x * k + i, y * k + j).forEach((v, c) => { sum[c] += v / k / k; }); return sum; };
@@ -229,6 +230,19 @@ test("todos saem iguais na tela e na exportação", () => {
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const p = at(a, W, x, y), q = name === "CRT" ? joined(b, x, y) : at(b, W * k, x * k + 1, y * k + 1); if (p.some((v, c) => Math.abs(v - q[c]) > (name === "CRT" ? 60 : 40))) off++; }
     assert.ok(off < 0.08 * W * H, `${name}: ${off} de ${W * H} pontos diferentes, ${JSON.stringify(fx)}`);
   }
+});
+
+/* ---------- circuit bending ---------- */
+test("circuit bending: o cinza estoura em cor, o preto continua preto, e em 0% nada muda", () => {
+  const gray = paint(200, 200, x => [x, x, x].map(v => 30 + v)), bend = more => run(gray, 200, 200, { bendOn: true, bendLines: 0, ...more }), wide = d => { let n = 0; for (let o = 0; o < d.length; o += 4) if (Math.max(d[o], d[o + 1], d[o + 2]) - Math.min(d[o], d[o + 1], d[o + 2]) > 120) n++; return n; };
+  assert.ok(wide(bend()) > 0.6 * 200 * 200);
+  assert.deepEqual([...bend({ bendForce: 0 })], [...gray]);
+  assert.notDeepEqual([...bend({ bendSeed: 1 })], [...bend({ bendSeed: 2 })]);
+  // o brilho chega certo: o lado claro continua mais claro que o escuro
+  for (const bendWire of ["both", "blue", "red"]) { const d = bend({ bendWire }), side = x0 => { let sum = 0; for (let y = 0; y < 200; y++) for (let x = x0; x < x0 + 40; x++) { const [r, g, b] = at(d, 200, x, y); sum += 0.299 * r + 0.587 * g + 0.114 * b; } return sum; }; assert.ok(side(160) > 2 * side(0), bendWire); }
+  // sem ruído, sem mistura e com os dois fios soltos, o cinza é verde
+  const [r, g, b] = at(bend({ bendNoise: 0, bendMix: 0 }), 200, 120, 100); assert.ok(g > r + 100 && g > b + 100, [r, g, b].join());
+  for (const v of [0, 128, 255]) assert.equal(run(paint(1, 1, () => [v, v, v]), 1, 1, { bendOn: true }).length, 4);
 });
 
 /* ---------- os efeitos das estéticas ---------- */

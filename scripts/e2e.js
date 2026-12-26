@@ -418,7 +418,7 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
 
   // os efeitos sem um passo só deles: cada um muda a imagem, e a ponta do eco vai para onde o mouse a leva
   await page.click("#btnNew"); await settle();
-  const under = await canvas(), tail = async () => [await page.inputValue("#echoDist-num"), await page.inputValue("#echoAngle-num")].join(), seenBy = {}, others = ["bitsOn", "splitOn", "waveOn", "lensOn", "washOn", "hazeOn", "decoOn", "lowOn", "ditherOn", "crtOn", "skyOn", "waterOn"];
+  const under = await canvas(), tail = async () => [await page.inputValue("#echoDist-num"), await page.inputValue("#echoAngle-num")].join(), seenBy = {}, others = ["bitsOn", "bendOn", "splitOn", "waveOn", "lensOn", "washOn", "hazeOn", "decoOn", "lowOn", "ditherOn", "crtOn", "skyOn", "waterOn"];
   for (const k of [...others, "echoOn"]) {
     await page.click(`label:has(#${k})`); await settle(); seenBy[k] = await canvas();
     if (k !== "echoOn") await page.click(`label:has(#${k})`);

@@ -1,5 +1,11 @@
 # Versões
 
+## 1.17.0
+
+- Efeito Circuit bending, com a cara de uma câmera de brinquedo que teve os fios mexidos: o brilho chega certo, e a cor estoura em verde, azul, vermelho e magenta, com chuvisco em pixels grossos.
+- Dá para soltar só um dos fios, girar todas as cores de uma vez, escolher quanto elas se misturam e mudar o chuvisco, o tamanho do pixel e as linhas da tela.
+- Ele também é uma predefinição, no grupo Glitch, e entra na "Aleatória".
+
 ## 1.16.0
 
 - As 18 estéticas foram revistas, e a maioria foi refeita. Frutiger Aero agora tem céu azul com nuvens e sol, água de piscina e bolhas de sabão. Vaporwave e Synthwave têm o sol listrado, e Dreamcore, um céu de nuvens rosa e lilás.
