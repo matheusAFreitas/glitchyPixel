@@ -59,6 +59,9 @@ const BUILTIN_PRESETS = {
   },
   // a câmera de brinquedo do ACE, com os fios mexidos por ele
   "Circuit bending": { src: "chan", bendOn: true },
+  // medidas nos vídeos dela: o defeito puro, e com um efeito de cor da própria câmera por cima
+  "Gambiarra": { src: "chan", bendOn: true, bendRings: 8, bendDark: 100, bendSize: 3, bendNoise: 35, bendLines: 0 },
+  "Gambiarra verde": { src: "chan", bendOn: true, bendWire: "cut", bendRings: 8, bendSize: 3, bendNoise: 25, bendLines: 0 },
   "Preto e branco": {},
   "Limpo": { src: "chan" },
 

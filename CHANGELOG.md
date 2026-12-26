@@ -1,5 +1,14 @@
 # Versões
 
+## 1.18.0
+
+- Circuit bending, agora com o defeito medido em vídeos gravados por uma câmera assim:
+  - Faixas no brilho: a luz se parte em faixas, com curvas de nível nas paredes, no céu e em tudo o que muda aos poucos.
+  - Fio solto, Cortados: a cor some, e a foto inteira fica verde, ou da cor que você girar.
+  - Cor nas sombras: o preto também pega cor, e vira verde-escuro com manchas azuis e vermelhas.
+- Duas predefinições, como nos vídeos: Gambiarra, com todas as cores, e Gambiarra verde.
+- As edições que você já tinha abrem iguais.
+
 ## 1.17.0
 
 - Efeito Circuit bending, com a cara de uma câmera de brinquedo que teve os fios mexidos: o brilho chega certo, e a cor estoura em verde, azul, vermelho e magenta, com chuvisco em pixels grossos.

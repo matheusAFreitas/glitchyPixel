@@ -107,7 +107,7 @@ Dentro de uma camada, eles são aplicados nesta ordem:
 3. **Água**: alaga a foto até a altura que você quiser. O que está acima da linha reflete nela, e a luz do sol desenha no fundo.
 4. **Pixel sorting**: ordena por brilho os trechos de cada coluna ou linha. Em **Cores afetadas**, um clique numa cor faz o efeito não mexer nela: o que é dessa cor fica no lugar, e nada passa por cima. Dois cliques fazem o contrário, e ele mexe só nela. Com o mouse na foto, a cor debaixo dele fica marcada na lista.
 5. **Erro de bits**: embaralha os 8 bits de cada cor, como numa câmera com os fios trocados por dentro. O defeito pega a foto inteira ou só algumas faixas, e dá para deixar o vermelho, o verde ou o azul de fora.
-6. **Circuit bending**: uma câmera de brinquedo com os fios da cor soltos. O brilho chega certo e a cor estoura: o cinza vira verde, e o ruído pula entre azul, vermelho e magenta. Dá para soltar um fio só ou girar todas as cores de uma vez.
+6. **Circuit bending**: uma câmera de brinquedo com os fios da cor soltos. O brilho chega certo e a cor estoura: o cinza vira verde, e o ruído pula entre azul, vermelho e magenta. Dá para soltar um fio só, cortar os dois, e aí tudo fica de uma cor, ou girar todas as cores de uma vez. As **Faixas no brilho** partem a luz em curvas de nível.
 7. **Datamosh**: blocos arrastados por um campo de vetores, como vídeo com quadros perdidos.
 8. **Blocos corrompidos**: blocos copiados de outro lugar, esticados ou com canais trocados, como um JPEG quebrado.
 9. **Fora de sincronia**: faixas de linhas deslocadas e canais R e B desalinhados.

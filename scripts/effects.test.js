@@ -220,7 +220,7 @@ test("todos saem iguais na tela e na exportação", () => {
     onda: () => ({ waveOn: true, waveWay: pick(["sine", "saw", "square"]), waveAxis: pick(["rows", "cols", "both"]), waveForce: whole(0, 60), waveSize: whole(10, 200), waveAt: whole(0, 100), waveVary: whole(0, 100), waveApart: whole(0, 100), waveSeed: whole(0, 1e6) }),
     dithering: () => ({ ditherOn: true, ditherInk: pick(["photo", ...Object.keys(DITHER)]), ditherTones: whole(2, 8), ditherWay: pick(WAYS), ditherSize: whole(1, 24), ditherForce: whole(0, 100) }),
     CRT: () => ({ crtOn: true, crtWay: pick(TUBES), crtSize: whole(4, 40), crtDots: whole(0, 100), crtLines: whole(0, 100), crtGlow: whole(0, 100), crtCurve: whole(0, 100), crtArea: pick([undefined, [0.1, 0.2, 0.8, 0.9]]) }),
-    "circuit bending": () => ({ bendOn: true, bendWire: pick(["both", "blue", "red"]), bendGain: whole(1, 8), bendMix: whole(0, 100), bendHue: whole(0, 360), bendNoise: whole(0, 100), bendSize: whole(1, 12), bendLines: whole(0, 100), bendForce: whole(0, 100), bendSeed: whole(0, 1e6) })
+    "circuit bending": () => ({ bendOn: true, bendWire: pick(["both", "blue", "red", "cut"]), bendRings: pick([0, 0, whole(1, 16)]), bendDark: whole(0, 100), bendGain: whole(1, 8), bendMix: whole(0, 100), bendHue: whole(0, 360), bendNoise: whole(0, 100), bendSize: whole(1, 12), bendLines: whole(0, 100), bendForce: whole(0, 100), bendSeed: whole(0, 1e6) })
   };
   // no CRT, cada ponto da tela junta a luz de vários da exportação, e a borda de um pontinho cai no meio dele
   const joined = (d, x, y) => { const sum = [0, 0, 0]; for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) at(d, W * k, x * k + i, y * k + j).forEach((v, c) => { sum[c] += v / k / k; }); return sum; };
@@ -243,6 +243,18 @@ test("circuit bending: o cinza estoura em cor, o preto continua preto, e em 0% n
   // sem ruído, sem mistura e com os dois fios soltos, o cinza é verde
   const [r, g, b] = at(bend({ bendNoise: 0, bendMix: 0 }), 200, 120, 100); assert.ok(g > r + 100 && g > b + 100, [r, g, b].join());
   for (const v of [0, 128, 255]) assert.equal(run(paint(1, 1, () => [v, v, v]), 1, 1, { bendOn: true }).length, 4);
+});
+
+test("circuit bending: com os fios cortados tudo é verde, e as faixas partem o brilho como no vídeo da câmera", () => {
+  const wide = paint(256, 20, x => [x, x, x]), bend = more => run(wide, 256, 20, { bendOn: true, bendWire: "cut", bendNoise: 0, bendSize: 1, bendLines: 0, ...more }), plain = bend(), cut = bend({ bendRings: 8 });
+  for (const d of [plain, cut]) for (let x = 0; x < 256; x++) { const [r, g, b] = at(d, 256, x, 5); assert.ok(g > 100 && g >= r + 100 && b < 60, `${x}: ${r}, ${g}, ${b}`); }
+  const falls = d => { let n = 0; for (let x = 1; x < 256; x++) if (at(d, 256, x, 5)[1] < at(d, 256, x - 1, 5)[1] - 40) n++; return n; };
+  assert.equal(falls(plain), 0); assert.ok(falls(cut) >= 8, String(falls(cut)));
+  // no vídeo, o branco estourado é um verde médio e liso
+  assert.ok(Math.abs(at(cut, 256, 255, 5)[1] - 220) < 12, String(at(cut, 256, 255, 5)));
+  const night = paint(60, 60, () => [0, 0, 0]), black = bendDark => at(run(night, 60, 60, { bendOn: true, bendNoise: 0, bendMix: 0, bendLines: 0, bendDark }), 60, 30, 30);
+  assert.ok(black(0)[1] < 30 && black(100)[1] > 110 && black(100)[0] < 10, `${black(0)} e ${black(100)}`);
+  assert.deepEqual([...bend({ bendRings: 1 })], [...bend({ bendRings: 2 })]);
 });
 
 /* ---------- os efeitos das estéticas ---------- */

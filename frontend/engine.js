@@ -46,7 +46,7 @@ const Engine = (() => {
     waterOn: false, waterAt: 72, waterInk: "#12b4ec", waterForce: 85, waterLight: 50, waterWave: 50,
     sortOn: false, sortDir: "down", sortLo: 25, sortHi: 80, sortMax: 300, sortSkip: "",      // sortSkip: ver HUES
     bitsOn: false, bitsWay: "mix", bitsForce: 8, bitsSkip: "", bitsRows: 50, bitsBand: 40, bitsEach: true, bitsLag: 40,
-    bendOn: false, bendWire: "both", bendGain: 3, bendMix: 50, bendHue: 0, bendNoise: 35, bendSize: 4, bendLines: 15, bendForce: 100,
+    bendOn: false, bendWire: "both", bendRings: 0, bendDark: 0, bendGain: 3, bendMix: 50, bendHue: 0, bendNoise: 35, bendSize: 4, bendLines: 15, bendForce: 100,
     moshOn: false, moshAmt: 60, moshBlock: 16, moshTurb: 6,
     blocksOn: false, blocksDensity: 8, blocksSize: 24, blocksShift: 120,
     syncOn: false, lineProb: 10, lineShift: 60, lineBand: 4, chan: 0,
@@ -424,8 +424,17 @@ const Engine = (() => {
      há de azul (U) e quanto há de vermelho (V), com o zero no meio. Quando o fio que diz o
      lado do zero falha, o cinza vira a cor mais forte que existe, e o ruído, que quase não
      se via, pula entre verde, azul, vermelho e magenta. O brilho chega certo, e por isso a
-     foto continua ali. bendGain é quanto a cor cresce antes de dar a volta. */
+     foto continua ali. bendGain é quanto a cor cresce antes de dar a volta.
+     O resto foi medido em vídeos de uma câmera assim. Com os fios da cor
+     cortados ("cut"), U e V param perto do zero deles, e tudo fica verde. E bendRings é em
+     quantas faixas o brilho se parte: a primeira metade de cada uma chega certa, e na outra
+     o bit que mais pesa vira e desvira, o que desenha curvas de nível onde a luz muda aos poucos. Nela, a
+     cor é igualmente forte no escuro, e o preto vira verde-escuro: é bendDark em 100. */
   const lap = v => v - 256 * Math.floor((v + 128) / 256);
+  function rings(Y, many) {
+    const v = Math.min(255.9, Y * 1.06) / 256 * many, t = Math.floor(v), f = v - t, flip = f >= 0.5 && Math.floor(f * 8) % 2;
+    return Math.max(0, ((flip ? (t + (many >> 1)) % many : t) + Math.min(0, f - 0.5) * 0.7) * 255 / (many - 1));
+  }
   function bendStage(D, w, h, s, P) {
     const { a, gw, gh, col, row } = tiled(D, w, h, Math.max(1, P.bendSize * s)), n = gw * gh, seed = seedOf(P, "bendSeed") + 6151;
     const tones = new Uint32Array(256), blues = new Uint32Array(512), reds = new Uint32Array(512);
@@ -437,12 +446,13 @@ const Engine = (() => {
     const rank = (list, part) => { let k = 0; for (let seen = list[0]; seen <= part * n && k < list.length - 1;) seen += list[++k]; return k; };
     // como a câmera faz sozinha: a cor mais comum conta como cinza, e o brilho se estica um pouco
     const midU = (rank(blues, 0.5) - 256) / 2 + 0.25, midV = (rank(reds, 0.5) - 256) / 2 + 0.25, dark = rank(tones, 0.02) * 0.7, wide = Math.max(70, 255 - (255 - rank(tones, 0.98)) * 0.7 - dark);
-    const flipU = P.bendWire !== "red" ? 128 : 0, flipV = P.bendWire !== "blue" ? 128 : 0, loud = P.bendNoise * 0.4, lean = (100 - P.bendMix) * 0.14, turn = P.bendHue * Math.PI / 180, cos = Math.cos(turn), sin = Math.sin(turn), force = P.bendForce / 100;
+    const flipU = P.bendWire !== "red" ? 128 : 0, flipV = P.bendWire !== "blue" ? 128 : 0, cut = P.bendWire === "cut", many = P.bendRings && Math.max(2, P.bendRings), loud = P.bendNoise * 0.4, lean = (100 - P.bendMix) * 0.14, turn = P.bendHue * Math.PI / 180, cos = Math.cos(turn), sin = Math.sin(turn), force = P.bendForce / 100;
     for (let y = 0, q = 0; y < gh; y++) for (let x = 0; x < gw; x++, q += 3) {
       // o ruído vem em pontos soltos e em grumos, e as manchas dizem que cor ganha em cada canto
       const grit = k => (hash2(x, y, seed + k) + hash2(x >> 1, y >> 1, seed + k + 50) - 1) * loud, stain = k => lean + (vnoise(x / 26, y / 26, seed + k) - 0.5) * 12;
-      const Y = Math.max(0, Math.min(255, (a[q] - dark) * 255 / wide + grit(3) * 0.6)), full = 1.25 * Math.min(1, 0.1 + Y / 130);
-      const u = lap((a[q + 1] - midU) * P.bendGain + grit(1) + stain(7) + flipU) * full, v = lap((a[q + 2] - midV) * P.bendGain + grit(2) + stain(8) + flipV) * full, U = u * cos - v * sin, V = u * sin + v * cos;
+      const seen = Math.max(0, Math.min(255, (a[q] - dark) * 255 / wide + grit(3) * (many ? 0.25 : 0.6))), Y = many ? rings(seen, many) : seen, dim = 1.25 * Math.min(1, 0.1 + Y / 130), full = dim + (1 - dim) * P.bendDark / 100;
+      const blown = many && seen * 1.06 >= 255;      // no vídeo, o branco estourado não tem cor nem ruído: fica liso
+      const u = cut ? -126 : blown ? -flipU * full : lap((a[q + 1] - midU) * P.bendGain + grit(1) + stain(7) + flipU) * full, v = cut ? -95 : blown ? -flipV * full : lap((a[q + 2] - midV) * P.bendGain + grit(2) + stain(8) + flipV) * full, U = u * cos - v * sin, V = u * sin + v * cos;
       a[q] = Y + 1.402 * V; a[q + 1] = Y - 0.344 * U - 0.714 * V; a[q + 2] = Y + 1.772 * U;
     }
     const shade = 1 - P.bendLines / 100;

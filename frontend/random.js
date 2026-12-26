@@ -161,7 +161,7 @@ const Random = (() => {
       // quase sempre em faixas, para a foto aparecer entre elas; às vezes, a imagem inteira, como numa câmera mexida
       bitsOn: [3, () => ({ bitsWay: weighted([[50, "mix"], [16, "swap"], [12, "turn"], [10, "late"], [7, "flip"], [5, "stuck"]]), bitsForce: weighted([[60, 8], [28, 7], [12, 6]]), bitsSkip: chance(0.3) ? one(["r", "g", "b"]) : "",
         bitsRows: chance(0.25) ? 100 : whole(15, 75), bitsBand: spread(6, 140), bitsEach: chance(0.65), bitsLag: spread(8, 90) })],
-      bendOn: [2, () => ({ bendWire: weighted([[70, "both"], [15, "blue"], [15, "red"]]), bendGain: whole(1, 5), bendMix: whole(20, 90), bendHue: chance(0.5) ? 0 : whole(1, 71) * 5, bendNoise: whole(10, 55), bendSize: spread(2, 7), bendLines: chance(0.4) ? 0 : whole(5, 35) })],
+      bendOn: [2, () => ({ bendWire: weighted([[60, "both"], [13, "blue"], [13, "red"], [14, "cut"]]), bendRings: chance(0.65) ? 0 : whole(3, 10), bendDark: chance(0.6) ? 0 : whole(40, 100), bendGain: whole(1, 5), bendMix: whole(20, 90), bendHue: chance(0.5) ? 0 : whole(1, 71) * 5, bendNoise: whole(10, 55), bendSize: spread(2, 7), bendLines: chance(0.4) ? 0 : whole(5, 35) })],
       echoOn: [2.5, () => {
         const echoOf = weighted([[40, "all"], [30, "light"], [30, "dark"]]), straight = echoOf !== "all" && chance(0.5);       // um rastro reto, ou um que converge ou se abre
         return { echoOf, echoPart: whole(15, 60), echoCount: whole(4, 14), echoSize: straight ? 100 : echoOf !== "all" && chance(0.3) ? whole(103, 109) : whole(84, 97), echoSpin: chance(0.4) ? one([-1, 1]) * whole(2, 14) : 0,
