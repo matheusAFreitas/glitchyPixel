@@ -179,6 +179,7 @@ const Random = (() => {
       decoOn: [0.7, () => ({ decoKind: one(["glint", "glint", "glass", "drop", "bokeh", "hearts", "stars", "ribbon", "gaze", "sigil"]), decoVary: whole(40, 95), decoInk: chance(0.5) ? "#ffffff" : ink(0), decoHues: chance(0.6) ? 0 : 100, decoGlow: whole(0, 60), decoForce: whole(75, 100) })],
       skyOn: [0.8, () => ({ skyTop: ink(0), skyEnd: ink(one([0.12, 0.33, 0.5])), skyClouds: chance(0.25) ? 0 : whole(25, 85), skySun: weighted([[50, "none"], [25, "sun"], [25, "lines"]]), skyX: whole(15, 85), skyY: whole(8, 30), skyForce: 100 })],
       waterOn: [0.6, () => ({ waterAt: whole(58, 82), waterInk: ink(one([0, 0.5])), waterForce: whole(65, 95), waterLight: whole(25, 70), waterWave: whole(20, 75) })],
+      falseOn: [1.5, () => ({ falseWide: whole(20, 100), falseShift: chance(0.5) ? 0 : whole(-20, 20), falseRest: chance(0.6) ? "gray" : "photo", falseHue: chance(0.4) ? 0 : whole(1, 71) * 5, falseNoise: whole(0, 40), falseSize: spread(1, 6) })],
       lowOn: [1.2, () => ({ lowSize: spread(2, 7), lowWay: chance(0.6) ? "hard" : "soft", lowCrush: whole(10, 65) })],
       crtOn: [1.5, () => ({ crtWay: weighted([[50, "slots"], [25, "dots"], [25, "stripes"]]), crtSize: spread(6, 18), crtDots: whole(45, 100), crtLines: whole(0, 60), crtGlow: whole(20, 90), crtCurve: chance(0.45) ? 0 : whole(10, 50) })],
       blocksOn: [3, () => ({ blocksDensity: spread(2, 20), blocksSize: spread(8, 80), blocksShift: spread(40, 320) })],

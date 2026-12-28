@@ -105,25 +105,26 @@ Dentro de uma camada, eles são aplicados nesta ordem:
 1. **Cor**: exposição, contraste, ruído e as curvas R, G e B, que podem subir e descer à vontade. Elas leem o brilho da foto, que é pintada por cima, ou cada canal separado, o que mexe nas cores que ela já tem.
 2. **Céu**: acha o céu da foto e põe outro no lugar, com as cores que você escolher, nuvens e sol. Postes, fios, prédios e árvores ficam na frente. O sol pode bater na lente ou ser o listrado do synthwave. Onde o app errar o céu, a máscara resolve.
 3. **Água**: alaga a foto até a altura que você quiser. O que está acima da linha reflete nela, e a luz do sol desenha no fundo.
-4. **Pixel sorting**: ordena por brilho os trechos de cada coluna ou linha. Em **Cores afetadas**, um clique numa cor faz o efeito não mexer nela: o que é dessa cor fica no lugar, e nada passa por cima. Dois cliques fazem o contrário, e ele mexe só nela. Com o mouse na foto, a cor debaixo dele fica marcada na lista.
-5. **Erro de bits**: embaralha os 8 bits de cada cor, como numa câmera com os fios trocados por dentro. O defeito pega a foto inteira ou só algumas faixas, e dá para deixar o vermelho, o verde ou o azul de fora.
-6. **Circuit bending**: uma câmera de brinquedo com os fios da cor soltos. O brilho chega certo e a cor estoura: o cinza vira verde, e o ruído pula entre azul, vermelho e magenta. Dá para soltar um fio só, cortar os dois, e aí tudo fica de uma cor, ou girar todas as cores de uma vez. As **Faixas no brilho** partem a luz em curvas de nível.
-7. **Datamosh**: blocos arrastados por um campo de vetores, como vídeo com quadros perdidos.
-8. **Blocos corrompidos**: blocos copiados de outro lugar, esticados ou com canais trocados, como um JPEG quebrado.
-9. **Fora de sincronia**: faixas de linhas deslocadas e canais R e B desalinhados.
-10. **Arrasto de pixels**: cada coluna repete um pixel até o fim do quadro. Em **Direções**, cada seta liga e desliga sozinha: com ↓ e ↑ ligadas, os riscos saem por baixo e por cima, e o meio da foto fica inteiro. Com **Começa em: Contorno**, eles nascem na borda do que está na foto, como o alto de um prédio, e não passam por cima dele. O app acha essa borda sozinho, uma para cada direção; onde ele errar, use **Desenhar na foto**. A **Imprecisão** diz quanto cada risco erra a borda, para eles não saírem todos exatamente da mesma linha.
-11. **Eco (feedback)**: repete a foto dentro dela mesma, como uma câmera que filma a própria TV. Cada cópia é a anterior outra vez reduzida, girada e deslocada, com outra cor. Em **Repetir**, **O claro** ou **O escuro** faz só essa parte da foto deixar um rastro, por trás dela mesma.
-12. **Separação RGB**: o vermelho, o verde e o azul vão cada um para um lado e deixam franjas nas bordas. Em **Lente**, eles se afastam de um ponto da foto, e o que está em volta dele fica inteiro.
-13. **Onda**: entorta a foto em curvas, como um sinal analógico com interferência. As linhas andam para os lados, as colunas para cima e para baixo, ou as duas. A **Variação** faz as ondas crescerem, sumirem e mudarem de passo, e **Separar as cores** faz o vermelho, o verde e o azul ondularem um atrás do outro.
-14. **Lente**: olho de peixe, que estufa o meio da foto, e cantos que escurecem ou clareiam. Numa foto cortada, os cantos são os do corte.
-15. **Degradê de cor**: duas cores de um lado ao outro da foto, que a tingem, a iluminam ou se sobrepõem a ela.
-16. **Brilho difuso**: a luz das partes claras vaza em volta. Com o limite em 0%, a foto inteira ganha uma névoa.
-17. **Enfeites**: brilhos que nascem nas luzes da própria foto, bolhas de sabão e gotas que entortam o que está atrás, luzes desfocadas (redondas, em coração ou em estrela), fitas de luz, olhos e um tribal cromado.
-18. **Baixa resolução**: a foto encolhe, é salva num JPEG ruim e volta ao tamanho, em quadradinhos ou borrada.
-19. **Dithering**: refaz a foto com poucas cores, misturadas em pontinhos. Elas podem ser as da própria foto ou as de uma tela antiga: preto e branco, Game Boy, PC com CGA, Commodore 64 ou monitor âmbar.
-20. **Fita VHS**: cor escorrendo, faixa de tracking e falhas na fita.
-21. **Entrelaçado**: um campo de linhas deslocado e escurecido.
-22. **Tela de tubo (CRT)**: a foto como numa TV antiga vista de perto, feita de pontinhos vermelhos, verdes e azuis. O brilho das partes claras vaza em volta, e o vidro pode ser curvo. Numa foto cortada, ele fica do tamanho do corte.
+4. **Cor falsa**: o medidor de exposição das câmeras, com as cores do Expert RAW. Cada faixa de brilho ganha uma cor chapada, do roxo no escuro ao vermelho no que estoura, e entre elas fica um cinza liso ou a própria foto. Dá para alargar as faixas até elas se encostarem, deslocá-las e girar todas as cores.
+5. **Pixel sorting**: ordena por brilho os trechos de cada coluna ou linha. Em **Cores afetadas**, um clique numa cor faz o efeito não mexer nela: o que é dessa cor fica no lugar, e nada passa por cima. Dois cliques fazem o contrário, e ele mexe só nela. Com o mouse na foto, a cor debaixo dele fica marcada na lista.
+6. **Erro de bits**: embaralha os 8 bits de cada cor, como numa câmera com os fios trocados por dentro. O defeito pega a foto inteira ou só algumas faixas, e dá para deixar o vermelho, o verde ou o azul de fora.
+7. **Circuit bending**: uma câmera de brinquedo com os fios da cor soltos. O brilho chega certo e a cor estoura: o cinza vira verde, e o ruído pula entre azul, vermelho e magenta. Dá para soltar um fio só, cortar os dois, e aí tudo fica de uma cor, ou girar todas as cores de uma vez. As **Faixas no brilho** partem a luz em curvas de nível.
+8. **Datamosh**: blocos arrastados por um campo de vetores, como vídeo com quadros perdidos.
+9. **Blocos corrompidos**: blocos copiados de outro lugar, esticados ou com canais trocados, como um JPEG quebrado.
+10. **Fora de sincronia**: faixas de linhas deslocadas e canais R e B desalinhados.
+11. **Arrasto de pixels**: cada coluna repete um pixel até o fim do quadro. Em **Direções**, cada seta liga e desliga sozinha: com ↓ e ↑ ligadas, os riscos saem por baixo e por cima, e o meio da foto fica inteiro. Com **Começa em: Contorno**, eles nascem na borda do que está na foto, como o alto de um prédio, e não passam por cima dele. O app acha essa borda sozinho, uma para cada direção; onde ele errar, use **Desenhar na foto**. A **Imprecisão** diz quanto cada risco erra a borda, para eles não saírem todos exatamente da mesma linha.
+12. **Eco (feedback)**: repete a foto dentro dela mesma, como uma câmera que filma a própria TV. Cada cópia é a anterior outra vez reduzida, girada e deslocada, com outra cor. Em **Repetir**, **O claro** ou **O escuro** faz só essa parte da foto deixar um rastro, por trás dela mesma.
+13. **Separação RGB**: o vermelho, o verde e o azul vão cada um para um lado e deixam franjas nas bordas. Em **Lente**, eles se afastam de um ponto da foto, e o que está em volta dele fica inteiro.
+14. **Onda**: entorta a foto em curvas, como um sinal analógico com interferência. As linhas andam para os lados, as colunas para cima e para baixo, ou as duas. A **Variação** faz as ondas crescerem, sumirem e mudarem de passo, e **Separar as cores** faz o vermelho, o verde e o azul ondularem um atrás do outro.
+15. **Lente**: olho de peixe, que estufa o meio da foto, e cantos que escurecem ou clareiam. Numa foto cortada, os cantos são os do corte.
+16. **Degradê de cor**: duas cores de um lado ao outro da foto, que a tingem, a iluminam ou se sobrepõem a ela.
+17. **Brilho difuso**: a luz das partes claras vaza em volta. Com o limite em 0%, a foto inteira ganha uma névoa.
+18. **Enfeites**: brilhos que nascem nas luzes da própria foto, bolhas de sabão e gotas que entortam o que está atrás, luzes desfocadas (redondas, em coração ou em estrela), fitas de luz, olhos e um tribal cromado.
+19. **Baixa resolução**: a foto encolhe, é salva num JPEG ruim e volta ao tamanho, em quadradinhos ou borrada.
+20. **Dithering**: refaz a foto com poucas cores, misturadas em pontinhos. Elas podem ser as da própria foto ou as de uma tela antiga: preto e branco, Game Boy, PC com CGA, Commodore 64 ou monitor âmbar.
+21. **Fita VHS**: cor escorrendo, faixa de tracking e falhas na fita.
+22. **Entrelaçado**: um campo de linhas deslocado e escurecido.
+23. **Tela de tubo (CRT)**: a foto como numa TV antiga vista de perto, feita de pontinhos vermelhos, verdes e azuis. O brilho das partes claras vaza em volta, e o vidro pode ser curvo. Numa foto cortada, ele fica do tamanho do corte.
 
 **Passar para outra camada** leva o efeito, com os ajustes dele, para uma camada nova. Lá, a máscara, a mistura e a opacidade valem só para ele. A foto continua igual, a não ser que ele estivesse no meio de outros efeitos: como cada camada age depois da de baixo, ele passa a vir por último.
 

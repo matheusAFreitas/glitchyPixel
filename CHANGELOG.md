@@ -1,5 +1,11 @@
 # Versões
 
+## 1.19.0
+
+- Efeito Cor falsa, como o False color do Expert RAW: cada faixa de brilho vira uma cor chapada, do roxo e do azul no escuro ao amarelo e ao vermelho no que estoura, com verde e rosa no meio.
+- Entre as cores fica um cinza liso, como na câmera, ou a própria foto. Dá para alargar as faixas até elas se encostarem, deslocá-las, girar todas as cores e escolher o tamanho do pixel e o granulado da borda.
+- Ele também é uma predefinição, no grupo Glitch, e entra na "Aleatória".
+
 ## 1.18.0
 
 - Circuit bending, agora com o defeito medido em vídeos gravados por uma câmera assim:

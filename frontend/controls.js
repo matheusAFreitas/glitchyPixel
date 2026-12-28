@@ -45,6 +45,14 @@ const Controls = (() => {
       { k: "waterWave", label: "Ondas", min: 0, max: 100, unit: pct },
       { k: "waterLight", label: "Luz no fundo", min: 0, max: 100, unit: pct, title: "A rede de luz que o sol faz no fundo de uma piscina" },
       { k: "waterForce", label: "Força", min: 0, max: 100, unit: pct }] },
+    { toggle: "falseOn", title: "Cor falsa", seed: "falseSeed", rolls: P => P.falseNoise > 0, controls: [
+      { k: "falseWide", label: "Largura das cores", min: 0, max: 100, unit: pct, title: "Cada faixa de brilho ganha uma cor: roxo e azul no escuro, verde no meio, rosa um pouco acima, amarelo e vermelho no que estoura. Em 100%, elas se encostam e não sobra nada entre elas." },
+      { k: "falseShift", label: "Deslocar", min: -50, max: 50, unit: pct, title: "Para a direita, a foto conta como mais clara, e as cores do claro avançam. Para a esquerda, as do escuro." },
+      { k: "falseRest", t: "choice", label: "Entre as cores", options: [["gray", "Cinza liso"], ["photo", "A foto"]], when: P => P.falseWide < 100 },
+      { k: "falseHue", label: "Girar as cores", min: 0, max: 360, step: 5, unit: deg, title: "Troca todas as cores de uma vez" },
+      { k: "falseNoise", label: "Borda granulada", min: 0, max: 100, unit: pct, title: "Quanto uma cor se esfarela na outra. Em 0%, só o ruído da própria foto faz isso." },
+      { k: "falseSize", label: "Tamanho do pixel", min: 1, max: 24, unit: px },
+      { k: "falseForce", label: "Opacidade", min: 0, max: 100, unit: pct }] },
     { toggle: "sortOn", title: "Pixel sorting", controls: [
       { k: "sortDir", t: "choice", label: "Direção", options: DIRS },
       { k: "sortSkip", t: "choice", label: "Cores afetadas", options: HUES, on: (skip, hue) => !skip.includes(hue),

@@ -6,7 +6,7 @@
    Todo valor em px é multiplicado por ela, e todo sorteio usa coordenadas da
    pré-visualização, para o arquivo final sair igual ao que aparece na tela.
 
-   Ordem das etapas: cor > céu > água > pixel sorting > erro de bits > circuit bending >
+   Ordem das etapas: cor > céu > água > cor falsa > pixel sorting > erro de bits > circuit bending >
    datamosh > blocos > sincronia > arrasto > eco > separação RGB > onda > lente > degradê > brilho >
    enfeites > baixa resolução > dithering > VHS > entrelaçado > CRT. Isso é uma camada; layers.js empilha várias.
    Para criar um efeito novo: escreva a função, chame-a em run(), ponha os
@@ -44,6 +44,7 @@ const Engine = (() => {
     curves: { r: [[0, 0], [1, 1]], g: [[0, 0], [1, 1]], b: [[0, 0], [1, 1]] },
     skyOn: false, skyTop: "#0b52d6", skyEnd: "#a9e2ff", skyClouds: 60, skySun: "sun", skyX: 80, skyY: 10, skyForce: 100,
     waterOn: false, waterAt: 72, waterInk: "#12b4ec", waterForce: 85, waterLight: 50, waterWave: 50,
+    falseOn: false, falseWide: 40, falseShift: 0, falseRest: "gray", falseHue: 0, falseNoise: 12, falseSize: 2, falseForce: 100,
     sortOn: false, sortDir: "down", sortLo: 25, sortHi: 80, sortMax: 300, sortSkip: "",      // sortSkip: ver HUES
     bitsOn: false, bitsWay: "mix", bitsForce: 8, bitsSkip: "", bitsRows: 50, bitsBand: 40, bitsEach: true, bitsLag: 40,
     bendOn: false, bendWire: "both", bendRings: 0, bendDark: 0, bendGain: 3, bendMix: 50, bendHue: 0, bendNoise: 35, bendSize: 4, bendLines: 15, bendForce: 100,
@@ -65,7 +66,7 @@ const Engine = (() => {
     ditherOn: false, ditherInk: "photo", ditherTones: 4, ditherWay: "grid", ditherSize: 4, ditherForce: 100,
     crtOn: false, crtWay: "slots", crtSize: 9, crtDots: 70, crtLines: 30, crtGlow: 50, crtCurve: 30,      // crtArea: ver crtStage
     seed: 1977,                                // vale para o ruído e para cada efeito sem um número só dele
-    skySeed: null, waterSeed: null, bitsSeed: null, bendSeed: null, moshSeed: null, blocksSeed: null, syncSeed: null, smearSeed: null, echoSeed: null, splitSeed: null, waveSeed: null, decoSeed: null, vhsSeed: null
+    skySeed: null, waterSeed: null, falseSeed: null, bitsSeed: null, bendSeed: null, moshSeed: null, blocksSeed: null, syncSeed: null, smearSeed: null, echoSeed: null, splitSeed: null, waveSeed: null, decoSeed: null, vhsSeed: null
   };
   const seedOf = (P, k) => (P[k] ?? P.seed) | 0;
 
@@ -336,7 +337,34 @@ const Engine = (() => {
     }
   }
 
-  /* ---------- 4. pixel sorting: ordena por brilho os trechos dentro da faixa ----------
+  /* ---------- 4. cor falsa: o medidor de exposição das câmeras ----------
+     Cada faixa de brilho ganha uma cor chapada: roxo e azul no escuro, verde no meio, rosa
+     um pouco acima, amarelo e vermelho no que estoura. Entre elas fica um cinza liso, ou a
+     foto. As cores são as do Expert RAW, da Samsung. Cada faixa vai do seu tamanho mais
+     estreito (falseWide em 0) até encostar nas vizinhas (em 100), quando some o que há entre elas. */
+  const FALSE = [      // cor, onde a faixa começa e acaba na mais estreita e na mais larga, em % do brilho
+    [[200, 46, 250], 0, 3, 0, 10], [[28, 8, 112], 3, 6, 10, 25], [[21, 255, 33], 38, 42, 25, 48],
+    [[230, 155, 205], 55, 58, 48, 70], [[255, 255, 30], 94, 97, 70, 88], [[255, 32, 24], 97, 101, 88, 101]
+  ];
+  // o que cada brilho de 0 a 255 vira; null é o que fica entre as faixas
+  function falseTable(P) {
+    const wide = P.falseWide / 100, bands = FALSE.map(([ink, a, b, A, B]) => [shifted(ink, P.falseHue / 360), a + (A - a) * wide, b + (B - b) * wide]);
+    return Array.from({ length: 256 }, (_, v) => {
+      const at = v / 2.55, hit = bands.find(([, from, to]) => at >= from && at < to);
+      return hit ? hit[0] : P.falseRest === "photo" ? null : Array(3).fill(at < bands[2][1] ? 57 : at < bands[3][1] ? 128 : 195);
+    });
+  }
+  function falseStage(D, w, h, s, P) {
+    const { a, gw, gh, col, row } = tiled(D, w, h, Math.max(1, P.falseSize * s)), table = falseTable(P), seed = seedOf(P, "falseSeed") + 4483, loud = P.falseNoise * 0.6, shift = P.falseShift * 2.55, force = P.falseForce / 100;
+    for (let y = 0, q = 0; y < gh; y++) for (let x = 0; x < gw; x++, q += 3) {
+      // a soma de dois sorteios quase sempre cai perto do zero: só a beirada das faixas se esfarela
+      const Y = 0.2126 * a[q] + 0.7152 * a[q + 1] + 0.0722 * a[q + 2] + shift + (hash2(x, y, seed) + hash2(x, y, seed + 1) - 1) * loud, ink = table[Math.max(0, Math.min(255, Math.round(Y)))];
+      if (ink) { a[q] = ink[0]; a[q + 1] = ink[1]; a[q + 2] = ink[2]; }
+    }
+    for (let y = 0, o = 0; y < h; y++) for (let x = 0; x < w; x++, o += 4) { const q = (row[y] + col[x]) * 3; for (let c = 0; c < 3; c++) D[o + c] += (a[q + c] - D[o + c]) * force; }
+  }
+
+  /* ---------- 5. pixel sorting: ordena por brilho os trechos dentro da faixa ----------
      Um trecho acaba onde o brilho sai da faixa, ou onde começa uma cor poupada ou a área
      protegida de uma das máscaras `stops`: nada passa por cima delas, e elas não saem do lugar. */
   const HELD = 230;                          // da máscara: daqui para baixo, o ponto conta como protegido
@@ -373,7 +401,7 @@ const Engine = (() => {
     }
   }
 
-  /* ---------- 5. erro de bits: os fios que levam as cores, ligados errado ----------
+  /* ---------- 6. erro de bits: os fios que levam as cores, ligados errado ----------
      Cada cor de um ponto é um número de 0 a 255, que na câmera chega por 8 fios. Os
      defeitos são os de uma câmera mexida por dentro: fios trocados de lugar (swap), todos
      algumas posições adiante (turn), um que diz o contrário (flip), um preso em 0 ou em 1
@@ -419,7 +447,7 @@ const Engine = (() => {
     }
   }
 
-  /* ---------- 6. circuit bending: a câmera com um fio solto na cor ----------
+  /* ---------- 7. circuit bending: a câmera com um fio solto na cor ----------
      Uma câmera barata manda o brilho por um lado e a cor por outro, em dois números: quanto
      há de azul (U) e quanto há de vermelho (V), com o zero no meio. Quando o fio que diz o
      lado do zero falha, o cinza vira a cor mais forte que existe, e o ruído, que quase não
@@ -462,7 +490,7 @@ const Engine = (() => {
     }
   }
 
-  /* ---------- 7. datamosh: blocos arrastados por um campo de vetores ---------- */
+  /* ---------- 8. datamosh: blocos arrastados por um campo de vetores ---------- */
   function moshStage(S, D, w, h, s, P) {
     const bs = Math.max(2, Math.round(P.moshBlock * s)), turb = Math.max(1, P.moshTurb), amt = P.moshAmt * s, seed = seedOf(P, "moshSeed") + 555;
     for (let by = 0; by * bs < h; by++) {
@@ -482,7 +510,7 @@ const Engine = (() => {
     }
   }
 
-  /* ---------- 8. blocos corrompidos, como um JPEG quebrado ---------- */
+  /* ---------- 9. blocos corrompidos, como um JPEG quebrado ---------- */
   function blocksStage(S, D, w, h, s, P) {
     D.set(S);
     const bs = Math.max(2, Math.round(P.blocksSize * s)), dens = P.blocksDensity / 100, shift = P.blocksShift * s, seed = seedOf(P, "blocksSeed") + 777;
@@ -520,7 +548,7 @@ const Engine = (() => {
     }
   }
 
-  /* ---------- 9. sincronia: faixas de linhas deslocadas, R e B desalinhados ---------- */
+  /* ---------- 10. sincronia: faixas de linhas deslocadas, R e B desalinhados ---------- */
   function syncStage(S, D, w, h, s, P) {
     const rng = mulberry32(seedOf(P, "syncSeed") + 7919), hp = Math.ceil(h / s) + 1, shifts = new Int32Array(hp);
     const prob = P.lineShift > 0 ? P.lineProb / 100 : 0;
@@ -540,7 +568,7 @@ const Engine = (() => {
     }
   }
 
-  /* ---------- 10. arrasto: cada coluna repete um pixel até o fim ----------
+  /* ---------- 11. arrasto: cada coluna repete um pixel até o fim ----------
      smearDir é a direção dos riscos ou, quando são várias, { direção: número }. O número
      muda o sorteio daquela direção: sem ele, os riscos de cima repetiriam os de baixo. */
   const upright = dir => dir === "up" || dir === "down";
@@ -606,7 +634,7 @@ const Engine = (() => {
     };
   }
 
-  /* ---------- 11. eco: a foto dentro dela mesma, como uma câmera filmando a própria TV ----------
+  /* ---------- 12. eco: a foto dentro dela mesma, como uma câmera filmando a própria TV ----------
      Cada cópia é a anterior reduzida, girada e deslocada outra vez, com outra cor. Com
      "all", elas se empilham por cima da foto e formam um túnel. Com "light" ou "dark", só
      a parte mais clara ou mais escura da foto se repete, por trás dela mesma: um rastro. */
@@ -661,7 +689,7 @@ const Engine = (() => {
     }
   }
 
-  /* ---------- 12. separação RGB: cada cor vai para um lado ----------
+  /* ---------- 13. separação RGB: cada cor vai para um lado ----------
      "line": o vermelho para um lado e o azul para o outro. "fan": as três se abrem em
      triângulo. "out": elas se afastam de um ponto da foto, como numa lente ruim, e em volta
      dele tudo fica inteiro. Com splitVary, a distância muda ao longo da altura da foto. */
@@ -684,7 +712,7 @@ const Engine = (() => {
     }
   }
 
-  /* ---------- 13. onda: as linhas entortam, como num sinal com interferência ----------
+  /* ---------- 14. onda: as linhas entortam, como num sinal com interferência ----------
      "rows": cada linha anda para um lado; "cols": cada coluna sobe ou desce. Com waveVary, a
      onda cresce, some e muda de passo ao longo da foto, e com waveApart uma cor vem atrás
      da outra. */
@@ -718,7 +746,7 @@ const Engine = (() => {
     return { a, gw, gh, cell, col, row };
   }
 
-  /* ---------- 14. lente: a foto estufa no meio, e os cantos somem ----------
+  /* ---------- 15. lente: a foto estufa no meio, e os cantos somem ----------
      A curva é a de um olho de peixe que enche o quadro: os cantos ficam no lugar, e nada
      de fora da foto aparece. */
   const rgbOf = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
@@ -737,7 +765,7 @@ const Engine = (() => {
     }
   }
 
-  /* ---------- 15. degradê: duas cores, de um lado ao outro da foto ----------
+  /* ---------- 16. degradê: duas cores, de um lado ao outro da foto ----------
      "tint" troca a cor e guarda o brilho; "light" clareia; "over" escurece o escuro e
      clareia o claro. */
   function washStage(D, w, h, s, P) {
@@ -773,7 +801,7 @@ const Engine = (() => {
     for (let y = 0; y < h; y++) { const row = line(y); for (let x = 0, o = y * w * 4, q = 0; x < w; x++, o += 4, q += 3) use(o, row[q], row[q + 1], row[q + 2]); }
   }
 
-  /* ---------- 16. brilho difuso: a luz das partes claras vaza em volta ---------- */
+  /* ---------- 17. brilho difuso: a luz das partes claras vaza em volta ---------- */
   function hazeStage(D, w, h, s, P) {
     const size = P.hazeSize * s, small = tiled(D, w, h, Math.max(1, size / 5)), { a, gw, gh, cell } = small, from = P.hazeFrom / 100 * 255, tint = P.hazeTint / 100, ink = rgbOf(P.hazeInk), force = P.hazeForce / 100;
     for (let q = 0; q < a.length; q += 3) {
@@ -784,7 +812,7 @@ const Engine = (() => {
     spread(small, w, h, (o, r, g, b) => { D[o] += r * (1 - D[o] / 255); D[o + 1] += g * (1 - D[o + 1] / 255); D[o + 2] += b * (1 - D[o + 2] / 255); });
   }
 
-  /* ---------- 17. enfeites: desenhos soltos por cima da foto ----------
+  /* ---------- 18. enfeites: desenhos soltos por cima da foto ----------
      SHAPES: quanto um ponto está para dentro do desenho, de raio 1; fora dele, negativo. É
      em partes do raio, para a borda sair lisa em qualquer tamanho. */
   const SHAPES = {
@@ -1024,7 +1052,7 @@ const Engine = (() => {
     });
   }
 
-  /* ---------- 18. baixa resolução: a foto encolhe, é salva em JPEG ruim e volta ao tamanho ----------
+  /* ---------- 19. baixa resolução: a foto encolhe, é salva em JPEG ruim e volta ao tamanho ----------
      O estrago é o do JPEG de verdade: blocos de 8 × 8, em que os detalhes pequenos são
      arredondados, e a cor muito mais que o brilho. */
   const COS = Float32Array.from({ length: 64 }, (_, i) => Math.cos((2 * (i & 7) + 1) * (i >> 3) * Math.PI / 16) * (i >> 3 ? 0.5 : Math.SQRT1_2 / 2));
@@ -1049,7 +1077,7 @@ const Engine = (() => {
     for (let y = 0, o = 0; y < h; y++) for (let x = 0; x < w; x++, o += 4) { const q = (row[y] + col[x]) * 3; D[o] = a[q]; D[o + 1] = a[q + 1]; D[o + 2] = a[q + 2]; }
   }
 
-  /* ---------- 19. dithering: poucas cores, misturadas em pontinhos ----------
+  /* ---------- 20. dithering: poucas cores, misturadas em pontinhos ----------
      A foto vira quadradinhos de uma cor só. Cada um troca a sua por uma das poucas que há, a
      de cima ou a de baixo conforme o lugar dele no desenho, e de longe os vizinhos se somam:
      um cinza são pontos pretos e brancos. */
@@ -1122,7 +1150,7 @@ const Engine = (() => {
     for (let y = 0, o = 0; y < h; y++) for (let x = 0; x < w; x++, o += 4) { const q = (row[y] + col[x]) * 3; D[o] = out[q]; D[o + 1] = out[q + 1]; D[o + 2] = out[q + 2]; }
   }
 
-  /* ---------- 20. VHS: cor escorrendo, faixa de tracking, falhas na fita ---------- */
+  /* ---------- 21. VHS: cor escorrendo, faixa de tracking, falhas na fita ---------- */
   function vhsStage(D, w, h, s, P) {
     const seed = seedOf(P, "vhsSeed") + 4242;
     const rad = P.vhsBleed * s;
@@ -1168,7 +1196,7 @@ const Engine = (() => {
     }
   }
 
-  /* ---------- 21. entrelaçado: um campo deslocado e escurecido ---------- */
+  /* ---------- 22. entrelaçado: um campo deslocado e escurecido ---------- */
   function interlaceStage(D, w, h, s, P) {
     const t = Math.max(1, Math.round(P.interLine * s)), sh = Math.round(P.interShift * s), dark = 1 - P.interDark / 100;
     const row = new Uint8ClampedArray(w * 4);
@@ -1186,7 +1214,7 @@ const Engine = (() => {
     }
   }
 
-  /* ---------- 22. CRT: a foto numa tela de tubo ----------
+  /* ---------- 23. CRT: a foto numa tela de tubo ----------
      A tela só tem pontinhos vermelhos, verdes e azuis, e cada um acende conforme a cor da
      foto ali. "dots": bolinhas; "slots": fendas, como na maioria das TVs; "stripes": listras
      de cima a baixo. O claro vaza em volta (crtGlow), e o vidro pode ser curvo (crtCurve).
@@ -1306,6 +1334,7 @@ const Engine = (() => {
     };
     if (P.skyOn && P.skyForce > 0) within("skyOn", skyStage);
     if (P.waterOn && P.waterForce > 0) through("waterOn", waterStage);
+    if (P.falseOn && P.falseForce > 0) within("falseOn", falseStage);
     if (P.sortOn) sortStage(cur, w, h, s, P, [opt.stop, limits.sortOn].filter(Boolean));
     if (P.bitsOn && P.bitsRows > 0) within("bitsOn", bitsStage);
     if (P.bendOn && P.bendForce > 0) within("bendOn", bendStage);

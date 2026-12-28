@@ -220,6 +220,7 @@ test("todos saem iguais na tela e na exportação", () => {
     onda: () => ({ waveOn: true, waveWay: pick(["sine", "saw", "square"]), waveAxis: pick(["rows", "cols", "both"]), waveForce: whole(0, 60), waveSize: whole(10, 200), waveAt: whole(0, 100), waveVary: whole(0, 100), waveApart: whole(0, 100), waveSeed: whole(0, 1e6) }),
     dithering: () => ({ ditherOn: true, ditherInk: pick(["photo", ...Object.keys(DITHER)]), ditherTones: whole(2, 8), ditherWay: pick(WAYS), ditherSize: whole(1, 24), ditherForce: whole(0, 100) }),
     CRT: () => ({ crtOn: true, crtWay: pick(TUBES), crtSize: whole(4, 40), crtDots: whole(0, 100), crtLines: whole(0, 100), crtGlow: whole(0, 100), crtCurve: whole(0, 100), crtArea: pick([undefined, [0.1, 0.2, 0.8, 0.9]]) }),
+    "cor falsa": () => ({ falseOn: true, falseWide: whole(0, 100), falseShift: whole(-50, 50), falseRest: pick(["gray", "photo"]), falseHue: whole(0, 360), falseNoise: whole(0, 100), falseSize: whole(1, 24), falseForce: whole(0, 100), falseSeed: whole(0, 1e6) }),
     "circuit bending": () => ({ bendOn: true, bendWire: pick(["both", "blue", "red", "cut"]), bendRings: pick([0, 0, whole(1, 16)]), bendDark: whole(0, 100), bendGain: whole(1, 8), bendMix: whole(0, 100), bendHue: whole(0, 360), bendNoise: whole(0, 100), bendSize: whole(1, 12), bendLines: whole(0, 100), bendForce: whole(0, 100), bendSeed: whole(0, 1e6) })
   };
   // no CRT, cada ponto da tela junta a luz de vários da exportação, e a borda de um pontinho cai no meio dele
@@ -230,6 +231,25 @@ test("todos saem iguais na tela e na exportação", () => {
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const p = at(a, W, x, y), q = name === "CRT" ? joined(b, x, y) : at(b, W * k, x * k + 1, y * k + 1); if (p.some((v, c) => Math.abs(v - q[c]) > (name === "CRT" ? 60 : 40))) off++; }
     assert.ok(off < 0.08 * W * H, `${name}: ${off} de ${W * H} pontos diferentes, ${JSON.stringify(fx)}`);
   }
+});
+
+/* ---------- cor falsa ---------- */
+test("cor falsa: do escuro ao claro, as cores vêm na ordem do Expert RAW, com cinza entre elas", () => {
+  const wide = more => { const d = run(ramp, 256, 40, { falseOn: true, falseNoise: 0, falseSize: 1, ...more }), seen = []; for (let x = 0; x < 256; x++) { const c = at(d, 256, x, 5).join(); if (c !== seen.at(-1)) seen.push(c); } return seen; };
+  const [purple, blue, green, pink, yellow, red] = ["200,46,250", "28,8,112", "21,255,33", "230,155,205", "255,255,30", "255,32,24"], gray = v => [v, v, v].join();
+  for (const falseWide of [0, 40, 90]) assert.deepEqual(wide({ falseWide }), [purple, blue, gray(57), green, gray(128), pink, gray(195), yellow, red], falseWide + "%");
+  assert.deepEqual(wide({ falseWide: 100 }), [purple, blue, green, pink, yellow, red]);
+  assert.deepEqual(wide({ falseWide: 100, falseHue: 360 }), wide({ falseWide: 100 }));
+  assert.equal(wide({ falseWide: 100, falseHue: 120 })[2], "33,21,255", "o verde girado 120° é azul");
+});
+
+test("cor falsa: o que fica entre as cores pode ser a foto, deslocar anda com elas, e em 0% nada muda", () => {
+  const fx = more => run(ramp, 256, 40, { falseOn: true, falseNoise: 0, falseSize: 1, ...more }), photo = fx({ falseRest: "photo" });
+  assert.deepEqual(at(photo, 256, 190, 5), [190, 190, 190]); assert.deepEqual(at(photo, 256, 100, 5), [21, 255, 33]);
+  const greens = d => Array.from({ length: 256 }, (_, x) => x).filter(x => at(d, 256, x, 5).join() === "21,255,33"), mid = d => { const g = greens(d); return (g[0] + g.at(-1)) / 2; };
+  assert.ok(Math.abs(mid(fx()) - mid(fx({ falseShift: 20 })) - 51) <= 1);
+  assert.deepEqual([...fx({ falseForce: 0 })], [...ramp]);
+  assert.notDeepEqual([...fx({ falseNoise: 50, falseSeed: 1 })], [...fx({ falseNoise: 50, falseSeed: 2 })]);
 });
 
 /* ---------- circuit bending ---------- */

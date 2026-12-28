@@ -57,6 +57,8 @@ const BUILTIN_PRESETS = {
       b: [[0, 0.1], [0.5, 0.52], [1, 0.84]]
     }
   },
+  // o medidor de exposição do Expert RAW
+  "Cor falsa": { src: "chan", falseOn: true },
   // a câmera de brinquedo do ACE, com os fios mexidos por ele
   "Circuit bending": { src: "chan", bendOn: true },
   // medidas nos vídeos dela: o defeito puro, e com um efeito de cor da própria câmera por cima
