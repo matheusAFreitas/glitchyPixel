@@ -239,6 +239,24 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   await page.keyboard.press("Control+z"); await settle();
   assert.equal(await canvas(), both, "Ctrl+Z não tirou a aleatória");
 
+  // testar com Shift: só o efeito em cima da foto original, e soltar o mouse ou o Shift devolve a edição, sem nenhum passo no desfazer
+  const steps = await layers(), hold = async where => { const b = await page.locator(where).boundingBox(); await page.mouse.move(b.x + 20, b.y + b.height / 2); await page.keyboard.down("Shift"); await page.mouse.down(); };
+  const testing = name => until(`o teste de ${name}`, n => !document.getElementById("tag").hidden && document.getElementById("tag").textContent === "Testando: " + n, name);
+  await page.locator("label:has(#waveOn)").scrollIntoViewIfNeeded();
+  await hold("label:has(#waveOn)"); await testing("Onda");
+  const tried = await canvas(); await shot("6-testar");
+  assert.ok(tried !== both && tried !== clean, "o teste não mostrou o efeito");
+  await page.mouse.up(); assert.equal(await canvas(), both, "soltar o mouse não devolveu a edição"); await page.keyboard.up("Shift");
+  await hold('.tile[data-key="b:Neon"] .use'); await testing("Neon");
+  assert.ok(![both, clean, tried].includes(await canvas()));
+  await page.keyboard.up("Shift"); assert.equal(await canvas(), both, "soltar o Shift não devolveu a edição"); await page.mouse.up();
+  await settle();
+  assert.ok(!await page.isChecked("#waveOn"), "o teste ligou o efeito");
+  assert.deepEqual([await layers(), await canvas()], [steps, both], "o teste mexeu na edição");
+  await page.click("label:has(#waveOn)"); await settle(); assert.ok(await page.isChecked("#waveOn"), "o clique comum parou de funcionar");
+  await page.keyboard.press("Control+z"); await settle();
+  assert.equal(await canvas(), both, "o teste entrou no desfazer");
+
   // um trecho marcado na barra: marcar não é uma mudança, levar o trecho para cima não toca no resto, e o Ctrl+Z volta
   await page.click("#layers li:nth-child(2) .name"); await page.click("[data-tab=color]"); await settle();
   await page.evaluate(() => { document.getElementById("tab-color").scrollTop = 0; });

@@ -51,6 +51,7 @@ input[type=text] { width: 100%; height: 28px; background: #19191a; border: 1px s
 textarea { display: block; width: 100%; background: #19191a; border: 1px solid var(--line); border-radius: 4px; padding: 5px 8px; resize: none; }
 input::placeholder, textarea::placeholder { color: #8a8a8f; }
 .hint { color: var(--dim); }
+.try { flex: none; margin: 0 8px 8px 2px; font-size: 12px; line-height: 16px; }
 
 /* ---------- topo ---------- */
 header { display: flex; align-items: center; gap: 10px; padding: 0 10px 0 14px; background: var(--panel); border-bottom: 1px solid #0c0c0c; }

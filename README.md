@@ -34,6 +34,10 @@ Para mexer só numa parte das cores, arraste na barra e marque um trecho. No gr�
 
 No editor, a roda do mouse aproxima, dois cliques num controle voltam ao padrão e o **?** no topo mostra todos os atalhos.
 
+## Testar sem mexer na edição
+
+Com **Shift**, segure o clique num efeito, numa predefinição ou num estilo de texto: a foto original aparece só com ele. Ao soltar o Shift ou o mouse, a edição volta como estava, e o teste não entra no desfazer. Um efeito é testado com os ajustes que ele tem na camada escolhida.
+
 ## Textos
 
 **Texto** (tecla **A**) põe uma frase em cima da foto, com a cara dos textos de edits. São 22 estilos prontos: Dreamcore, Weirdcore, Breakcore, Glitchcore, Zalgo, Erro, Old web, Webcore, Vaporwave, Y2K, Bubble, Cybersigilism, Phonk, Scenecore, VHS, Câmera, Cinema, Recortes, Grunge, Frutiger Aero, Negativo e Acid. Escreva por cima da frase que já vem, ou peça **Outra frase**. Trocar de estilo não mexe nas palavras que você escreveu, nem no lugar e no tamanho que você escolheu.

@@ -203,6 +203,9 @@ const Layers = (() => {
       return c.convertToBlob({ type: "image/jpeg", quality: 0.85 });
     }
 
+    // uma lista de camadas em cima da foto limpa, sem tocar no que frame() guarda: o teste com Shift
+    const trial = ({ layers }) => full(photo.slice(), w, h, 1, ready(layers), {});
+
     // uma lista de camadas aplicada numa miniatura da foto, para as predefinições
     function tile({ layers, tw, th }) {
       const small = crop(photo, w, h, tw, th), { x0, y0, s } = small;
@@ -218,7 +221,7 @@ const Layers = (() => {
     }
     // um estilo de texto escrito em cima da mesma miniatura, do tamanho que couber
     const look = ({ text, mode, tw, th }) => Lettering.sample(wordsOf(text), crop(photo, w, h, tw, th).data, tw, th, blend, mode);
-    return { open, frame, small, tile, look, ready };
+    return { open, frame, small, trial, tile, look, ready };
   }
 
   /* recorta o meio da foto, ou só do pedaço `from` dela, na proporção pedida e reduz
@@ -301,7 +304,7 @@ const Layers = (() => {
       const texts = [job.text, ...(job.layers || []).map(l => l.text)].filter(Boolean).map(wordsOf);
       if (!texts.every(Lettering.loaded)) await Lettering.load(texts);
       if (job.do === "open") { masks = {}; R.open(job.photo); return [null, []]; }
-      if (job.do === "tile" || job.do === "look") { const d = R[job.do](job); return [d, [d.buffer]]; }
+      if (job.do === "tile" || job.do === "look" || job.do === "trial") { const d = R[job.do](job); return [d, [d.buffer]]; }
       if (job.do === "ready") return [R.ready(job.layers), []];
       if (job.do === "small") return [await R.small(job), []];
       if (job.do === "export") return [await exportFile(job, step), []];

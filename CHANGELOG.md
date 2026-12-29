@@ -1,5 +1,10 @@
 # Versões
 
+## 1.20.0
+
+- Testar sem mexer na edição: com Shift, segure o clique num efeito e a foto original aparece só com ele. Ao soltar o Shift ou o mouse, a sua edição volta como estava, e o teste nem entra no desfazer.
+- Vale também para as predefinições, as suas pilhas de camadas e os estilos de texto. Um efeito é testado com os ajustes que ele tem na camada escolhida, mesmo desligado.
+
 ## 1.19.0
 
 - Efeito Cor falsa, como o False color do Expert RAW: cada faixa de brilho vira uma cor chapada, do roxo e do azul no escuro ao amarelo e ao vermelho no que estoura, com verde e rosa no meio.
