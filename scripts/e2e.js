@@ -49,6 +49,11 @@ const shot = name => page.screenshot({ path: path.join(out, name + ".png") });
 const canvas = (id = "view") => page.evaluate(i => document.getElementById(i).toDataURL(), id);
 const layers = () => page.evaluate(() => [...document.querySelectorAll("#layers .name")].map(n => n.textContent));
 const settle = () => page.waitForTimeout(1200);   // a imagem fica pronta e a edição vai para o disco
+// espera a foto ficar igual a `want`: depois de muitos Ctrl+Z seguidos, um Windows lento passa do tempo do settle
+async function shows(want, msg) {
+  for (let i = 0; i < 20; i++) { if (await canvas() === want) return; await page.waitForTimeout(1000); }
+  assert.fail(msg);
+}
 // quantos pontos da foto mudaram desde a imagem `was`, e o retângulo em volta deles, de 0 a 1: [x0, y0, x1, y1]
 const changes = was => page.evaluate(async was => {
   const old = new Image(), v = document.getElementById("view"), c = document.createElement("canvas"), box = [1, 1, 0, 0];
@@ -454,7 +459,7 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   assert.deepEqual(await page.evaluate(() => { const v = document.getElementById("view"), x = v.getContext("2d"); return [[0, 0], [v.width - 1, 0], [0, v.height - 1], [v.width - 1, v.height - 1]].map(p => [...x.getImageData(...p, 1, 1).data].join()); }), Array(4).fill("0,0,0,255"), "o vidro não acompanhou o corte");
   for (let i = 0; i < 2 + others.length; i++) await page.keyboard.press("Control+z");
   await settle();
-  assert.equal(await tail(), "0 px,90°"); assert.equal(await canvas(), seenBy.echoOn, "Ctrl+Z não devolveu o eco");
+  assert.equal(await tail(), "0 px,90°"); await shows(seenBy.echoOn, "Ctrl+Z não devolveu o eco");
   await page.click("#btnDelete"); await settle();
   assert.equal(await canvas(), under);
 
