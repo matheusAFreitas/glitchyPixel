@@ -240,9 +240,8 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   assert.equal(await canvas(), both, "Ctrl+Z não tirou a aleatória");
 
   // testar com Shift: só o efeito em cima da foto original, e soltar o mouse ou o Shift devolve a edição, sem nenhum passo no desfazer
-  const steps = await layers(), hold = async where => { const b = await page.locator(where).boundingBox(); await page.mouse.move(b.x + 20, b.y + b.height / 2); await page.keyboard.down("Shift"); await page.mouse.down(); };
+  const steps = await layers(), hold = async where => { await page.locator(where).scrollIntoViewIfNeeded(); const b = await page.locator(where).boundingBox(); await page.mouse.move(b.x + 20, b.y + b.height / 2); await page.keyboard.down("Shift"); await page.mouse.down(); };
   const testing = name => until(`o teste de ${name}`, n => !document.getElementById("tag").hidden && document.getElementById("tag").textContent === "Testando: " + n, name);
-  await page.locator("label:has(#waveOn)").scrollIntoViewIfNeeded();
   await hold("label:has(#waveOn)"); await testing("Onda");
   const tried = await canvas(); await shot("6-testar");
   assert.ok(tried !== both && tried !== clean, "o teste não mostrou o efeito");
