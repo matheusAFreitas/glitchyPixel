@@ -203,8 +203,10 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   await page.keyboard.press("Control+z"); await settle();
   assert.equal(await canvas(), both, "Ctrl+Z não desfez o número");
   await page.click("#btnSavePreset"); await page.fill("#presetName", "Teste e2e");
-  await page.click("[data-what=all]"); await page.click("#presetForm [type=submit]");
+  assert.equal(await page.getAttribute("[data-what=all]", "aria-pressed"), "true", "com duas camadas, o normal é salvar todas");
+  await page.click("#presetForm [type=submit]");
   await info("salva: Teste e2e");
+  assert.equal(JSON.parse(fs.readFileSync(path.join(data, "presets.json"))).find(p => p.name === "Teste e2e").layers.length, 2, "a predefinição não guardou as duas camadas");
 
   // o original liga e desliga com um clique; lado a lado, aparecem os dois
   await page.click("#btnOriginal"); await settle();
