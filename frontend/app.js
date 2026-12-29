@@ -1062,7 +1062,7 @@
      Uma com `state` vale para a camada escolhida; uma com `layers` troca todas.
      Com um texto escolhido, a lista é a dos estilos de texto, que têm `text` e, se não for a
      normal, a mistura em `mode`: "s:" de fábrica (styles.js) e "v:" da pessoa. */
-  let presets = [], unknown = [], lastLook = null, saveAll = false;   // unknown: as que esta versão não entende, que ficam no arquivo como estão
+  let presets = [], unknown = [], lastLook = null, saveAll = false, asked = "";   // unknown: as que esta versão não entende, que ficam no arquivo como estão
   const TW = 128, TH = 88, drawn = new Map();       // predefinição -> miniatura feita com a foto atual
   const Store = native
     ? { load: () => native.LoadPresets(), save: list => native.SavePresets(list) }
@@ -1215,12 +1215,18 @@
 
   const single = () => cur() || (layers.length === 1 && !layers[0].text ? layers[0] : null);   // a camada de "Só esta camada"
   function presetForm(open) {
-    $("presetForm").hidden = !open; setSaveAll(false); syncForm();
+    $("presetForm").hidden = !open; asked = ""; syncForm();
     if (open) { $("presetName").value = ""; $("presetName").focus(); }
   }
-  function syncForm() { const l = single(), one = !!l && (l.text || layers.length < 2); $("presetWhat").hidden = !l || one; if (!l || one) setSaveAll(!l); }
-  function setSaveAll(on) { saveAll = on; press($("presetWhat").children, b => (b.dataset.what === "all") === on); }
-  for (const b of $("presetWhat").children) b.addEventListener("click", () => setSaveAll(b.dataset.what === "all"));
+  // o que salvar: todas as camadas, a não ser que a pessoa peça só uma. Com um texto escolhido, a lista é a dos estilos, e o normal é salvar o dele
+  function syncForm() {
+    const l = single(), choice = !!l && layers.length > 1;
+    saveAll = !l || (choice && (asked ? asked === "all" : !l.text));
+    $("presetWhat").hidden = !choice;
+    for (const b of $("presetWhat").children) if (b.dataset.what === "one") b.textContent = l && l.text ? "Só o estilo" : "Só esta camada";
+    press($("presetWhat").children, b => (b.dataset.what === "all") === saveAll);
+  }
+  for (const b of $("presetWhat").children) b.addEventListener("click", () => { asked = b.dataset.what; syncForm(); });
   $("btnSavePreset").addEventListener("click", () => presetForm($("presetForm").hidden));
   $("btnPresetCancel").addEventListener("click", () => presetForm(false));
   $("presetName").addEventListener("keydown", e => { if (e.key === "Escape") { e.stopPropagation(); presetForm(false); } });

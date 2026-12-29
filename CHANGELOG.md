@@ -1,5 +1,10 @@
 # Versões
 
+## 1.21.0
+
+- Salvar uma predefinição agora guarda todas as camadas da edição. Para guardar uma só, escolha "Só esta camada" embaixo do nome.
+- Com um texto escolhido, também dá para salvar todas as camadas, e não só o estilo do texto.
+
 ## 1.20.0
 
 - Testar sem mexer na edição: com Shift, segure o clique num efeito e a foto original aparece só com ele. Ao soltar o Shift ou o mouse, a sua edição volta como estava, e o teste nem entra no desfazer.
