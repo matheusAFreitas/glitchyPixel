@@ -347,6 +347,13 @@ test("céu: troca o céu, e deixa o poste, o viaduto e o que está embaixo dele"
   assert.ok(same(run(wall, VW, VH, skyFx), wall), "numa foto sem céu, nada muda");
 });
 
+test("céu: pega embaixo de uma copa que não vai de lado a lado, e nos vãos entre as folhas", () => {
+  const leaf = (x, y) => x < 100 && y >= 70 && y < 190 && !(x >= 40 && x < 52 && y >= 168 && y < 182), look = (x, y) => (leaf(x, y) ? [24, 30, 16] : x > 190 && y > 40 ? [90, 86, 84] : [240 - y / 60, 243 - y / 60, 247 - y / 60]);
+  const out = run(paint(VW, VH, look), VW, VH, skyFx);
+  for (const [x, y] of [[20, 20], [150, 120], [150, 280], [95, 215], [50, 215], [8, 215], [8, 290], [46, 175]]) assert.ok(blue(at(out, VW, x, y)), `${x}, ${y}: ${at(out, VW, x, y)}`);
+  for (const [x, y] of [[20, 120], [80, 100], [220, 200]]) assert.ok(at(out, VW, x, y).every((v, c) => Math.abs(v - look(x, y)[c]) < 12), `${x}, ${y}: ${at(out, VW, x, y)}`);
+});
+
 test("água: só pega da linha para baixo", () => {
   const out = run(town, VW, VH, { waterOn: true, waterAt: 60, waterWave: 50 });
   for (let y = 0; y < VH * 0.5; y++) for (let x = 0; x < VW; x++) assert.deepEqual(at(out, VW, x, y), at(town, VW, x, y));

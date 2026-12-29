@@ -1,5 +1,10 @@
 # Versões
 
+## 1.21.1
+
+- Efeito Céu: agora ele também pega o céu embaixo da copa de uma árvore e nos vãos perto dela. Antes parava numa linha reta, da largura da copa. O que está embaixo de um viaduto que atravessa a foto continua de fora.
+- As edições que já usam o Céu mudam nessas partes.
+
 ## 1.21.0
 
 - Salvar uma predefinição agora guarda todas as camadas da edição. Para guardar uma só, escolha "Só esta camada" embaixo do nome.
