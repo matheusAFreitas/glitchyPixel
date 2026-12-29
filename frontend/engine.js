@@ -239,7 +239,19 @@ const Engine = (() => {
     const under = new Float32Array(n), long = gh * 0.05;
     for (let x = 0; x < gw; x++) for (let y = 0, run = 0, shut = 0; y < gh; y++) { const p = y * gw + x; run = sky[p] ? 0 : run + 1; if (run > long) shut = 1; under[p] = shut; }
     const roof = soften(under, gw, gh, Math.max(1, Math.round(gw * 0.05)));
-    end = 0; for (let g = 0; g < n; g++) { if (sky[g] && under[g] && roof[g] > 0.62) sky[g] = cloud[g] = 0; end += sky[g]; }
+    const hid = Uint8Array.from(sky, (v, g) => (v && under[g] && roof[g] > 0.62 ? 1 : 0));
+    /* mas o que está embaixo de uma copa que não vai de lado a lado é: chega-se lá, pelo lado, vindo do céu aberto, por
+       uma passagem larga e sem mudar de cor. Dali se alcançam os vãos entre as folhas. */
+    const room = soften(sky, gw, gh, Math.max(1, Math.round(gw * 0.012))), back = []; end = 0;
+    for (let g = 0; g < n; g++) if (sky[g] && !hid[g] && room[g] > 0.93) queue[end++] = g;
+    for (const [ways, open] of [[steps.slice(0, 4), 0.93], [[...steps, [0, -4, 8, 14]], 0]]) {
+      if (!open) { end = 0; for (const g of back) queue[end++] = g; }
+      for (let i = 0; i < end; i++) {
+        const p = queue[i], x = p % gw, y = (p / gw) | 0;
+        for (const [dx, dy, near, whole] of ways) { const u = x + dx, v = y + dy, q = v * gw + u; if (u >= 0 && u < gw && v >= 0 && v < gh && hid[q] && room[q] >= open && far(q, a, p) < near * k && far(q, mean, p) < whole * k) { hid[q] = 0; back.push(q); queue[end++] = q; } }
+      }
+    }
+    end = 0; for (let g = 0; g < n; g++) { if (hid[g]) sky[g] = cloud[g] = 0; end += sky[g]; }
     if (end < n * 0.04) return null;
     // até onde ele desce, e a cor dele em volta de cada ponto
     let seen = 0, low = gh; for (let y = 0; y < gh && seen < end * 0.97; y++) { for (let x = 0; x < gw; x++) seen += sky[y * gw + x]; low = y + 1; }
