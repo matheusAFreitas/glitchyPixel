@@ -378,7 +378,7 @@ dialog .buttons button { flex: none; padding: 0 16px; }
 #maskTool button { padding: 0 4px; } #shapeKind { margin-bottom: 8px; }
 kbd { font: inherit; font-size: 12px; background: var(--fill); border-radius: 3px; padding: 2px 6px; margin-right: 3px; white-space: nowrap; }
 
-@media (max-width: 1180px) {
+@media (max-width: 1260px) {
   #editor { grid-template-columns: 240px minmax(0, 1fr) 280px; }
   [data-view=edit] h1 { font-size: 0; margin-right: 0; }
   #interp button { padding: 0 6px; }
@@ -386,4 +386,5 @@ kbd { font: inherit; font-size: 12px; background: var(--fill); border-radius: 3p
   [data-view=edit] #btnUpdate:not(.news) { display: none; }
   #views button { padding: 0 9px; }
 }
-@media (max-width: 1000px) { [data-view=edit] header { gap: 4px; } header .zoom .wide { padding: 0 5px; } #btnFit { min-width: 50px; } #btnPost, #btnExport { padding: 0 9px; } #btnCrop, #btnText, #btnClone { font-size: 0; gap: 0; padding: 0 7px; } }
+@media (max-width: 1400px) { #btnCrop, #btnText, #btnClone { font-size: 0; gap: 0; padding: 0 7px; } }
+@media (max-width: 1000px) { [data-view=edit] header { gap: 4px; } header .zoom .wide { padding: 0 5px; } #btnFit { min-width: 50px; } #btnPost, #btnExport { padding: 0 9px; } }

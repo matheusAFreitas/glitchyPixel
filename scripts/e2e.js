@@ -623,6 +623,7 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
   const first = await canvas(), size = `${W} × ${H}`;
   await page.click("#btnClone"); await opened("praia.jpg cópia 1 ·", size); await settle();
   assert.equal(await canvas(), first, "a cópia não começou com a edição da foto");
+  assert.ok(await page.evaluate(() => { const h = document.querySelector("header"); return h.scrollWidth <= h.clientWidth; }), "os botões do topo não cabem na janela");
   await preset("b:Chuva"); await settle();
   const second = await canvas(); assert.notEqual(second, first);
   await shot("21-copia");
