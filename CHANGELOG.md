@@ -1,5 +1,12 @@
 # Versões
 
+## 1.22.0
+
+- Clonar uma foto, para testar várias edições dela: a mesma foto aparece mais de uma vez na lista, e o que você muda numa cópia não mexe nas outras. O arquivo da foto não é duplicado.
+- No editor, use o botão Clonar ou Ctrl+D: você continua na cópia, e a edição de antes fica guardada como estava. Na tela Fotos, o botão aparece com o mouse em cima da foto.
+- A cópia começa com a edição da foto. Com Shift, ela começa sem edição.
+- As cópias ficam ao lado da foto, com o número delas, e passar de uma para outra é rápido, mesmo em RAW. A lixeira apaga só aquela cópia.
+
 ## 1.21.2
 
 - Efeito Céu: agora ele pega também o céu cercado, como o de dentro de uma roda-gigante, entre os raios, ou o de trás de uma estrutura de metal. Vale para céu azul, cinza ou de fim de tarde.

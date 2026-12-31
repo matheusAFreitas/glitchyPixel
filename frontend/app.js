@@ -11,7 +11,7 @@
   const body = document.body;
 
   /* ---------- o que está sendo editado ---------- */
-  let photo = null;      // { name, path, key, w, h, el }, ou com `raw` no lugar de `el`
+  let photo = null;      // { name, path, key, copy, w, h, el }, ou com `raw` no lugar de `el`
   let layers = [];       // de baixo para cima (ver layers.js); aqui também têm name, auto (nome dado pelo app) e preset
   let masks = {};        // chave (ver layers.js) -> { v, data }. Cada traço cria outro objeto, e o desfazer guarda os antigos
   let D = clone(R.NEUTRAL);
@@ -292,7 +292,9 @@
       return { layers: doc.layers.map(l => renamed({ ...Layers.NEW, hold: !found[l.id], name: "Camada", auto: false, preset: "", ...l, fx: Layers.renewed({ ...clone(E.BASE), ...l.fx }) })),
         masks: found, D: { ...R.NEUTRAL, ...doc.dev }, crop: doc.crop, sel: doc.sel, stale: doc.stale };
     }
-    return { read, text, save, finish, waiting, opened(stale) { saved = state(); step = take(); due = !!stale; } };
+    // a edição da tela passou a ser de outra cópia: grava de novo, agora no lugar dela
+    function again() { saved = ""; save(); }
+    return { read, text, save, again, finish, waiting, opened(stale) { saved = state(); step = take(); due = !!stale; } };
   })();
 
   /* ---------- palco ---------- */
@@ -1477,7 +1479,7 @@
   }
 
   /* ---------- telas ---------- */
-  const library = native ? makeLibrary({ native, open(p) { if (body.dataset.view === "photos") settle(); if (p) openPath(p); else openDemo(); } }) : null;
+  const library = native ? makeLibrary({ native, clone: clonePhoto, remove: removeClone, open(p) { if (body.dataset.view === "photos") settle(); if (p) openPath(p); else openDemo(); } }) : null;
   const exported = native ? makeExports({ native, library, open(p) { settle(); openPath(p); } }) : null;
   // o segundo clique de um clique duplo na grade não pode cair num controle do editor que acabou de aparecer
   let settling = 0;
@@ -1491,7 +1493,7 @@
     remember();
   }
   // se o app fechar com uma foto no editor, mesmo por queda de energia, ele reabre nela
-  function remember() { if (library) library.last = (body.dataset.view === "edit" && photo && photo.path) || ""; }
+  function remember() { if (library) library.last = body.dataset.view === "edit" ? photo : null; }
   function setFilm(on) { body.classList.toggle("nofilm", !on); $("btnFilm").setAttribute("aria-pressed", String(on)); if (library) { if (library.film !== on) library.film = on; library.reveal(); } }
   $("goPhotos").addEventListener("click", () => (native ? setView("photos") : pickFile()));
   $("goEdit").addEventListener("click", () => setView("edit"));
@@ -1506,7 +1508,7 @@
   // a foto em `photo` está pronta para mexer
   function ready() {
     loading(false); stage.reset(); paint(); remember();
-    $("goEdit").disabled = false; exportable(); $("btnPost").disabled = false;
+    $("goEdit").disabled = false; exportable(); $("btnPost").disabled = false; $("btnClone").disabled = !photo.key;
   }
 
   // desiste da foto que estava abrindo e volta para a de antes
@@ -1518,20 +1520,22 @@
 
   // pelo caminho, dentro do app: traz junto a edição guardada. `again` é a foto
   // em que o app foi fechado
-  async function openPath({ path, key, name }, again) {
+  async function openPath({ path, key, name, copy = 0 }, again) {
     if (photo && key && photo.key === key) { if (body.classList.contains("loading")) back(); setView("edit"); return; }
     const turn = start();
-    setView("edit"); $("photoInfo").textContent = name || "";
+    setView("edit"); $("photoInfo").textContent = (name || "") + (copy ? ` cópia ${copy}` : "");
     if (key) { library.mark({ key }); broken.delete(key); }
     try {
       await leave();
-      const p = await native.OpenPhoto(path);
+      const p = await native.OpenPhoto(path, copy);
       if (Edits.waiting.has(p.key)) p.edit = await Edits.text(Edits.waiting.get(p.key));
       if (turn !== opening) return;
       if (p.type === "folder") { back(); await library.show(p.path); setView("photos"); return; }
       if (!p.type) throw new Error("tipo");
       if (again && p.edit) p.hello = "De volta à última foto, com a edição do jeito que estava.";
       library.mark(p); placeholder(p);
+      // outra cópia da foto que já está aberta: o arquivo é o mesmo e não precisa ser lido de novo
+      if (photo && photo.key && photo.path === p.path && originOf(photo) === originOf(p)) { await begin({ ...photo, key: p.key, copy: p.copy }, p.edit, p.hello); return; }
       if (p.type === "image/x-canon-cr3") say("Revelando o RAW…", { stay: true });
       const res = await fetch("/api/photo?f=" + encodeURIComponent(p.path));
       if (!res.ok) throw new Error(await res.text());
@@ -1539,6 +1543,45 @@
       if (turn === opening) await load(turn, new File([blob], p.name, { type: p.type }), p);
     } catch (err) { if (turn === opening && key) broken.add(key); failed(turn, err, again); }
   }
+
+  /* ---------- cópias da foto ----------
+     A mesma foto mais de uma vez na lista, cada uma com a sua edição (ver clones.go). */
+  const originOf = p => p.key.slice(0, 32);
+  let cloning = false;
+  // faz uma cópia de p, com a edição dela ou, com `clean`, sem nenhuma
+  async function clonePhoto(p, clean) {
+    if (cloning) return null;
+    cloning = true;
+    try {
+      if (photo) { History.commit(); await idle(); await Edits.finish(); }
+      const made = await native.ClonePhoto(p.key, !!clean);
+      library.cloned(p.key, made);
+      say(`Cópia ${made.copy} de ${p.name} criada${clean ? ", sem edição" : ""}. O que você mudar nela não mexe na outra.`);
+      return made;
+    } catch (err) { console.error(err); say("Não consegui clonar a foto. Confira se o disco está cheio.", { bad: true }); return null; }
+    finally { cloning = false; }
+  }
+  // no editor, a cópia toma o lugar da foto na tela, e a de antes fica guardada como estava
+  async function cloneOpen(clean) {
+    if (!native || !photo || !photo.key || body.classList.contains("loading")) return;
+    endTyping(); closeCrop(true); if (build) finish(false);
+    const now = photo, made = await clonePhoto(now, clean);
+    if (!made || photo !== now || body.classList.contains("loading")) return;
+    if (clean) { const { path, name } = now; await openPath({ path, name, ...made }); return; }
+    photo.key = made.key; photo.copy = made.copy;
+    Edits.again(); library.mark(photo); showInfo(); remember();
+  }
+  async function removeClone(p) {
+    try {
+      if (photo) { History.commit(); await idle(); await Edits.finish(); }
+      await native.DeleteClone(p.key);
+    } catch (err) { console.error(err); say("Não consegui apagar a cópia.", { bad: true }); return; }
+    Edits.waiting.delete(p.key); library.removed(p.key); say(`Cópia ${p.copy} de ${p.name} apagada.`);
+    if (photo && photo.key === p.key) { photo = null; $("goEdit").disabled = $("btnPost").disabled = $("btnClone").disabled = true; exportable(); showInfo(); }
+  }
+  $("btnClone").hidden = !native;
+  $("btnClone").addEventListener("click", e => { if (e.detail < 2) cloneOpen(e.shiftKey); });
+
   async function openFile(file) {
     if (!file) return;
     const turn = start();
@@ -1566,7 +1609,7 @@
   // enquanto a foto grande carrega, a miniatura dela já aparece
   function placeholder(p) {
     const now = opening, img = new Image();
-    img.src = `/api/thumb?f=${encodeURIComponent(p.path)}&v=${p.key}-${p.edit.length}`;
+    img.src = `/api/thumb?f=${encodeURIComponent(p.path)}&v=${p.key}-${p.edit.length}${p.copy ? "&copy=" + p.copy : ""}`;
     img.decode().then(() => {
       if (now !== opening || !body.classList.contains("loading")) return;
       const k = PREVIEW_LONG / Math.max(img.width, img.height);
@@ -1599,7 +1642,7 @@
     } catch (_) { return null; }
   }
   async function load(turn, file, p) {
-    const more = { name: p.name, path: p.path, key: p.key, folder: p.folder, info: p.info || { size: file.size }, exif: p.exif || "" };
+    const more = { name: p.name, path: p.path, key: p.key, copy: p.copy, folder: p.folder, info: p.info || { size: file.size }, exif: p.exif || "" };
     if (/\.cr3$/i.test(file.name)) {
       const raw = await rawWorker({ file, long: PREVIEW_LONG }, true);
       raw.file = file; raw.base = R.baseExposure(raw, raw.thumb ? await thumbLuma(raw.thumb) : null); delete raw.thumb;
@@ -1653,7 +1696,7 @@
     box.replaceChildren();
     if (!photo) return;
     const { w, h } = crop || photo;
-    box.append(el("b", "", photo.name), ` ${w} × ${h}${photo.raw ? ", " + photo.raw.model : ""}`);
+    box.append(el("b", "", photo.name), photo.copy ? ` cópia ${photo.copy} · ` : " ", `${w} × ${h}${photo.raw ? ", " + photo.raw.model : ""}`);
     box.title = crop ? `Cortada. A foto inteira tem ${photo.w} × ${photo.h}.` : "";
     const { camera, lens, focal, shutter, aperture, iso, taken, size } = photo.info || {}, day = /^(\d{4}):(\d\d):(\d\d) (\d\d:\d\d)/.exec(taken || "");
     const number = (v, places) => v.toLocaleString("pt-BR", { maximumFractionDigits: places });
@@ -1702,7 +1745,7 @@
   async function exportImage(ask) {
     if (!photo || exporting || body.classList.contains("loading")) return;
     exporting = true; endTyping(); closeCrop(true); if (build) finish(false);
-    const name = photo.name.replace(/\.[^.]+$/, "") + "-glitch.png";
+    const name = photo.name.replace(/\.[^.]+$/, "") + (photo.copy ? "-copia" + photo.copy : "") + "-glitch.png";
     let target = { name, type: "image/png" };
     // a edição pode mudar, e até a foto, enquanto o arquivo é feito: vale a do clique
     History.commit(); await idle();
@@ -1820,7 +1863,7 @@
     const p = library && library.next(d, broken);
     if (!p) return;
     if (!body.classList.contains("loading")) { openPath(p); return; }
-    start(); library.mark({ key: p.key }); $("photoInfo").textContent = p.name;
+    start(); library.mark({ key: p.key }); $("photoInfo").textContent = p.name + (p.copy ? ` cópia ${p.copy}` : "");
     stepping = setTimeout(() => { const { view } = body.dataset; openPath(p); setView(view); }, 150);
   }
   // o ajuste principal de cada ferramenta da máscara, pelas teclas [ e ] ou por Shift e a roda, e a borda macia, por Shift com as mesmas teclas
@@ -1859,6 +1902,7 @@
       if (k === "z") return run(e.shiftKey ? History.redo : History.undo);
       if (k === "y") return run(History.redo);
       if (k === "j") return run(duplicate);
+      if (k === "d") return run(() => { if (!e.repeat) cloneOpen(e.shiftKey); });
       if (k === "n" && e.shiftKey) return run(newLayer);
       if (k === "0") return run(stage.reset);
       if (k === "=" || k === "+") return run(() => stage.zoom(1.5));
@@ -1909,7 +1953,7 @@
       if (last) loading(true); else setView("photos");
       await library.start(); setFilm(library.film);
       // esquece a foto até ela abrir: se for ela que derruba o app, ele não fica preso nisso
-      if (last) { library.last = ""; openPath({ path: last, name: last.split(/[\\/]/).pop() }, true); }
+      if (last) { library.last = null; openPath({ ...last, name: last.path.split(/[\\/]/).pop() }, true); }
     }
     try { await loadPresets(); }
     catch (err) { console.error(err); say("Não consegui ler as suas predefinições.", { bad: true }); }

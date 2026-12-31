@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -31,10 +32,12 @@ type Place struct {
 	Kind string `json:"kind"`
 }
 
-// Photo é um arquivo que o app abre. As datas são em ms desde 1970.
+// Photo é um arquivo que o app abre, ou uma cópia dele (clones.go). As datas são
+// em ms desde 1970.
 type Photo struct {
 	Link
 	Key    string `json:"key"`
+	Copy   int    `json:"copy"` // o número da cópia; 0 é a própria foto
 	Mod    int64  `json:"mod"`
 	Edited int64  `json:"edited"` // quando a edição dela foi guardada; 0 se não há
 	Cloud  bool   `json:"cloud"`  // só na nuvem: ler o arquivo faria o Windows baixar
@@ -82,7 +85,7 @@ func (a *App) ListFolder(dir string) (*Folder, error) {
 		up = filepath.Dir(up)
 		f.Parents = append([]Link{linkTo(up)}, f.Parents...)
 	}
-	edits := a.editTimes()
+	edits, copies := a.edits()
 	for _, e := range entries {
 		if strings.HasPrefix(e.Name(), ".") || strings.HasPrefix(e.Name(), "$") {
 			continue
@@ -98,7 +101,10 @@ func (a *App) ListFolder(dir string) (*Folder, error) {
 			f.Folders = append(f.Folders, Link{e.Name(), file})
 		case mimeOf(file) != "":
 			key := photoKey(st)
-			f.Photos = append(f.Photos, Photo{Link{e.Name(), file}, key, st.ModTime().UnixMilli(), edits[key], onlyInCloud(st)})
+			for _, n := range append([]int{0}, copies[key]...) {
+				id := copyKey(key, n)
+				f.Photos = append(f.Photos, Photo{Link{e.Name(), file}, id, n, st.ModTime().UnixMilli(), edits[id], onlyInCloud(st)})
+			}
 		}
 	}
 	a.setDir(dir)
@@ -135,17 +141,25 @@ func photoKey(st os.FileInfo) string {
 
 func (a *App) editFile(key, ext string) string { return filepath.Join(a.dataDir, "edits", key+ext) }
 
-func (a *App) editTimes() map[string]int64 {
-	times := map[string]int64{}
+// edits diz quando cada edição foi guardada, em ms, e que cópias cada foto tem.
+func (a *App) edits() (times map[string]int64, copies map[string][]int) {
+	times, copies = map[string]int64{}, map[string][]int{}
 	entries, _ := os.ReadDir(filepath.Join(a.dataDir, "edits"))
 	for _, e := range entries {
 		if key, ok := strings.CutSuffix(e.Name(), ".json"); ok {
 			if st, err := e.Info(); err == nil {
 				times[key] = st.ModTime().UnixMilli()
 			}
+		} else if id, ok := strings.CutSuffix(e.Name(), cloneExt); ok {
+			if key, n, ok := splitKey(id); ok && n > 0 {
+				copies[key] = append(copies[key], n)
+			}
 		}
 	}
-	return times
+	for _, list := range copies {
+		slices.Sort(list)
+	}
+	return times, copies
 }
 
 // Opened é a foto que a página vai abrir. Os bytes ela busca em /api/photo.
@@ -154,13 +168,15 @@ type Opened struct {
 	Folder string `json:"folder"`
 	Type   string `json:"type"` // "folder" se for uma pasta, "" se não for uma foto
 	Key    string `json:"key"`
+	Copy   int    `json:"copy"`
 	Edit   string `json:"edit"` // a edição guardada, em JSON, ou ""
 	Info   Info   `json:"info"`
 	Exif   []byte `json:"exif"` // o que vai junto na exportação; a página só devolve
 }
 
-// OpenPhoto confere se a foto ainda existe e traz a edição guardada dela.
-func (a *App) OpenPhoto(file string) (*Opened, error) {
+// OpenPhoto confere se a foto ainda existe e traz a edição guardada dela, ou da
+// cópia de número n. Uma cópia que já foi apagada abre a própria foto.
+func (a *App) OpenPhoto(file string, n int) (*Opened, error) {
 	st, err := os.Stat(file)
 	if err != nil {
 		return nil, err
@@ -169,6 +185,11 @@ func (a *App) OpenPhoto(file string) (*Opened, error) {
 		return &Opened{Link: linkTo(file), Type: "folder"}, nil
 	}
 	key := photoKey(st)
+	if n > 0 && a.isClone(copyKey(key, n)) {
+		key = copyKey(key, n)
+	} else {
+		n = 0
+	}
 	edit, err := os.ReadFile(a.editFile(key, ".json"))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
@@ -176,14 +197,18 @@ func (a *App) OpenPhoto(file string) (*Opened, error) {
 	dir := filepath.Dir(file)
 	a.setDir(dir)
 	x := readExif(file)
-	return &Opened{Link{st.Name(), file}, dir, mimeOf(file), key, string(edit), x.Info, x.block(0, 0)}, nil
+	return &Opened{Link{st.Name(), file}, dir, mimeOf(file), key, n, string(edit), x.Info, x.block(0, 0)}, nil
 }
 
 // SaveEdit guarda a edição de uma foto e a miniatura dela, um JPEG em base64.
 // Sem edição, apaga a que havia. Devolve quando foi guardada, em ms, ou 0.
 func (a *App) SaveEdit(key, edit, thumb string) (int64, error) {
-	if b, err := hex.DecodeString(key); err != nil || len(b) != 16 {
+	_, n, ok := splitKey(key)
+	if !ok {
 		return 0, errors.New("foto desconhecida")
+	}
+	if n > 0 && !a.isClone(key) {
+		return 0, nil // a cópia foi apagada: não sobra uma edição sem dono
 	}
 	if edit == "" {
 		for _, ext := range []string{".json", ".jpg"} {

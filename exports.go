@@ -77,7 +77,7 @@ func (a *App) Exports(dir string, look []string) []Photo {
 		id := strings.ToLower(filepath.Clean(f))
 		if st, err := os.Stat(f); err == nil && !st.IsDir() && !seen[id] {
 			seen[id] = true
-			list = append(list, Photo{Link{st.Name(), f}, photoKey(st), st.ModTime().UnixMilli(), 0, onlyInCloud(st)})
+			list = append(list, Photo{Link{st.Name(), f}, photoKey(st), 0, st.ModTime().UnixMilli(), 0, onlyInCloud(st)})
 		}
 	}
 	return list

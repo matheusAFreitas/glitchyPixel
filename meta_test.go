@@ -29,7 +29,7 @@ var (
 // open grava uma foto, abre como a página faz e devolve o cabeçalho que ela manda de volta na exportação.
 func open(t *testing.T, a *App, name string, body []byte) string {
 	t.Helper()
-	p, err := a.OpenPhoto(write(t, filepath.Join(t.TempDir(), name), body))
+	p, err := a.OpenPhoto(write(t, filepath.Join(t.TempDir(), name), body), 0)
 	if err != nil {
 		t.Fatal(err)
 	}

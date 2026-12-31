@@ -1,11 +1,12 @@
 "use strict";
 /* glitchyPixel: as fotos. Navega pelas pastas, mostra as miniaturas que o app.go
    faz e avisa qual foi clicada. A mesma lista aparece na tela Fotos (a grade) e
-   embaixo do editor (a tira). open(foto): a pessoa escolheu uma. */
-function makeLibrary({ native, open }) {
+   embaixo do editor (a tira). open(foto): a pessoa escolheu uma. clone(foto, limpa)
+   e remove(foto): os botões de fazer uma cópia e de apagar uma (ver clones.go). */
+function makeLibrary({ native, open, clone, remove }) {
   const { $, el, icon, button, press, say } = UI;
   const grid = $("grid"), film = $("film"), shelf = $("shelf");
-  const S = { folder: "", recents: [], sort: "date", film: true, last: "", post: null, exportTo: "" };   // o que fica guardado em settings.json
+  const S = { folder: "", recents: [], sort: "date", film: true, last: "", lastCopy: 0, post: null, exportTo: "" };   // o que fica guardado em settings.json
   let folder = null, photos = [], current = "", places = [];
   const cells = new Map();                   // chave da foto -> as células dela, na grade e na tira
 
@@ -14,27 +15,56 @@ function makeLibrary({ native, open }) {
   const names = new Intl.Collator("pt-BR", { numeric: true });
 
   const thumbs = UI.thumbs();
-  const thumbOf = p => `/api/thumb?f=${encodeURIComponent(p.path)}&v=${p.mod}-${p.edited}`;
+  const thumbOf = p => `/api/thumb?f=${encodeURIComponent(p.path)}&v=${p.mod}-${p.edited}${p.copy ? "&copy=" + p.copy : ""}`;
+  const originOf = key => key.slice(0, 32);  // a chave da foto, sem o número da cópia
 
   // o segundo clique de um clique duplo cai no que o primeiro acabou de pôr ali: não vale
-  const once = run => e => { if (e.detail < 2) run(); };
+  const once = run => e => { if (e.detail < 2) run(e); };
+  // um botão dentro da célula, que já é um botão: por isso é um span, e o clique não passa para ela
+  function tool(name, title, run) {
+    const b = el("span", "do " + name);
+    b.setAttribute("role", "button"); b.title = title; b.setAttribute("aria-label", title.split("\n")[0]);
+    b.addEventListener("click", e => { e.stopPropagation(); run(e, b); });
+    return b;
+  }
+  function tools(p) {
+    const box = el("span", "tools");
+    const copy = tool("clone", "Clonar a foto, com a edição dela (Ctrl+D)\nCom Shift: clonar sem a edição", e => { if (e.detail < 2) clone(p, e.shiftKey); });
+    copy.append(icon("copy"), "Clonar"); box.append(copy);
+    if (p.copy) box.append(tool("erase", "Apagar esta cópia (Delete)\nA foto e as outras cópias ficam", (_, b) => {
+      if (b.dataset.armed) { remove(p); return; }
+      b.dataset.armed = "1"; b.replaceChildren("Apagar?");
+      setTimeout(() => { delete b.dataset.armed; b.replaceChildren(icon("trash")); }, 2500);
+    }));
+    if (p.copy) box.lastChild.append(icon("trash"));
+    return box;
+  }
   function cell(p, tag) {
     const b = button("cell", "", once(() => open(p))), box = el("span", "thumb"), img = el("img"), dot = p.name.lastIndexOf(".");
     img.alt = ""; img.draggable = false; img.dataset.src = thumbOf(p);
-    box.append(img); b.append(box); b.title = p.name;
+    box.append(img); b.append(box); b.title = p.name + (p.copy ? ` (cópia ${p.copy})` : "");
     b.classList.toggle("edited", p.edited > 0); b.classList.toggle("current", p.key === current);
     if (p.cloud && !p.edited) { box.classList.add("cloud"); box.append(icon("cloud")); b.title += " (na nuvem: abrir vai baixar)"; }
     else thumbs.watch(img);
-    if (tag) { const t = el("span", "name"); t.append(el("span", "", p.name.slice(0, dot)), el("i", "", p.name.slice(dot + 1).toUpperCase())); b.append(t); }
+    if (tag) {
+      const t = el("span", "name"); t.append(el("span", "", p.name.slice(0, dot)));
+      if (p.copy) t.append(el("em", "", "cópia " + p.copy));
+      t.append(el("i", "", p.name.slice(dot + 1).toUpperCase())); b.append(t, tools(p));
+    } else if (p.copy) b.append(el("em", "", p.copy));
     cells.set(p.key, [...(cells.get(p.key) || []), b]);
     return b;
   }
 
   /* ---------- a pasta aberta ----------
      As fotos com edição vêm primeiro, da mexida por último para a mais antiga (ou
-     por nome), e depois as outras. */
+     por nome), e depois as outras. Uma foto e as suas cópias ficam sempre juntas, no
+     lugar da que foi mexida por último. */
   const byName = (a, b) => names.compare(a.name, b.name), byDate = (a, b) => b.mod - a.mod || byName(b, a);
-  const order = () => photos.sort((a, b) => (b.edited > 0) - (a.edited > 0) || (S.sort === "name" ? byName(a, b) : b.edited - a.edited || byDate(a, b)));
+  function order() {
+    const at = new Map(), edited = p => at.get(originOf(p.key));
+    for (const p of photos) at.set(originOf(p.key), Math.max(p.edited, edited(p) || 0));
+    photos.sort((a, b) => (edited(b) > 0) - (edited(a) > 0) || (S.sort === "name" ? byName(a, b) : edited(b) - edited(a) || byDate(a, b)) || a.copy - b.copy);
+  }
   // a edição de alguma foto mudou: põe as mesmas células na ordem nova. Só com a
   // grade à vista, para a tira não sair do lugar enquanto a pessoa edita
   function arrange() {
@@ -116,6 +146,13 @@ function makeLibrary({ native, open }) {
   }
 
   UI.arrows(grid, shelf, c => c.classList.contains("current"));   // a partir da foto aberta
+  // clonar e apagar pelo teclado, na foto em que as setas estão
+  grid.addEventListener("keydown", e => {
+    const cell = e.target.closest(".cell"), k = e.key.toLowerCase();
+    const press = where => { const b = cell && cell.querySelector(where); if (b) { e.preventDefault(); b.dispatchEvent(new MouseEvent("click", { bubbles: true, shiftKey: e.shiftKey })); } };
+    if (e.repeat) return;
+    if (k === "d" && (e.ctrlKey || e.metaKey)) press(".clone"); else if (k === "delete") press(".erase");
+  });
   film.addEventListener("wheel", e => { if (!e.deltaX) film.scrollLeft += e.deltaY; }, { passive: true });
   for (const b of $("sort").children) b.addEventListener("click", () => { S.sort = b.dataset.sort; render(); save(); });
   $("btnFolder").addEventListener("click", pick);
@@ -130,8 +167,11 @@ function makeLibrary({ native, open }) {
     },
     show, refresh, pick, reveal,
     // a foto que está no editor, para o app reabrir nela
-    get last() { return S.last; },
-    set last(path) { if (S.last !== path) { S.last = path; save(); } },
+    get last() { return S.last ? { path: S.last, copy: S.lastCopy } : null; },
+    set last(p) {
+      const path = (p && p.path) || "", copy = (p && p.copy) || 0;
+      if (S.last !== path || S.lastCopy !== copy) { S.last = path; S.lastCopy = copy; save(); }
+    },
     // o que a janela da legenda lembra (ver post.js)
     get post() { return S.post; },
     set post(p) { S.post = p; save(); },
@@ -158,6 +198,24 @@ function makeLibrary({ native, open }) {
         if (img.hasAttribute("src")) img.src = img.dataset.src;
       }
       arrange();
+    },
+    // uma cópia nova: entra logo depois da foto e das outras cópias dela, sem mudar o resto de lugar
+    cloned(key, made) {
+      const from = photos.find(p => p.key === key);
+      if (!from) return;
+      const p = { ...from, ...made }, near = list => list.findLastIndex(q => originOf(q.key) === originOf(key)), at = near(photos);
+      photos.splice(at + 1, 0, p); folder.photos.splice(near(folder.photos) + 1, 0, p);
+      grid.children[at].after(cell(p, true)); film.children[at].after(cell(p));
+      if (grid.offsetParent) { const [c] = cells.get(p.key); c.focus({ preventScroll: true }); c.scrollIntoView({ block: "nearest" }); }
+    },
+    removed(key) {
+      const i = photos.findIndex(p => p.key === key);
+      if (i < 0) return;
+      photos.splice(i, 1); folder.photos = folder.photos.filter(p => p.key !== key);
+      const held = grid.children[i].contains(document.activeElement);
+      for (const c of cells.get(key)) c.remove();
+      cells.delete(key);
+      if (held) grid.children[Math.max(0, i - 1)].focus();
     },
     // a vizinha da foto aberta, pulando as de `skip`
     next(step, skip) {

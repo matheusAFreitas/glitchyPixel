@@ -157,6 +157,14 @@ body:not([data-view=photos]) #photos, body:not([data-view=edit]) #editor, body:n
 .cell .name span { flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .cell .name i { font-style: normal; font-size: 11px; color: var(--dim); }
 .grid .edited .name::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
+.cell em { font-style: normal; font-size: 11px; line-height: 16px; padding: 0 5px; border-radius: 3px; background: var(--fill); color: var(--ink); white-space: nowrap; }
+.grid .cell { position: relative; }
+.cell .tools { position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; opacity: 0; }
+.cell:hover .tools, .cell:focus-visible .tools, .cell .tools:has([data-armed]) { opacity: 1; }
+.cell .do { display: flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border-radius: 3px; background: #19191ae6; font-size: 12px; }
+.cell .do:hover { background: #3a3a3e; }
+.cell .do svg { width: 14px; height: 14px; }
+.cell .do[data-armed] { background: var(--accent); color: #26000f; }
 .grid .current { box-shadow: 0 0 0 2px var(--ink); }
 .empty { max-width: 420px; margin: 12vh auto 0; text-align: center; display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .empty p { flex: 1 0 100%; font-size: 15px; }
@@ -254,6 +262,7 @@ h2 .tool:first-of-type { margin-left: auto; }
 #film { display: flex; gap: 4px; height: 72px; padding: 6px 8px 0; background: #1a1a1b; overflow-x: auto; overflow-y: hidden; }
 #film::-webkit-scrollbar { height: 6px; } #film::-webkit-scrollbar-thumb { border: 1px solid #1a1a1b; }
 #film .cell { flex: 0 0 56px; height: 56px; padding: 0; background: #232324; overflow: hidden; border-radius: 3px; }
+#film .cell { position: relative; } #film .cell em { position: absolute; right: 3px; bottom: 3px; background: #19191ae6; }
 #film .cell img { object-fit: cover; }
 #film .cell.current { box-shadow: 0 0 0 2px var(--ink); }
 #film .cell .cloud svg { width: 20px; height: 20px; }
@@ -377,4 +386,4 @@ kbd { font: inherit; font-size: 12px; background: var(--fill); border-radius: 3p
   [data-view=edit] #btnUpdate:not(.news) { display: none; }
   #views button { padding: 0 9px; }
 }
-@media (max-width: 1000px) { [data-view=edit] header { gap: 4px; } header .zoom .wide { padding: 0 5px; } #btnFit { min-width: 50px; } #btnPost, #btnExport { padding: 0 9px; } #btnCrop, #btnText { font-size: 0; gap: 0; padding: 0 7px; } }
+@media (max-width: 1000px) { [data-view=edit] header { gap: 4px; } header .zoom .wide { padding: 0 5px; } #btnFit { min-width: 50px; } #btnPost, #btnExport { padding: 0 9px; } #btnCrop, #btnText, #btnClone { font-size: 0; gap: 0; padding: 0 7px; } }

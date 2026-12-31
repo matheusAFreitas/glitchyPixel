@@ -618,6 +618,32 @@ const pngSize = b => { assert.equal(b.subarray(1, 4).toString(), "PNG"); return 
     await cdp.send("Input.dispatchDragEvent", { type, x: 500, y: 400, data: { items: [], files: [path.join(outra, "praia.jpg")], dragOperationsMask: 1 } });
   await opened("praia.jpg", `${W} × ${H}`);
 
+  // uma cópia da foto: começa com a edição dela, segue sozinha, e o app reabre nela; o arquivo não é duplicado
+  await preset("b:Neon"); await settle();
+  const first = await canvas(), size = `${W} × ${H}`;
+  await page.click("#btnClone"); await opened("praia.jpg cópia 1 ·", size); await settle();
+  assert.equal(await canvas(), first, "a cópia não começou com a edição da foto");
+  await preset("b:Chuva"); await settle();
+  const second = await canvas(); assert.notEqual(second, first);
+  await shot("21-copia");
+  await page.keyboard.press("Control+Shift+D"); await opened("praia.jpg cópia 2 ·", size); await settle();
+  assert.ok(![first, second].includes(await canvas()), "a cópia limpa veio com edição");
+  await pick("film", "praia.jpg"); await opened("praia.jpg", size); await settle();
+  assert.equal(await canvas(), first, "mexer na cópia mudou a foto");
+  await pick("film", "praia.jpg (cópia 1)"); await opened("praia.jpg cópia 1 ·", size);
+  await settle(); await crash(); await start();
+  await opened("praia.jpg cópia 1 ·", size); await settle();
+  assert.equal(await canvas(), second, "o app não reabriu na cópia");
+  await page.keyboard.press("g");
+  assert.deepEqual(await listed("grid"), ["praia.jpg", "praia.jpg (cópia 1)", "praia.jpg (cópia 2)"]);
+  await page.hover('#grid .cell[title="praia.jpg (cópia 1)"]'); await shot("22-copias");
+  const trash = page.locator('#grid .cell[title="praia.jpg (cópia 1)"] .erase');
+  await trash.click(); await trash.click();
+  await until("a cópia apagada", () => document.querySelectorAll("#grid .cell").length === 2);
+  await pick("grid", "praia.jpg"); await opened("praia.jpg", size); await settle();
+  assert.equal(await canvas(), first, "apagar a cópia mexeu na foto");
+  assert.deepEqual(fs.readdirSync(outra), ["praia.jpg"]);
+
   assert.deepEqual(errors, []);
   await settle(); await crash();
   console.log("tudo certo");

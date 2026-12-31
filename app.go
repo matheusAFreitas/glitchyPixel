@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -83,7 +84,7 @@ func (a *App) PickPhoto() (*Opened, error) {
 	if err != nil || file == "" {
 		return nil, err
 	}
-	return a.OpenPhoto(file)
+	return a.OpenPhoto(file, 0)
 }
 
 // PickExport abre o diálogo de salvar. Devolve nil se a pessoa cancelar; senão
@@ -172,7 +173,8 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var err error
 		if r.URL.Path == "/api/thumb" {
 			// o endereço que a página usa muda quando a foto ou a edição mudam
-			b, kind, err = a.thumb(file, r.URL.Query().Has("own"))
+			n, _ := strconv.Atoi(r.URL.Query().Get("copy"))
+			b, kind, err = a.thumb(file, n, r.URL.Query().Has("own"))
 			cache = "max-age=31536000, immutable"
 		} else {
 			b, err = os.ReadFile(file)

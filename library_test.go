@@ -141,11 +141,11 @@ func TestListFolder(t *testing.T) {
 func TestEdits(t *testing.T) {
 	a, dir := NewApp(filepath.Join(t.TempDir(), "novo"), t.TempDir()), t.TempDir()
 	file := write(t, filepath.Join(dir, "foto.jpg"), jpegOf(t, corner(8, 8)))
-	p, err := a.OpenPhoto(file)
+	p, err := a.OpenPhoto(file, 0)
 	if err != nil || p.Name != "foto.jpg" || p.Folder != dir || p.Edit != "" {
 		t.Fatalf("%+v %v", p, err)
 	}
-	if q, err := a.OpenPhoto(dir); err != nil || q.Type != "folder" {
+	if q, err := a.OpenPhoto(dir, 0); err != nil || q.Type != "folder" {
 		t.Fatalf("pasta: %+v %v", q, err)
 	}
 	const edit = `{"v":1}`
@@ -160,7 +160,7 @@ func TestEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, f := range []string{file, moved} {
-		if q, err := a.OpenPhoto(f); err != nil || q.Edit != edit || q.Key != p.Key {
+		if q, err := a.OpenPhoto(f, 0); err != nil || q.Edit != edit || q.Key != p.Key {
 			t.Fatalf("%s: %+v %v", f, q, err)
 		}
 		if _, _, b := ask(a, "/api/thumb", f); string(b) != "miniatura" {
@@ -174,13 +174,13 @@ func TestEdits(t *testing.T) {
 	if err := os.Chtimes(file, time.Now(), st.ModTime().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if q, _ := a.OpenPhoto(file); q.Edit != "" {
+	if q, _ := a.OpenPhoto(file, 0); q.Edit != "" {
 		t.Fatal("a foto nova herdou a edição da antiga")
 	}
 	if _, err := a.SaveEdit(p.Key, "", ""); err != nil {
 		t.Fatal(err)
 	}
-	if q, _ := a.OpenPhoto(moved); q.Edit != "" {
+	if q, _ := a.OpenPhoto(moved, 0); q.Edit != "" {
 		t.Fatal("a edição não foi apagada")
 	}
 	if _, err := a.SaveEdit(p.Key, "", ""); err != nil {

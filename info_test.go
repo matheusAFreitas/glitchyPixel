@@ -119,7 +119,7 @@ func TestInfo(t *testing.T) {
 	}
 	// a foto aberta já traz tudo
 	a := NewApp(t.TempDir(), t.TempDir())
-	if p, err := a.OpenPhoto(filepath.Join(dir, "r7.CR3")); err != nil || p.Info.Lens != r7.Lens {
+	if p, err := a.OpenPhoto(filepath.Join(dir, "r7.CR3"), 0); err != nil || p.Info.Lens != r7.Lens {
 		t.Errorf("OpenPhoto: %+v, %v", p, err)
 	}
 }

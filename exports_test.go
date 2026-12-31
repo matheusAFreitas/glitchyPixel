@@ -79,15 +79,15 @@ func TestExportTo(t *testing.T) {
 func TestThumbOwn(t *testing.T) {
 	a := NewApp(t.TempDir(), t.TempDir())
 	file := write(t, filepath.Join(t.TempDir(), "f.jpg"), jpegOf(t, image.NewGray(image.Rect(0, 0, 8, 8))))
-	p, err := a.OpenPhoto(file)
+	p, err := a.OpenPhoto(file, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	write(t, a.editFile(p.Key, ".jpg"), []byte("editada"))
-	if b, _, _ := a.thumb(file, false); string(b) != "editada" {
+	if b, _, _ := a.thumb(file, 0, false); string(b) != "editada" {
 		t.Error("não veio a da edição")
 	}
-	if b, _, err := a.thumb(file, true); err != nil || string(b) == "editada" {
+	if b, _, err := a.thumb(file, 0, true); err != nil || string(b) == "editada" {
 		t.Error("não veio a do arquivo", err)
 	}
 }

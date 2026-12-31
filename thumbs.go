@@ -28,16 +28,16 @@ const (
 // de 32 MP ocupa uns 50 MB enquanto é lida.
 var thumbSlots = make(chan struct{}, max(1, min(4, runtime.NumCPU()/2)))
 
-// thumb devolve a miniatura de uma foto e o tipo dela. Se a foto tem uma edição
-// guardada, é a dela; com own, é sempre a do próprio arquivo.
-func (a *App) thumb(file string, own bool) ([]byte, string, error) {
+// thumb devolve a miniatura de uma foto, ou da cópia de número n, e o tipo dela.
+// Se há uma edição guardada, é a dela; com own, é sempre a do próprio arquivo.
+func (a *App) thumb(file string, n int, own bool) ([]byte, string, error) {
 	st, err := os.Stat(file)
 	if err != nil {
 		return nil, "", err
 	}
 	key := photoKey(st)
 	saved := filepath.Join(a.cacheDir, "thumbs", key+".jpg")
-	from := []string{a.editFile(key, ".jpg"), saved}
+	from := []string{a.editFile(copyKey(key, n), ".jpg"), saved}
 	if own {
 		from = from[1:]
 	}
