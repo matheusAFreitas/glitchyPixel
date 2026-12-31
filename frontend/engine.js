@@ -206,6 +206,18 @@ const Engine = (() => {
     const x = 255 - m[o], y = 255 - m[o + 1], z = 255 - m[o + 2], u = r - m[o], v = g - m[o + 1], w = b - m[o + 2], t = clamp01((u * x + v * y + w * z) / (x * x + y * y + z * z + 1));
     return Math.max(Math.abs(u - t * x), Math.abs(v - t * y), Math.abs(w - t * z));
   }
+  // o plano, um por cor, que passa mais perto das cores do céu conhecido, sem as nuvens: [no meio, de lado a lado, de cima a baixo]
+  function planeOf(known, cloud, a, gw, gh) {
+    const M = Array.from({ length: 3 }, () => [0, 0, 0, 0, 0, 0]);
+    for (let g = 0; g < known.length; g++) {
+      if (!known[g] || cloud[g]) continue;
+      const f = [1, (g % gw) / gw - 0.5, ((g / gw) | 0) / gh - 0.5];
+      for (let i = 0; i < 3; i++) { for (let j = 0; j < 3; j++) M[i][j] += f[i] * f[j]; for (let c = 0; c < 3; c++) M[i][3 + c] += f[i] * a[g * 3 + c]; }
+    }
+    M[1][1] += 0.004 * M[0][0] + 1e-6; M[2][2] += 0.004 * M[0][0] + 1e-6; M[0][0] += 1e-6;   // um céu estreito não diz para onde a cor vai
+    for (let i = 0; i < 3; i++) { const v = M[i][i]; for (let j = 0; j < 6; j++) M[i][j] /= v; for (let l = 0; l < 3; l++) if (l !== i) { const t = M[l][i]; for (let j = 0; j < 6; j++) M[l][j] -= t * M[i][j]; } }
+    return [0, 1, 2].map(c => M.map(row => row[3 + c]));
+  }
   function skyOf(D, w, h, s) {
     const { a, gw, gh, cell } = tiled(D, w, h, Math.max(1, 4 * s)), n = gw * gh, sky = new Float32Array(n), mean = new Float32Array(n * 3), queue = new Int32Array(n);
     const far = (p, b, q) => Math.max(Math.abs(a[p * 3] - b[q * 3]), Math.abs(a[p * 3 + 1] - b[q * 3 + 1]), Math.abs(a[p * 3 + 2] - b[q * 3 + 2]));
@@ -228,24 +240,76 @@ const Engine = (() => {
     }
     /* num céu azul, as nuvens também são céu: o que vai, aos poucos, da cor dele ao branco */
     const cloud = new Float32Array(n);
-    for (let i = 0; i < end; i++) {
-      const p = queue[i], x = p % gw, y = (p / gw) | 0, m = p * 3; if (mean[m + 2] - mean[m] < 28) continue;
-      for (const [dx, dy] of steps.slice(0, 4)) {
-        const u = x + dx, v = y + dy, q = v * gw + u; if (u < 0 || u >= gw || v < 0 || v >= gh || sky[q] || far(q, a, p) > 26) continue;
-        if (whiter(a[q * 3], a[q * 3 + 1], a[q * 3 + 2], mean, m) < 17) { sky[q] = cloud[q] = 1; for (let c = 0; c < 3; c++) mean[q * 3 + c] = mean[m + c]; queue[end++] = q; }
+    const clouds = from => {
+      for (let i = from; i < end; i++) {
+        const p = queue[i], x = p % gw, y = (p / gw) | 0, m = p * 3; if (mean[m + 2] - mean[m] < 28) continue;
+        for (const [dx, dy] of steps.slice(0, 4)) {
+          const u = x + dx, v = y + dy, q = v * gw + u; if (u < 0 || u >= gw || v < 0 || v >= gh || sky[q] || far(q, a, p) > 26) continue;
+          if (whiter(a[q * 3], a[q * 3 + 1], a[q * 3 + 2], mean, m) < 17) { sky[q] = cloud[q] = 1; for (let c = 0; c < 3; c++) mean[q * 3 + c] = mean[m + c]; queue[end++] = q; }
+        }
       }
-    }
+    };
+    clouds(0);
     // o que está debaixo de uma coisa larga, como um viaduto, não é céu
-    const under = new Float32Array(n), long = gh * 0.05;
-    for (let x = 0; x < gw; x++) for (let y = 0, run = 0, shut = 0; y < gh; y++) { const p = y * gw + x; run = sky[p] ? 0 : run + 1; if (run > long) shut = 1; under[p] = shut; }
-    const roof = soften(under, gw, gh, Math.max(1, Math.round(gw * 0.05)));
-    const hid = Uint8Array.from(sky, (v, g) => (v && under[g] && roof[g] > 0.62 ? 1 : 0));
+    const long = gh * 0.05, shade = () => {
+      const under = new Float32Array(n);
+      for (let x = 0; x < gw; x++) for (let y = 0, run = 0, shut = 0; y < gh; y++) { const p = y * gw + x; run = sky[p] ? 0 : run + 1; if (run > long) shut = 1; under[p] = shut; }
+      return under;
+    };
+    /* o céu cercado, como o de dentro de uma roda-gigante ou o de trás de uma treliça, não encosta no de fora: é achado pela cor.
+       A do céu aberto muda aos poucos pela foto, e dá para prever a que ele teria em cada ponto. Um pedaço dessa cor é céu se
+       for grande e estiver perto do que já se sabe que é: a rua embaixo do viaduto pode ser da cor da neblina, mas está longe. */
+    const sure = new Uint8Array(n), under0 = shade();
+    let first = 0; for (let g = 0; g < n; g++) first += sky[g] && !under0[g] ? 1 : 0;
+    if (first > n * 0.04) {
+      const known = Uint8Array.from(sky, (v, g) => (v && !under0[g] ? 1 : 0)), hops = [[1, 0], [-1, 0], [0, 1], [0, -1], [0, 3], [0, -3], [3, 0], [-3, 0]], guess = new Float32Array(n * 3), list = new Int32Array(n), tops = new Int32Array(gw), lefts = new Int32Array(gh), rights = new Int32Array(gh), was = end;
+      for (let turn = 0, more = 1; more && turn < 5; turn++) {
+        more = 0;
+        const plane = planeOf(known, cloud, a, gw, gh), like = new Uint8Array(n), pale = new Float32Array(n);
+        for (let g = 0; g < n; g++) {
+          if (known[g]) continue;
+          const o = g * 3, x = (g % gw) / gw - 0.5, y = ((g / gw) | 0) / gh - 0.5; let toward = 0, all = 0, most = 0, least = 255;
+          for (let c = 0; c < 3; c++) { const v = guess[o + c] = Math.max(0, Math.min(250, plane[c][0] + plane[c][1] * x + plane[c][2] * y)), t = 255 - v; toward += (a[o + c] - v) * t; all += t * t; most = Math.max(most, v); least = Math.min(least, v); }
+          // perto do horizonte, ele clareia. Um céu cinza tem a cor de muita coisa, e aí a conta é mais apertada
+          const vivid = most - least > 28, t = Math.max(vivid ? -0.3 : -0.08, Math.min(vivid ? 0.4 : 0.08, toward / all)); let off = 0;
+          for (let c = 0; c < 3; c++) off = Math.max(off, Math.abs(a[o + c] - guess[o + c] - t * (255 - guess[o + c])));
+          if (off < (vivid ? 17 : 6 * k)) { like[g] = 1; pale[g] = vivid ? t : 0; }
+        }
+        // quantos quadradinhos há de cada ponto ao céu conhecido, para cima, para a esquerda e para a direita
+        const up = new Float32Array(n), left = new Float32Array(n), right = new Float32Array(n);
+        for (let y = 0; y < gh; y++) {
+          for (let x = 0, g = y * gw; x < gw; x++, g++) { up[g] = known[g] ? 0 : y ? up[g - gw] + 1 : 1e6; left[g] = known[g] ? 0 : x ? left[g - 1] + 1 : 1e6; }
+          for (let x = gw - 1, g = y * gw + x; x >= 0; x--, g--) right[g] = known[g] ? 0 : x < gw - 1 ? right[g + 1] + 1 : 1e6;
+        }
+        const seen = new Uint8Array(n);
+        for (let g = 0; g < n; g++) {
+          if (!like[g] || seen[g]) continue;
+          let many = 0; seen[g] = 1; list[many++] = g; tops.fill(-1); lefts.fill(-1); rights.fill(-1);
+          for (let i = 0; i < many; i++) {
+            const p = list[i], x = p % gw, y = (p / gw) | 0;
+            if (tops[x] < 0 || p < tops[x]) tops[x] = p; if (lefts[y] < 0 || p < lefts[y]) lefts[y] = p; if (p > rights[y]) rights[y] = p;
+            for (const [dx, dy] of hops) { const u = x + dx, v = y + dy, q = v * gw + u; if (u >= 0 && u < gw && v >= 0 && v < gh && like[q] && !seen[q]) { seen[q] = 1; list[many++] = q; } }
+          }
+          // perto: em metade da largura dele, ou da altura, o que o separa do céu é estreito
+          const near = (ends, gap) => { let all = 0, few = 0; for (const p of ends) if (p >= 0) { all++; if (gap[p] < gh * 0.15) few++; } return few >= all * 0.5; };
+          if (many < n * 0.004 || !(near(tops, up) || near(lefts, left) || near(rights, right))) continue;
+          more = 1;
+          for (let i = 0; i < many; i++) {
+            const q = list[i]; known[q] = sure[q] = 1; if (sky[q]) continue;
+            sky[q] = 1; queue[end++] = q; cloud[q] = pale[q] > 0.2 ? 1 : 0; for (let c = 0; c < 3; c++) mean[q * 3 + c] = cloud[q] ? guess[q * 3 + c] : a[q * 3 + c];
+          }
+        }
+      }
+      clouds(was);
+    }
+    const under = shade(), roof = soften(under, gw, gh, Math.max(1, Math.round(gw * 0.05)));
+    const hid = Uint8Array.from(sky, (v, g) => (v && !sure[g] && under[g] && roof[g] > 0.62 ? 1 : 0));
     /* mas o que está embaixo de uma copa que não vai de lado a lado é: chega-se lá, pelo lado, vindo do céu aberto, por
        uma passagem larga e sem mudar de cor. Dali se alcançam os vãos entre as folhas. */
     const room = soften(sky, gw, gh, Math.max(1, Math.round(gw * 0.012))), back = []; end = 0;
     for (let g = 0; g < n; g++) if (sky[g] && !hid[g] && room[g] > 0.93) queue[end++] = g;
     for (const [ways, open] of [[steps.slice(0, 4), 0.93], [[...steps, [0, -4, 8, 14]], 0]]) {
-      if (!open) { end = 0; for (const g of back) queue[end++] = g; }
+      if (!open) { end = 0; for (const g of back) queue[end++] = g; for (let g = 0; g < n; g++) if (sure[g]) queue[end++] = g; }
       for (let i = 0; i < end; i++) {
         const p = queue[i], x = p % gw, y = (p / gw) | 0;
         for (const [dx, dy, near, whole] of ways) { const u = x + dx, v = y + dy, q = v * gw + u; if (u >= 0 && u < gw && v >= 0 && v < gh && hid[q] && room[q] >= open && far(q, a, p) < near * k && far(q, mean, p) < whole * k) { hid[q] = 0; back.push(q); queue[end++] = q; } }

@@ -1,5 +1,10 @@
 # Versões
 
+## 1.21.2
+
+- Efeito Céu: agora ele pega também o céu cercado, como o de dentro de uma roda-gigante, entre os raios, ou o de trás de uma estrutura de metal. Vale para céu azul, cinza ou de fim de tarde.
+- As edições que já usam o Céu mudam onde sobrava um pedaço do céu antigo.
+
 ## 1.21.1
 
 - Efeito Céu: agora ele também pega o céu embaixo da copa de uma árvore e nos vãos perto dela. Antes parava numa linha reta, da largura da copa. O que está embaixo de um viaduto que atravessa a foto continua de fora.

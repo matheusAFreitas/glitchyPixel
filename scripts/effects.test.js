@@ -354,6 +354,19 @@ test("céu: pega embaixo de uma copa que não vai de lado a lado, e nos vãos en
   for (const [x, y] of [[20, 120], [80, 100], [220, 200]]) assert.ok(at(out, VW, x, y).every((v, c) => Math.abs(v - look(x, y)[c]) < 12), `${x}, ${y}: ${at(out, VW, x, y)}`);
 });
 
+test("céu: pega também o que está dentro de uma roda-gigante, entre os raios, e não a rua da mesma cor lá embaixo", () => {
+  const hub = [210, 250], ring = (x, y) => Math.hypot(x - hub[0], y - hub[1]), beam = (x, y) => Math.abs(Math.sin(Math.atan2(y - hub[1], x - hub[0]) * 9)) * ring(x, y) < 5;
+  for (const [name, air] of [["azul", (x, y) => [96 + x / 12 + y / 6, 150 + x / 12 + y / 6, 196 + y / 9]], ["cinza", (x, y) => [165 + y / 40, 171 + y / 40, 176 + y / 40]], ["laranja", (x, y) => [215, 140 + y / 12, 90 + y / 9]]]) {
+    const look = (x, y) => { const d = ring(x, y); return (d > 170 && d < 188) || d < 16 ? [70, 60, 52] : d < 170 && beam(x, y) ? [235, 215, 180] : air(x, y); };
+    const out = run(paint(VW, VH, look), VW, VH, skyFx);
+    let all = 0, got = 0, held = 0, firm = 0;
+    for (let y = 0; y < VH; y++) for (let x = 0; x < VW; x++) { const d = ring(x, y), near = at(out, VW, x, y).every((v, c) => Math.abs(v - look(x, y)[c]) < 25); if (d > 30 && d < 165 && !beam(x, y)) { all++; if (!near) got++; } if (d > 173 && d < 185) { firm++; if (near) held++; } }
+    assert.ok(got > 0.93 * all, `${name}: do céu de dentro, só ${(got / all).toFixed(2)}`); assert.ok(held > 0.95 * firm, `${name}: do aro, ficou ${(held / firm).toFixed(2)}`);
+  }
+  const road = (x, y) => (y >= 130 && y < 150 ? [96, 92, 88] : y >= 150 && y < 220 ? [120, 124, 126] : [190, 196, 200]), out = run(paint(VW, VH, road), VW, VH, skyFx);
+  assert.ok(blue(at(out, VW, 60, 60))); assert.deepEqual(at(out, VW, 60, 270), [190, 196, 200]);
+});
+
 test("água: só pega da linha para baixo", () => {
   const out = run(town, VW, VH, { waterOn: true, waterAt: 60, waterWave: 50 });
   for (let y = 0; y < VH * 0.5; y++) for (let x = 0; x < VW; x++) assert.deepEqual(at(out, VW, x, y), at(town, VW, x, y));
